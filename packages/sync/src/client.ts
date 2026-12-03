@@ -63,6 +63,14 @@ export interface SyncClientOptions {
   vault: SecretVault;
   deviceName: string;
   platform: DevicePlatform;
+  /**
+   * Adopt this id when creating a brand-new device identity.
+   *
+   * The web app opened its local database before sync existed, so its ops carry
+   * a device id that predates this client. Honouring it keeps those ops pushable
+   * instead of orphaning them under an id the transport will never send.
+   */
+  deviceId?: string;
   fetch?: typeof fetch;
   now?: () => number;
 }
@@ -111,6 +119,7 @@ export class SyncClient {
       : await createDeviceIdentity({
           name: options.deviceName,
           platform: options.platform,
+          ...(options.deviceId ? { id: options.deviceId } : {}),
           ...(options.now ? { now: options.now() } : {}),
         });
     if (!storedDevice) {
@@ -292,6 +301,43 @@ export class SyncClient {
       ...this.requireState(),
       sessionToken: result.token,
       updatedAt: this.now(),
+    });
+  }
+
+  /** Looks up an account id from its user name; the only public lookup there is. */
+  async lookupAccount(userName: string): Promise<{ accountId: string }> {
+    return this.http.post('/v1/account/lookup', { userName });
+  }
+
+  /** Passkey challenge for an account this device has no state for yet. */
+  async beginLoginForAccount(accountId: string): Promise<AuthChallenge<unknown>> {
+    return this.http.post('/v1/passkey/authentication/options', { accountId });
+  }
+
+  /**
+   * Restores an account on a device that has no state at all (new machine, or a
+   * browser profile whose storage was cleared).
+   *
+   * Two factors, and neither substitutes for the other: the passkey proves the
+   * account is the user's and yields a session, the phrase recovers the *keys*.
+   * A phrase alone cannot register a device, and a passkey alone decrypts
+   * nothing. Documented in docs/SECURITY.md §7.
+   */
+  async restoreAccount(input: {
+    accountId: string;
+    challengeId: string;
+    response: unknown;
+    recoveryPhrase: string;
+  }): Promise<void> {
+    if (this.state) throw new Error('this device is already enrolled in an account');
+    const verification = await this.http.post<{ accountId: string; token: string }>(
+      '/v1/passkey/authentication/verify',
+      { challengeId: input.challengeId, response: input.response },
+    );
+    await this.adoptAccount({
+      accountId: verification.accountId,
+      recoveryPhrase: input.recoveryPhrase,
+      sessionToken: verification.token,
     });
   }
 
