@@ -414,13 +414,16 @@ describe('two devices, real directories, real service process', () => {
 
     await laptop.client.revokeDevice(phone.deviceId);
 
-    // The device is marked revoked, and its token is dead everywhere.
+    // The device is marked revoked, and its token is refused everywhere. The
+    // status is 403 rather than 401 on purpose: the token still identifies a
+    // device, it is just no longer allowed, and a client can only say "this
+    // device was revoked" if the service distinguishes the two.
     const devices = await laptop.client.listDevices();
     expect(devices.find((device) => device.deviceId === phone.deviceId)?.revokedAt).not.toBeNull();
     const revokedCall = await fetch(`${origin}/v1/devices`, {
       headers: { authorization: `Bearer ${phoneToken}` },
     });
-    expect(revokedCall.status).toBe(401);
+    expect(revokedCall.status).toBe(403);
     await expect(phone.client.syncNow(phone.store)).rejects.toBeInstanceOf(SyncHttpError);
 
     // Rotation happened on the authorized device…

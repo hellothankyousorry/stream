@@ -434,14 +434,18 @@ export class ServiceDb {
     );
   }
 
-  /** Marks a device revoked and drops its token in the same statement pair. */
+  /**
+   * Marks a device revoked.
+   *
+   * The token hash is deliberately kept: it lets the service answer "this device
+   * was revoked" (403) instead of the indistinguishable "invalid token" (401),
+   * which is the difference between a user who knows what happened and one who
+   * thinks their login broke. Every route rejects a revoked device anyway.
+   */
   revokeDevice(id: string): boolean {
     const device = this.getDevice(id);
     if (!device) return false;
-    this.driver.run('UPDATE devices SET revoked_at = ?, token_hash = NULL WHERE id = ?', [
-      this.now(),
-      id,
-    ]);
+    this.driver.run('UPDATE devices SET revoked_at = ? WHERE id = ?', [this.now(), id]);
     return true;
   }
 

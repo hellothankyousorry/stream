@@ -228,12 +228,13 @@ describe('sync service end to end', () => {
     const phonesBefore = phone.client.keyEpoch;
     await laptop.client.revokeDevice(phone.id);
 
-    // The revoked token is dead for every endpoint.
+    // The revoked token is dead for every endpoint, and the service says *why*
+    // (403, not 401) so a client can show "this device was revoked".
     await expect(
       fetch(`${origin}/v1/devices`, {
         headers: { authorization: `Bearer ${await deviceToken(phone)}` },
       }).then((response) => response.status),
-    ).resolves.toBe(401);
+    ).resolves.toBe(403);
 
     // The key rotated forward…
     expect(laptop.client.keyEpoch).toBe(phonesBefore + 1);
@@ -244,7 +245,7 @@ describe('sync service end to end', () => {
     // The revoked device cannot move ciphertext either, not just list devices.
     await expect(
       post(`${origin}/v1/sync/exchange`, { clocks: {}, batches: [] }, await deviceToken(phone)),
-    ).rejects.toThrow(/401/);
+    ).rejects.toThrow(/403/);
     await expect(
       fetch(`${origin}/v1/sync/handshake`, {
         method: 'POST',
