@@ -1,0 +1,830 @@
+import {
+  countWords,
+  defaultSettings,
+  makeCapture,
+  makeConnector,
+  makeFeedItem,
+  makeMembership,
+  makeNode,
+  makeNote,
+  makeRelation,
+  makeSource,
+  makeSpace,
+  SETTINGS_ID,
+  type Capture,
+  type Connector,
+  type EntityName,
+  type CreateNoteInput,
+  type CreateSpaceInput,
+  type FeedItem,
+  type Membership,
+  type Node,
+  type NoteEntry,
+  type Relation,
+  type Settings,
+  type Source,
+  type Space,
+  type SpaceNodeEntry,
+  type StoreStats,
+  type StreamStore,
+  type VectorClock,
+  nodeSchema,
+  noteSchema,
+  relationSchema,
+  settingsSchema,
+  sourceSchema,
+  spaceSchema,
+  connectorSchema,
+  captureSchema,
+  feedItemSchema,
+  membershipSchema,
+} from '@stream/core';
+import { orderKeyAfter } from '@stream/core';
+import {
+  decodeHlc,
+  encodeHlc,
+  HlcClock,
+  OpFactory,
+  SyncEngine,
+  type ApplySummary,
+  type Op,
+  type SyncStore,
+  type SyncTransport,
+} from '@stream/sync';
+import type { ZodType } from 'zod';
+import { applyOp } from './apply.js';
+import type { SqlDriver, SqlParam } from './driver/types.js';
+import { rowToRecord } from './mapping.js';
+import { migrate } from './migrate.js';
+import { tableSpec } from './schema.js';
+
+export interface SqlStoreOptions {
+  deviceId: string;
+  deviceName?: string;
+  now?: () => number;
+}
+
+const MAX_INVALID_ROWS = 1000;
+
+/**
+ * SQLite implementation of `StreamStore` and `SyncStore`.
+ *
+ * Invariants:
+ *  - every write produces ops and is applied in the same transaction, so the op
+ *    log and the tables cannot drift;
+ *  - reads never resurrect a tombstoned row;
+ *  - a row that does not satisfy its schema yet (partial sync) is simply not
+ *    surfaced instead of crashing the caller.
+ */
+export class SqlStore implements StreamStore, SyncStore {
+  readonly deviceId: string;
+  private readonly now: () => number;
+  private readonly clock: HlcClock;
+  private readonly factory: OpFactory;
+  private invalidRows = 0;
+
+  private constructor(
+    private readonly driver: SqlDriver,
+    options: SqlStoreOptions,
+  ) {
+    this.deviceId = options.deviceId;
+    this.now = options.now ?? (() => Date.now());
+    this.clock = new HlcClock({ deviceId: options.deviceId, now: this.now });
+
+    const lastHlc = this.meta('hlc.last');
+    if (lastHlc) this.clock.observe(lastHlc);
+
+    this.factory = new OpFactory({
+      deviceId: options.deviceId,
+      clock: this.clock,
+      seqStart: Number(this.meta('ops.seq') ?? 0),
+    });
+  }
+
+  static open(driver: SqlDriver, options: SqlStoreOptions): SqlStore {
+    migrate(driver);
+    const store = new SqlStore(driver, options);
+    store.setMeta('device.id', options.deviceId);
+    if (options.deviceName) store.setMeta('device.name', options.deviceName);
+    store.ensureSettings();
+    return store;
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Sync                                                              */
+  /* ---------------------------------------------------------------- */
+
+  vectorClock(): VectorClock {
+    const rows = this.driver.all<{ device_id: string; seq: number }>(
+      'SELECT device_id, MAX(seq) AS seq FROM ops GROUP BY device_id',
+    );
+    const clock: VectorClock = {};
+    for (const row of rows) clock[row.device_id] = Number(row.seq);
+    return clock;
+  }
+
+  opsSince(clocks: VectorClock): Op[] {
+    const entries = Object.entries(clocks).filter(([, seq]) => seq > 0);
+    if (entries.length === 0) {
+      return this.driver
+        .all<Record<string, unknown>>('SELECT * FROM ops ORDER BY created_at, seq')
+        .map(rowToOp);
+    }
+    // Ops from devices the peer has never seen must be included as well, so the
+    // predicate is "seq greater than the peer's watermark, or unknown device".
+    const known = entries.map(() => '?').join(', ');
+    const where = `${entries.map(() => '(device_id = ? AND seq > ?)').join(' OR ')} OR device_id NOT IN (${known})`;
+    const params: SqlParam[] = [
+      ...entries.flatMap(([device, seq]) => [device, seq]),
+      ...entries.map(([device]) => device),
+    ];
+    return this.driver
+      .all<Record<string, unknown>>(
+        `SELECT * FROM ops WHERE ${where} ORDER BY created_at, seq`,
+        params,
+      )
+      .map(rowToOp);
+  }
+
+  applyRemote(ops: Op[]): ApplySummary {
+    let applied = 0;
+    let ignored = 0;
+    const touched = new Set<string>();
+
+    this.driver.transaction(() => {
+      for (const op of ops) {
+        // Absorb before applying so that any subsequent local write is ordered
+        // after what the device has just learned.
+        this.clock.receive(decodeHlc(op.hlc));
+        if (this.persistOp(op)) {
+          applied += 1;
+          touched.add(`${op.entity}:${op.entityId}`);
+        } else {
+          ignored += 1;
+        }
+      }
+      this.setMeta('hlc.last', encodeHlc(this.clock.last()));
+    });
+
+    return { applied, ignored, entities: touched.size };
+  }
+
+  async syncWith(transport: SyncTransport): Promise<{ pushed: number; applied: number }> {
+    const engine = new SyncEngine({ deviceId: this.deviceId, transport, store: this });
+    const report = await engine.sync();
+    return { pushed: report.pushed, applied: report.applied };
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Spaces                                                            */
+  /* ---------------------------------------------------------------- */
+
+  async listSpaces(): Promise<Space[]> {
+    return this.readMany(
+      'space',
+      'SELECT * FROM spaces WHERE deleted_at IS NULL ORDER BY order_key, id',
+      [],
+      spaceSchema,
+    );
+  }
+
+  async getSpace(id: string): Promise<Space | null> {
+    return this.readOne(
+      'space',
+      'SELECT * FROM spaces WHERE id = ? AND deleted_at IS NULL',
+      [id],
+      spaceSchema,
+    );
+  }
+
+  async createSpace(input: CreateSpaceInput): Promise<Space> {
+    const parentId = input.parentId ?? null;
+    const siblings = this.driver.all<{ order_key: string | null }>(
+      `SELECT order_key FROM spaces WHERE deleted_at IS NULL AND ${
+        parentId === null ? 'parent_id IS NULL' : 'parent_id = ?'
+      } ORDER BY order_key DESC LIMIT 1`,
+      parentId === null ? [] : [parentId],
+    );
+    const space = makeSpace({
+      name: input.name,
+      description: input.description ?? '',
+      parentId,
+      orderKey: orderKeyAfter(siblings[0]?.order_key ?? null),
+      icon: input.icon ?? null,
+      container: {},
+      workspace: {},
+      view: {},
+    });
+    this.commit(this.entityOps('space', space));
+    return space;
+  }
+
+  async renameSpace(id: string, name: string): Promise<void> {
+    this.commit(this.factory.create('space', id, { name, updatedAt: this.now() }));
+  }
+
+  async deleteSpace(id: string): Promise<void> {
+    const ids = new Set<string>([id]);
+    let frontier = [id];
+    while (frontier.length > 0) {
+      const placeholders = frontier.map(() => '?').join(', ');
+      const children = this.driver.all<{ id: string }>(
+        `SELECT id FROM spaces WHERE parent_id IN (${placeholders}) AND deleted_at IS NULL`,
+        frontier,
+      );
+      frontier = children.map((child) => child.id).filter((childId) => !ids.has(childId));
+      for (const childId of frontier) ids.add(childId);
+    }
+
+    const ops: Op[] = [];
+    for (const spaceId of ids) {
+      ops.push(this.factory.delete('space', spaceId));
+      const memberships = this.driver.all<{ id: string }>(
+        'SELECT id FROM memberships WHERE space_id = ? AND deleted_at IS NULL',
+        [spaceId],
+      );
+      for (const membership of memberships)
+        ops.push(this.factory.delete('membership', membership.id));
+    }
+    this.commit(ops);
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Nodes & memberships                                               */
+  /* ---------------------------------------------------------------- */
+
+  async listNodesInSpace(spaceId: string): Promise<SpaceNodeEntry[]> {
+    const memberships = this.readMany(
+      'membership',
+      'SELECT * FROM memberships WHERE space_id = ? AND deleted_at IS NULL ORDER BY order_key, id',
+      [spaceId],
+      membershipSchema,
+    );
+    if (memberships.length === 0) return [];
+    const nodes = this.nodesByIds(memberships.map((membership) => membership.nodeId));
+    const out: SpaceNodeEntry[] = [];
+    for (const membership of memberships) {
+      const node = nodes.get(membership.nodeId);
+      if (node) out.push({ node, membership });
+    }
+    return out;
+  }
+
+  async getNode(id: string): Promise<Node | null> {
+    return this.readOne(
+      'node',
+      'SELECT * FROM nodes WHERE id = ? AND deleted_at IS NULL',
+      [id],
+      nodeSchema,
+    );
+  }
+
+  async listSpacesOfNode(nodeId: string): Promise<Space[]> {
+    const rows = this.driver.all<{ space_id: string }>(
+      'SELECT space_id FROM memberships WHERE node_id = ? AND deleted_at IS NULL',
+      [nodeId],
+    );
+    if (rows.length === 0) return [];
+    const placeholders = rows.map(() => '?').join(', ');
+    return this.readMany(
+      'space',
+      `SELECT * FROM spaces WHERE deleted_at IS NULL AND id IN (${placeholders}) ORDER BY order_key`,
+      rows.map((row) => row.space_id),
+      spaceSchema,
+    );
+  }
+
+  async attachNodeToSpace(nodeId: string, spaceId: string): Promise<Membership> {
+    const existing = this.driver.get<Record<string, unknown>>(
+      'SELECT * FROM memberships WHERE node_id = ? AND space_id = ?',
+      [nodeId, spaceId],
+    );
+    if (existing) {
+      const parsed = membershipSchema.safeParse(rowToRecord(tableSpec('membership')!, existing));
+      if (parsed.success && parsed.data.deletedAt === null) return parsed.data;
+      if (parsed.success) {
+        this.commit([
+          this.factory.restore('membership', parsed.data.id),
+          ...this.factory.create('membership', parsed.data.id, { updatedAt: this.now() }),
+        ]);
+        return { ...parsed.data, deletedAt: null };
+      }
+    }
+
+    const siblings = this.driver.all<{ order_key: string }>(
+      'SELECT order_key FROM memberships WHERE space_id = ? AND deleted_at IS NULL ORDER BY order_key DESC LIMIT 1',
+      [spaceId],
+    );
+    const membership = makeMembership({
+      nodeId,
+      spaceId,
+      orderKey: orderKeyAfter(siblings[0]?.order_key ?? null),
+      pinned: false,
+      addedAt: this.now(),
+    });
+    this.commit(this.entityOps('membership', membership));
+    return membership;
+  }
+
+  async detachNodeFromSpace(nodeId: string, spaceId: string): Promise<void> {
+    const row = this.driver.get<{ id: string }>(
+      'SELECT id FROM memberships WHERE node_id = ? AND space_id = ? AND deleted_at IS NULL',
+      [nodeId, spaceId],
+    );
+    if (!row) return;
+    this.commit([this.factory.delete('membership', row.id)]);
+  }
+
+  async deleteNode(id: string): Promise<void> {
+    const ops: Op[] = [this.factory.delete('node', id)];
+    const note = this.driver.get<{ node_id: string }>(
+      'SELECT node_id FROM notes WHERE node_id = ?',
+      [id],
+    );
+    if (note) ops.push(this.factory.delete('note', note.node_id));
+    const memberships = this.driver.all<{ id: string }>(
+      'SELECT id FROM memberships WHERE node_id = ? AND deleted_at IS NULL',
+      [id],
+    );
+    for (const membership of memberships)
+      ops.push(this.factory.delete('membership', membership.id));
+    this.commit(ops);
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Notes                                                             */
+  /* ---------------------------------------------------------------- */
+
+  async createNote(input: CreateNoteInput): Promise<NoteEntry> {
+    const text = input.text ?? '';
+    const node = makeNode({
+      type: 'note',
+      title: input.title ?? '未命名笔记',
+      origin: input.spaceId ? 'library' : 'notes',
+    });
+    const note = makeNote({ nodeId: node.id, text, wordCount: countWords(text) });
+
+    const ops = [...this.entityOps('node', node), ...this.entityOps('note', note)];
+    if (input.spaceId) {
+      const siblings = this.driver.all<{ order_key: string }>(
+        'SELECT order_key FROM memberships WHERE space_id = ? AND deleted_at IS NULL ORDER BY order_key DESC LIMIT 1',
+        [input.spaceId],
+      );
+      const membership = makeMembership({
+        nodeId: node.id,
+        spaceId: input.spaceId,
+        orderKey: orderKeyAfter(siblings[0]?.order_key ?? null),
+        pinned: false,
+        addedAt: this.now(),
+      });
+      ops.push(...this.entityOps('membership', membership));
+    }
+
+    this.commit(ops);
+    return { node, note };
+  }
+
+  async listNotes(): Promise<NoteEntry[]> {
+    const notes = this.readMany(
+      'note',
+      'SELECT * FROM notes WHERE deleted_at IS NULL ORDER BY updated_at DESC LIMIT 200',
+      [],
+      noteSchema,
+    );
+    if (notes.length === 0) return [];
+    const nodes = this.nodesByIds(notes.map((note) => note.nodeId));
+    const out: NoteEntry[] = [];
+    for (const note of notes) {
+      const node = nodes.get(note.nodeId);
+      if (node) out.push({ node, note });
+    }
+    return out;
+  }
+
+  async updateNote(nodeId: string, patch: { title?: string; text?: string }): Promise<void> {
+    const ops: Op[] = [];
+    if (patch.title !== undefined) {
+      ops.push(
+        ...this.factory.create('node', nodeId, { title: patch.title, updatedAt: this.now() }),
+      );
+    }
+    if (patch.text !== undefined) {
+      ops.push(
+        ...this.factory.create('note', nodeId, {
+          text: patch.text,
+          wordCount: countWords(patch.text),
+          updatedAt: this.now(),
+        }),
+      );
+    }
+    if (ops.length > 0) this.commit(ops);
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Relations                                                         */
+  /* ---------------------------------------------------------------- */
+
+  async listRelations(nodeId: string): Promise<Relation[]> {
+    return this.readMany(
+      'relation',
+      'SELECT * FROM relations WHERE (from_node_id = ? OR to_node_id = ?) AND deleted_at IS NULL',
+      [nodeId, nodeId],
+      relationSchema,
+    );
+  }
+
+  async createRelation(input: {
+    fromNodeId: string;
+    toNodeId: string;
+    kind?: string;
+  }): Promise<Relation> {
+    const relation = makeRelation({
+      fromNodeId: input.fromNodeId,
+      toNodeId: input.toNodeId,
+      kind: input.kind ?? 'references',
+    });
+    this.commit(this.entityOps('relation', relation));
+    return relation;
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* World                                                             */
+  /* ---------------------------------------------------------------- */
+
+  async listSources(): Promise<Source[]> {
+    return this.readMany(
+      'source',
+      'SELECT * FROM sources WHERE deleted_at IS NULL ORDER BY created_at',
+      [],
+      sourceSchema,
+    );
+  }
+
+  async addSource(input: { url: string; kind?: Source['kind']; title?: string }): Promise<Source> {
+    const kind = input.kind ?? 'rss';
+    const existing = this.driver.get<Record<string, unknown>>(
+      'SELECT * FROM sources WHERE url = ? AND kind = ?',
+      [input.url, kind],
+    );
+    if (existing) {
+      const record = rowToRecord(tableSpec('source')!, existing);
+      const parsed = sourceSchema.safeParse(record);
+      if (parsed.success) {
+        if (parsed.data.deletedAt !== null) {
+          this.commit([this.factory.restore('source', parsed.data.id)]);
+          return { ...parsed.data, deletedAt: null };
+        }
+        return parsed.data;
+      }
+    }
+
+    const source = makeSource({ kind, url: input.url, title: input.title ?? '' });
+    this.commit(this.entityOps('source', source));
+    return source;
+  }
+
+  async removeSource(id: string): Promise<void> {
+    const items = this.driver.all<{ id: string }>(
+      'SELECT id FROM feed_items WHERE source_id = ? AND deleted_at IS NULL',
+      [id],
+    );
+    this.commit([
+      this.factory.delete('source', id),
+      ...items.map((item) => this.factory.delete('feed_item', item.id)),
+    ]);
+  }
+
+  async listFeedItems(options: { limit?: number } = {}): Promise<FeedItem[]> {
+    return this.readMany(
+      'feed_item',
+      `SELECT * FROM feed_items WHERE deleted_at IS NULL
+       ORDER BY COALESCE(published_at, fetched_at) DESC, id DESC LIMIT ?`,
+      [options.limit ?? 100],
+      feedItemSchema,
+    );
+  }
+
+  async markFeedItemRead(id: string, read: boolean): Promise<void> {
+    this.commit(
+      this.factory.create('feed_item', id, {
+        readAt: read ? this.now() : null,
+        updatedAt: this.now(),
+      }),
+    );
+  }
+
+  async saveFeedItemToLibrary(id: string, spaceId?: string | null): Promise<NoteEntry> {
+    const item = this.driver.get<Record<string, unknown>>(
+      'SELECT * FROM feed_items WHERE id = ? AND deleted_at IS NULL',
+      [id],
+    );
+    if (!item) throw new Error(`feed item ${id} not found`);
+    const feedItem = feedItemSchema.parse(rowToRecord(tableSpec('feed_item')!, item));
+
+    const text = [feedItem.summary ?? '', feedItem.link ? `[原文链接](${feedItem.link})` : '']
+      .filter((part) => part.length > 0)
+      .join('\n\n');
+    const entry = await this.createNote({
+      title: feedItem.title || '未命名',
+      text: `${text}\n\n---\n来源：${feedItem.sourceTitle} ${feedItem.sourceUrl}`.trim(),
+      spaceId: spaceId ?? null,
+    });
+
+    this.commit(
+      this.factory.create('feed_item', id, { savedNodeId: entry.node.id, updatedAt: this.now() }),
+    );
+    return entry;
+  }
+
+  async addFeedItem(input: {
+    sourceId: string;
+    externalId: string;
+    title: string;
+    link?: string | null;
+    summary?: string | null;
+    publishedAt?: number | null;
+    sourceTitle?: string;
+    sourceUrl?: string;
+  }): Promise<FeedItem> {
+    const existing = this.driver.get<{ id: string }>(
+      'SELECT id FROM feed_items WHERE source_id = ? AND external_id = ?',
+      [input.sourceId, input.externalId],
+    );
+    if (existing) {
+      const row = this.driver.get<Record<string, unknown>>(
+        'SELECT * FROM feed_items WHERE id = ?',
+        [existing.id],
+      );
+      if (row) return feedItemSchema.parse(rowToRecord(tableSpec('feed_item')!, row));
+    }
+
+    const item = makeFeedItem({
+      sourceId: input.sourceId,
+      externalId: input.externalId,
+      title: input.title,
+      link: input.link ?? null,
+      summary: input.summary ?? null,
+      publishedAt: input.publishedAt ?? null,
+      fetchedAt: this.now(),
+      sourceTitle: input.sourceTitle ?? '',
+      sourceUrl: input.sourceUrl ?? '',
+    });
+    this.commit(this.entityOps('feed_item', item));
+    return item;
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Connectors & capture                                              */
+  /* ---------------------------------------------------------------- */
+
+  async listConnectors(): Promise<Connector[]> {
+    return this.readMany(
+      'connector',
+      'SELECT * FROM connectors WHERE deleted_at IS NULL ORDER BY created_at',
+      [],
+      connectorSchema,
+    );
+  }
+
+  async addConnector(input: {
+    type: string;
+    name: string;
+    config?: Record<string, unknown>;
+  }): Promise<Connector> {
+    const connector = makeConnector({
+      type: input.type,
+      name: input.name,
+      config: input.config ?? {},
+    });
+    this.commit(this.entityOps('connector', connector));
+    return connector;
+  }
+
+  async setConnectorEnabled(id: string, enabled: boolean): Promise<void> {
+    this.commit(this.factory.create('connector', id, { enabled, updatedAt: this.now() }));
+  }
+
+  async listCaptures(): Promise<Capture[]> {
+    return this.readMany(
+      'capture',
+      'SELECT * FROM captures WHERE deleted_at IS NULL ORDER BY captured_at DESC LIMIT 100',
+      [],
+      captureSchema,
+    );
+  }
+
+  async createCapture(input: { url?: string; title?: string; note?: string }): Promise<Capture> {
+    const capture = makeCapture({
+      url: input.url ?? null,
+      title: input.title ?? '',
+      note: input.note ?? '',
+    });
+    this.commit(this.entityOps('capture', capture));
+    return capture;
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Settings                                                          */
+  /* ---------------------------------------------------------------- */
+
+  async getSettings(): Promise<Settings> {
+    const settings = this.readOne(
+      'setting',
+      'SELECT * FROM settings WHERE id = ?',
+      [SETTINGS_ID],
+      settingsSchema,
+    );
+    return settings ?? this.ensureSettings();
+  }
+
+  async updateSettings(
+    patch: Partial<Pick<Settings, 'aiEnabled' | 'aiMode' | 'theme'>>,
+  ): Promise<Settings> {
+    const current = await this.getSettings();
+    const fields: Record<string, unknown> = { updatedAt: this.now() };
+    if (patch.aiEnabled !== undefined) fields.aiEnabled = patch.aiEnabled;
+    if (patch.aiMode !== undefined) fields.aiMode = patch.aiMode;
+    if (patch.theme !== undefined) fields.theme = patch.theme;
+    this.commit(this.factory.create('setting', SETTINGS_ID, fields));
+    return { ...current, ...patch, updatedAt: this.now() };
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Diagnostics                                                       */
+  /* ---------------------------------------------------------------- */
+
+  async stats(): Promise<StoreStats> {
+    const count = (table: string) =>
+      Number(
+        this.driver.get<{ n: number }>(
+          `SELECT COUNT(*) AS n FROM ${table} WHERE deleted_at IS NULL`,
+        )?.n ?? 0,
+      );
+    return {
+      spaces: count('spaces'),
+      nodes: count('nodes'),
+      notes: count('notes'),
+      feedItems: count('feed_items'),
+      ops: Number(this.driver.get<{ n: number }>('SELECT COUNT(*) AS n FROM ops')?.n ?? 0),
+    };
+  }
+
+  get invalidRowCount(): number {
+    return this.invalidRows;
+  }
+
+  /** Raw database bytes for backup. Only available for drivers that support it. */
+  export(): Uint8Array | null {
+    return this.driver.export ? this.driver.export() : null;
+  }
+
+  close(): void {
+    this.driver.close();
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Internals                                                         */
+  /* ---------------------------------------------------------------- */
+
+  private ensureSettings(): Settings {
+    const existing = this.readOne(
+      'setting',
+      'SELECT * FROM settings WHERE id = ?',
+      [SETTINGS_ID],
+      settingsSchema,
+    );
+    if (existing) return existing;
+    const settings = defaultSettings(this.now());
+    this.commit(this.entityOps('setting', settings));
+    return settings;
+  }
+
+  private entityOps(entity: EntityName, record: object): Op[] {
+    const spec = tableSpec(entity);
+    if (!spec) throw new Error(`unknown entity: ${entity}`);
+    const data = { ...(record as Record<string, unknown>) };
+    const entityId = String(data[spec.idField]);
+    delete data[spec.idField];
+    return this.factory.create(entity, entityId, stripUndefined(data));
+  }
+
+  private commit(ops: Op[]): void {
+    if (ops.length === 0) return;
+    this.driver.transaction(() => {
+      for (const op of ops) this.persistOp(op);
+      this.driver.run(
+        `INSERT INTO meta (key, value) VALUES ('ops.seq', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+        [String(this.factory.lastSeq)],
+      );
+      this.setMeta('hlc.last', encodeHlc(this.clock.last()));
+    });
+  }
+
+  private persistOp(op: Op): boolean {
+    const spec = tableSpec(op.entity);
+    if (!spec) return false;
+    this.driver.run(
+      `INSERT INTO ops (id, device_id, seq, hlc, entity, entity_id, field, value, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`,
+      [
+        op.id,
+        op.deviceId,
+        op.seq,
+        op.hlc,
+        op.entity,
+        op.entityId,
+        op.field,
+        JSON.stringify(op.value ?? null),
+        decodeHlc(op.hlc).wall,
+      ],
+    );
+    return applyOp(this.driver, spec, op);
+  }
+
+  private nodesByIds(ids: string[]): Map<string, Node> {
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return new Map();
+    const placeholders = unique.map(() => '?').join(', ');
+    const nodes = this.readMany(
+      'node',
+      `SELECT * FROM nodes WHERE deleted_at IS NULL AND id IN (${placeholders})`,
+      unique,
+      nodeSchema,
+    );
+    return new Map(nodes.map((node) => [node.id, node]));
+  }
+
+  private readMany<T>(
+    entity: EntityName,
+    sql: string,
+    params: SqlParam[],
+    schema: ZodType<T>,
+  ): T[] {
+    const spec = tableSpec(entity);
+    if (!spec) throw new Error(`unknown entity: ${entity}`);
+    const out: T[] = [];
+    for (const row of this.driver.all<Record<string, unknown>>(sql, params)) {
+      const parsed = schema.safeParse(rowToRecord(spec, row));
+      if (parsed.success) {
+        out.push(parsed.data);
+      } else if (this.invalidRows < MAX_INVALID_ROWS) {
+        this.invalidRows += 1;
+        if (this.invalidRows === 1) {
+          console.warn(
+            '[stream] skipping a row that does not match its schema',
+            parsed.error.issues,
+          );
+        }
+      }
+    }
+    return out;
+  }
+
+  private readOne<T>(
+    entity: EntityName,
+    sql: string,
+    params: SqlParam[],
+    schema: ZodType<T>,
+  ): T | null {
+    return this.readMany(entity, sql, params, schema)[0] ?? null;
+  }
+
+  private meta(key: string): string | null {
+    const row = this.driver.get<{ value: string }>('SELECT value FROM meta WHERE key = ?', [key]);
+    return row?.value ?? null;
+  }
+
+  private setMeta(key: string, value: string): void {
+    this.driver.run(
+      `INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+      [key, value],
+    );
+  }
+}
+
+function stripUndefined(record: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(record)) {
+    if (value !== undefined) out[key] = value;
+  }
+  return out;
+}
+
+function rowToOp(row: Record<string, unknown>): Op {
+  let value: unknown = null;
+  try {
+    value = JSON.parse(typeof row.value === 'string' ? row.value : 'null') as unknown;
+  } catch {
+    value = null;
+  }
+  return {
+    id: String(row.id),
+    deviceId: String(row.device_id),
+    seq: Number(row.seq),
+    hlc: String(row.hlc),
+    entity: String(row.entity) as Op['entity'],
+    entityId: String(row.entity_id),
+    field: String(row.field),
+    value,
+  };
+}

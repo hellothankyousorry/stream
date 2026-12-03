@@ -1,0 +1,392 @@
+import { createRequire } from 'node:module';
+import { afterEach, describe, expect, it } from 'vitest';
+import { createHubTransport, HlcClock, OpFactory, SyncHub } from '@stream/sync';
+import { createNodeSqliteDriver } from './driver/node-sqlite.js';
+import { createSqlJsDriver } from './driver/sqljs.js';
+import type { SqlDriver } from './driver/types.js';
+import { migrate, schemaVersion } from './migrate.js';
+import { SqlStore } from './store.js';
+import { tableSpec } from './schema.js';
+import { applyOp } from './apply.js';
+
+const require = createRequire(import.meta.url);
+
+interface DriverFactory {
+  name: string;
+  open: () => Promise<SqlDriver>;
+}
+
+/**
+ * Every behavioural test runs against both runtimes. If the two ever diverge,
+ * the browser build would start lying about what the desktop build does.
+ */
+const FACTORIES: DriverFactory[] = [
+  { name: 'node:sqlite', open: async () => createNodeSqliteDriver() },
+  {
+    name: 'sql.js (wasm)',
+    open: () =>
+      createSqlJsDriver({
+        locateFile: (file) => require.resolve(`sql.js/dist/${file}`),
+      }),
+  },
+];
+
+describe.each(FACTORIES)('storage on $name', ({ open }) => {
+  let driver: SqlDriver;
+  let store: SqlStore;
+
+  const setup = async (deviceId = 'device-a') => {
+    driver = await open();
+    store = SqlStore.open(driver, { deviceId, deviceName: 'test' });
+    return store;
+  };
+
+  afterEach(() => {
+    store?.close();
+  });
+
+  it('migrates to the baseline schema once', async () => {
+    driver = await open();
+    expect(schemaVersion(driver)).toBe(0);
+    const first = migrate(driver);
+    expect(first.from).toBe(0);
+    expect(first.to).toBe(1);
+
+    const second = migrate(driver);
+    expect(second.applied).toEqual([]);
+    driver.close();
+  });
+
+  it('creates and reads spaces in insertion order', async () => {
+    await setup();
+    const a = await store.createSpace({ name: 'Knowledge' });
+    const b = await store.createSpace({ name: 'Projects' });
+    const child = await store.createSpace({ name: 'Stream', parentId: a.id });
+
+    const spaces = await store.listSpaces();
+    const roots = spaces.filter((space) => space.parentId === null).map((space) => space.name);
+    expect(roots).toEqual(['Knowledge', 'Projects']);
+    expect(child.parentId).toBe(a.id);
+    expect((await store.getSpace(b.id))?.name).toBe('Projects');
+  });
+
+  it('places a note in a space and lists it back with its body', async () => {
+    await setup();
+    const space = await store.createSpace({ name: 'Inbox' });
+    const { node, note } = await store.createNote({
+      title: 'First note',
+      text: 'hello stream',
+      spaceId: space.id,
+    });
+
+    expect(note.wordCount).toBe(2);
+    const entries = await store.listNodesInSpace(space.id);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]?.node.title).toBe('First note');
+
+    const notes = await store.listNotes();
+    expect(notes[0]?.note.text).toBe('hello stream');
+    expect(notes[0]?.node.id).toBe(node.id);
+  });
+
+  it('lets one node live in several spaces', async () => {
+    await setup();
+    const first = await store.createSpace({ name: 'A' });
+    const second = await store.createSpace({ name: 'B' });
+    const { node } = await store.createNote({ title: 'shared', spaceId: first.id });
+
+    await store.attachNodeToSpace(node.id, second.id);
+    const spaces = await store.listSpacesOfNode(node.id);
+    expect(spaces.map((space) => space.name).sort()).toEqual(['A', 'B']);
+
+    const entriesA = await store.listNodesInSpace(first.id);
+    const entriesB = await store.listNodesInSpace(second.id);
+    expect(entriesA[0]?.membership.id).not.toBe(entriesB[0]?.membership.id);
+  });
+
+  it('detaches without deleting the node', async () => {
+    await setup();
+    const space = await store.createSpace({ name: 'A' });
+    const other = await store.createSpace({ name: 'B' });
+    const { node } = await store.createNote({ title: 'movable', spaceId: space.id });
+    await store.attachNodeToSpace(node.id, other.id);
+    await store.detachNodeFromSpace(node.id, space.id);
+
+    expect(await store.listNodesInSpace(space.id)).toHaveLength(0);
+    expect(await store.listNodesInSpace(other.id)).toHaveLength(1);
+    expect(await store.getNode(node.id)).not.toBeNull();
+  });
+
+  it('updates a note body and recomputes the word count', async () => {
+    await setup();
+    const { node } = await store.createNote({ title: 'draft' });
+    await store.updateNote(node.id, { text: 'one two three', title: 'final' });
+
+    const entry = (await store.listNotes())[0]!;
+    expect(entry.note.text).toBe('one two three');
+    expect(entry.note.wordCount).toBe(3);
+    expect(entry.node.title).toBe('final');
+  });
+
+  it('cascades deletion to note bodies and memberships', async () => {
+    await setup();
+    const space = await store.createSpace({ name: 'A' });
+    const { node } = await store.createNote({ title: 'doomed', text: 'x', spaceId: space.id });
+    await store.deleteNode(node.id);
+
+    expect(await store.getNode(node.id)).toBeNull();
+    expect(await store.listNodesInSpace(space.id)).toHaveLength(0);
+    expect(await store.listNotes()).toHaveLength(0);
+  });
+
+  it('deletes a space with its descendants', async () => {
+    await setup();
+    const root = await store.createSpace({ name: 'root' });
+    const child = await store.createSpace({ name: 'child', parentId: root.id });
+    await store.createNote({ title: 'inside', spaceId: child.id });
+
+    await store.deleteSpace(root.id);
+    expect(await store.listSpaces()).toHaveLength(0);
+  });
+
+  it('starts with AI disabled and persists settings changes', async () => {
+    await setup();
+    const initial = await store.getSettings();
+    expect(initial.aiEnabled).toBe(false);
+    expect(initial.aiPolicy.autoApplySuggestions).toBe(false);
+
+    const updated = await store.updateSettings({ aiEnabled: true, aiMode: 'local' });
+    expect(updated.aiEnabled).toBe(true);
+
+    const reloaded = await store.getSettings();
+    expect(reloaded.aiEnabled).toBe(true);
+    expect(reloaded.aiMode).toBe('local');
+  });
+
+  it('records one op per written field', async () => {
+    await setup();
+    const space = await store.createSpace({ name: 'Ops' });
+    const clock = store.vectorClock();
+    expect(clock['device-a']).toBeGreaterThan(5);
+
+    await store.renameSpace(space.id, 'Renamed');
+    expect(store.vectorClock()['device-a']).toBe((clock['device-a'] ?? 0) + 2);
+    expect((await store.getSpace(space.id))?.name).toBe('Renamed');
+  });
+
+  it('hides a row that does not satisfy its schema yet', async () => {
+    driver = await open();
+    store = SqlStore.open(driver, { deviceId: 'device-a' });
+    // An op that arrives before the ops that create the entity.
+    const factory = new OpFactory({
+      deviceId: 'remote',
+      clock: new HlcClock({ deviceId: 'remote', now: () => 5000 }),
+    });
+    const [op] = factory.create('node', '01930000-0000-7000-8000-0000000000ff', {
+      title: 'orphan',
+    });
+    store.applyRemote([op!]);
+
+    expect(await store.listNodesInSpace('01930000-0000-7000-8000-0000000000aa')).toEqual([]);
+    expect(await store.getNode('01930000-0000-7000-8000-0000000000ff')).toBeNull();
+    expect(store.invalidRowCount).toBeGreaterThan(0);
+  });
+
+  it('keeps the row once the creating ops arrive', async () => {
+    driver = await open();
+    store = SqlStore.open(driver, { deviceId: 'device-a' });
+    const id = '01930000-0000-7000-8000-0000000000fe';
+    const spec = tableSpec('node')!;
+    const early = new OpFactory({
+      deviceId: 'remote-early',
+      clock: new HlcClock({ deviceId: 'remote-early', now: () => 5000 }),
+    }).create('node', id, { title: 'arrives early' });
+    const create = new OpFactory({
+      deviceId: 'remote-create',
+      clock: new HlcClock({ deviceId: 'remote-create', now: () => 4000 }),
+    }).create('node', id, {
+      type: 'note',
+      title: 'created',
+      summary: '',
+      icon: null,
+      color: null,
+      origin: 'library',
+      originRef: null,
+      archivedAt: null,
+      createdAt: 4000,
+      updatedAt: 4000,
+      deletedAt: null,
+    });
+
+    store.applyRemote(early);
+    expect(await store.getNode(id)).toBeNull();
+    store.applyRemote(create);
+
+    expect((await store.getNode(id))?.title).toBe('arrives early');
+    expect(applyOp(driver, spec, create[0]!)).toBe(false);
+  });
+
+  it('syncs two stores through the hub', async () => {
+    const hub = new SyncHub();
+    const phoneDriver = await open();
+    const phone = SqlStore.open(phoneDriver, { deviceId: 'phone' });
+
+    await setup('laptop');
+    const space = await store.createSpace({ name: 'Shared' });
+    const { node } = await store.createNote({
+      title: 'from laptop',
+      text: 'hi',
+      spaceId: space.id,
+    });
+
+    await store.syncWith(createHubTransport(hub));
+    await phone.syncWith(createHubTransport(hub));
+    await store.syncWith(createHubTransport(hub));
+
+    const phoneNodes = await phone.listNodesInSpace(space.id);
+    expect(phoneNodes).toHaveLength(1);
+    expect(phoneNodes[0]?.node.title).toBe('from laptop');
+    expect(phoneNodes[0]?.node.id).toBe(node.id);
+
+    // Concurrent edits on different fields merge.
+    await phone.updateNote(node.id, { title: 'renamed on phone' });
+    await store.updateNote(node.id, { text: 'edited on laptop' });
+    await phone.syncWith(createHubTransport(hub));
+    await store.syncWith(createHubTransport(hub));
+    await phone.syncWith(createHubTransport(hub));
+
+    const onPhone = (await phone.listNotes())[0]!;
+    const onLaptop = (await store.listNotes())[0]!;
+    expect(onPhone.node.title).toBe('renamed on phone');
+    expect(onPhone.note.text).toBe('edited on laptop');
+    expect(onLaptop.node.title).toBe(onPhone.node.title);
+    expect(onLaptop.note.text).toBe(onPhone.note.text);
+
+    phone.close();
+  });
+
+  it('propagates deletions and does not resurrect them', async () => {
+    const hub = new SyncHub();
+    const phoneDriver = await open();
+    const phone = SqlStore.open(phoneDriver, { deviceId: 'phone' });
+
+    await setup('laptop');
+    const space = await store.createSpace({ name: 'Shared' });
+    const { node } = await store.createNote({ title: 'temp', spaceId: space.id });
+    await store.syncWith(createHubTransport(hub));
+    await phone.syncWith(createHubTransport(hub));
+    expect(await phone.getNode(node.id)).not.toBeNull();
+
+    await store.deleteNode(node.id);
+    await store.syncWith(createHubTransport(hub));
+    await phone.syncWith(createHubTransport(hub));
+
+    expect(await phone.getNode(node.id)).toBeNull();
+    expect(await phone.listNotes()).toHaveLength(0);
+    phone.close();
+  });
+
+  it('sends nothing when both sides are already in sync', async () => {
+    const hub = new SyncHub();
+    const phoneDriver = await open();
+    const phone = SqlStore.open(phoneDriver, { deviceId: 'phone' });
+
+    await setup('laptop');
+    await store.createSpace({ name: 'A' });
+    await store.syncWith(createHubTransport(hub));
+    await phone.syncWith(createHubTransport(hub));
+
+    const report = await store.syncWith(createHubTransport(hub));
+    expect(report.pushed).toBe(0);
+    expect(report.applied).toBe(0);
+    phone.close();
+  });
+
+  it('stores sources and turns a feed item into a note', async () => {
+    await setup();
+    const space = await store.createSpace({ name: 'Reading' });
+    const source = await store.addSource({
+      url: 'https://example.com/feed.xml',
+      kind: 'rss',
+      title: 'Example',
+    });
+    await store.addFeedItem({
+      sourceId: source.id,
+      externalId: 'post-1',
+      title: 'A post',
+      link: 'https://example.com/post-1',
+      summary: 'Interesting',
+      publishedAt: 1000,
+      sourceTitle: 'Example',
+      sourceUrl: 'https://example.com/feed.xml',
+    });
+
+    const items = await store.listFeedItems();
+    expect(items).toHaveLength(1);
+
+    const entry = await store.saveFeedItemToLibrary(items[0]!.id, space.id);
+    expect(entry.note.text).toContain('example.com/post-1');
+    expect(entry.note.text).toContain('来源：Example');
+
+    const saved = await store.listFeedItems();
+    expect(saved[0]?.savedNodeId).toBe(entry.node.id);
+    expect(await store.listNodesInSpace(space.id)).toHaveLength(1);
+  });
+
+  it('does not duplicate a source with the same url', async () => {
+    await setup();
+    const first = await store.addSource({ url: 'https://example.com/feed.xml', kind: 'rss' });
+    const second = await store.addSource({ url: 'https://example.com/feed.xml', kind: 'rss' });
+    expect(second.id).toBe(first.id);
+    expect(await store.listSources()).toHaveLength(1);
+  });
+
+  it('reports stats', async () => {
+    await setup();
+    const space = await store.createSpace({ name: 'S' });
+    await store.createNote({ title: 'n', spaceId: space.id });
+    const stats = await store.stats();
+    expect(stats.spaces).toBe(1);
+    expect(stats.nodes).toBe(1);
+    expect(stats.notes).toBe(1);
+    expect(stats.ops).toBeGreaterThan(0);
+  });
+});
+
+const locate = (file: string) => require.resolve(`sql.js/dist/${file}`);
+
+describe('sql.js persistence', () => {
+  it('survives an export/import cycle', async () => {
+    const driver = await createSqlJsDriver({ locateFile: locate });
+    const store = SqlStore.open(driver, { deviceId: 'device-a' });
+    const space = await store.createSpace({ name: 'Persisted' });
+    await store.createNote({ title: 'note', text: 'body', spaceId: space.id });
+    const bytes = store.export();
+    expect(bytes).toBeTruthy();
+    store.close();
+
+    const reopened = await createSqlJsDriver({ data: bytes!, locateFile: locate });
+    const restored = SqlStore.open(reopened, { deviceId: 'device-a' });
+    expect((await restored.listSpaces())[0]?.name).toBe('Persisted');
+    expect((await restored.listNotes())[0]?.note.text).toBe('body');
+    restored.close();
+  });
+
+  it('continues the op sequence and HLC across restarts', async () => {
+    const driver = await createSqlJsDriver({ locateFile: locate });
+    const store = SqlStore.open(driver, { deviceId: 'device-a' });
+    await store.createSpace({ name: 'A' });
+    const before = store.vectorClock()['device-a'] ?? 0;
+    const bytes = store.export()!;
+    store.close();
+
+    const reopened = await createSqlJsDriver({ data: bytes, locateFile: locate });
+    const restored = SqlStore.open(reopened, { deviceId: 'device-a' });
+    await restored.createSpace({ name: 'B' });
+
+    const after = restored.vectorClock()['device-a'] ?? 0;
+    expect(after).toBeGreaterThan(before);
+    expect((await restored.listSpaces()).map((space) => space.name)).toEqual(['A', 'B']);
+    restored.close();
+  });
+});
