@@ -61,7 +61,7 @@ export function AiView() {
             <button
               key={mode.value}
               type="button"
-              className={`mode${current?.aiMode === mode.value ? ' is-active' : ''}`}
+              className={`mode${current?.aiEnabled && current.aiMode === mode.value ? ' is-active' : ''}`}
               onClick={() => void update({ aiMode: mode.value })}
               disabled={!current?.aiEnabled}
             >

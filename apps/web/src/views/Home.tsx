@@ -97,9 +97,12 @@ export function HomeView({ onNavigate }: { onNavigate: (route: Route) => void })
           <span className="stat__value">{stats.data?.feedItems ?? '—'}</span>
           <span className="stat__label">阅读条目</span>
         </button>
-        <div className="stat stat--muted">
+        <div
+          className="stat stat--muted"
+          title="每次写入都会生成一条可同步的操作记录，本版本尚未连接远端"
+        >
           <span className="stat__value">{stats.data?.ops ?? '—'}</span>
-          <span className="stat__label">待同步操作</span>
+          <span className="stat__label">本地操作</span>
         </div>
       </section>
 
