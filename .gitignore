@@ -12,3 +12,9 @@ packages/*/dist/
 apps/*/dist/
 *.tsbuildinfo
 .eslintcache
+
+# Playwright
+.playwright/
+test-results/
+playwright-report/
+blob-report/
