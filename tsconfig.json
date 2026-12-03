@@ -28,7 +28,7 @@
       "@stream/crypto": ["packages/crypto/src/index.ts"],
       "@stream/identity": ["packages/identity/src/index.ts"],
       "@stream/identity/node": ["packages/identity/src/vault-node.ts"],
-      "@stream/identity/browser": ["packages/identity/src/passkey-browser.ts"],
+      "@stream/identity/browser": ["packages/identity/src/browser.ts"],
       "@stream/sync": ["packages/sync/src/index.ts"],
       "@stream/sync/e2ee": ["packages/sync/src/e2ee.ts"],
       "@stream/sync/blobs": ["packages/sync/src/blobs.ts"],

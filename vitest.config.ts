@@ -17,7 +17,7 @@ export default defineConfig({
       },
       {
         find: '@stream/identity/browser',
-        replacement: resolve('./packages/identity/src/passkey-browser.ts'),
+        replacement: resolve('./packages/identity/src/browser.ts'),
       },
       {
         find: '@stream/db/driver/sqljs',
