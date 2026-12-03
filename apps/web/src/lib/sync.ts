@@ -22,7 +22,7 @@ import type { DeviceRecord } from '@stream/core';
 import type { SqlStore } from '@stream/db';
 import { createBrowserPasskeyCeremony, passkeysAvailable } from '@stream/identity/browser';
 import { SyncClient, SyncHttpError } from '@stream/sync/service';
-import { createBrowserVault } from './vault';
+import { resolvePlatform } from '../platform';
 
 const ENDPOINT_KEY = 'stream.sync.endpoint';
 const LEGACY_DEVICE_KEY = 'stream.deviceId';
@@ -240,11 +240,15 @@ export class SyncController {
       ready: true,
     });
     try {
+      const platform = await resolvePlatform();
       const client = await SyncClient.create({
         endpoint,
-        vault: createBrowserVault(),
+        // The vault is the platform's, not the browser's: a desktop build keeps
+        // device keys in the OS key store and never falls back to the wrapped
+        // browser store, so "which vault" is decided in one place.
+        vault: await platform.createVault(),
         deviceName: deviceLabel(),
-        platform: 'web',
+        platform: platform.kind === 'desktop' ? 'desktop' : 'web',
         // The local store already authors ops under this id (it predates sync).
         // Adopting it keeps existing notes pushable instead of orphaning them.
         deviceId: localStorage.getItem(LEGACY_DEVICE_KEY) ?? undefined,

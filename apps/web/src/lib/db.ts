@@ -1,8 +1,6 @@
-import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
 import { SqlStore } from '@stream/db';
-import { createSqlJsDriver } from '@stream/db/driver/sqljs';
 import { newId } from '@stream/core';
-import { loadSnapshot, saveSnapshot } from './idb';
+import { resolvePlatform } from '../platform';
 import { getSyncController } from './sync';
 
 const DEVICE_KEY = 'stream.deviceId';
@@ -13,6 +11,12 @@ export interface AppDatabase {
   persist: () => Promise<void>;
 }
 
+/**
+ * Fallback device id for the case where the sync identity cannot be created.
+ *
+ * Kept in localStorage rather than in the database on purpose: it has to be
+ * readable before the database exists.
+ */
 function legacyDeviceId(): string {
   const existing = localStorage.getItem(DEVICE_KEY);
   if (existing) return existing;
@@ -26,8 +30,13 @@ let boot: Promise<AppDatabase> | null = null;
 /**
  * Boots the local database.
  *
- * The snapshot in IndexedDB is the whole persistence story for the web build:
- * there is no server call in this path, so the app opens offline by definition.
+ * Where the bytes actually live is the platform's business: a browser reloads a
+ * snapshot from IndexedDB and writes the whole file back, a desktop build writes
+ * a real file. This function only knows that `open` gives a driver and
+ * `persist` makes it durable, which is why the same code serves both without a
+ * platform branch.
+ *
+ * There is no server call in this path, so the app opens offline by definition.
  *
  * The store is opened with the *sync* device id, not a fresh random one. Ops
  * carry their authoring device, and the encrypted transport only pushes ops
@@ -37,7 +46,7 @@ let boot: Promise<AppDatabase> | null = null;
  *
  * The promise is memoised because React StrictMode mounts effects twice in
  * development: two concurrent boots would seed the database twice and race on
- * the IndexedDB snapshot.
+ * the persisted snapshot.
  */
 export function openAppDatabase(): Promise<AppDatabase> {
   boot ??= bootDatabase();
@@ -45,24 +54,18 @@ export function openAppDatabase(): Promise<AppDatabase> {
 }
 
 async function bootDatabase(): Promise<AppDatabase> {
-  const snapshot = await loadSnapshot().catch(() => null);
-  const driver = await createSqlJsDriver({
-    data: snapshot ?? undefined,
-    locateFile: () => wasmUrl,
-  });
+  const platform = await resolvePlatform();
+  const driver = await platform.database.open();
 
   const identityId = await getSyncController()
     .getDeviceId()
     .catch(() => '');
   const store = SqlStore.open(driver, {
     deviceId: identityId || legacyDeviceId(),
-    deviceName: navigator.platform || 'web',
+    deviceName: platform.database.describe(),
   });
 
-  const persist = async () => {
-    const bytes = store.export();
-    if (bytes) await saveSnapshot(bytes);
-  };
+  const persist = () => platform.database.persist(driver);
 
   const isFirstRun = (await store.listSpaces()).length === 0;
   if (isFirstRun) {

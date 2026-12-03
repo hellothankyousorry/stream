@@ -1,0 +1,117 @@
+/**
+ * Desktop implementation of the platform surface.
+ *
+ * Everything native goes through five Tauri commands. That is the whole Rust
+ * surface: file read, atomic file write, keychain get/set/delete, and a save
+ * dialog. No domain logic lives in Rust, so the Web and Desktop builds cannot
+ * drift apart in behaviour — only in where bytes end up.
+ *
+ * The `database` backend here is the interim one: the same WASM SQLite the
+ * browser uses, made durable by writing a whole-file snapshot through
+ * `db_save`, which the Rust side writes to a temporary file and renames over
+ * the real one so a crash mid-write cannot leave half a database. ADR-0019
+ * records why this is the starting point and what replaces it (native
+ * `rusqlite` behind the same `DatabaseBackend`), which is a one-file change
+ * precisely because this interface exists.
+ */
+import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
+import { invoke } from '@tauri-apps/api/core';
+import { createSqlJsDriver } from '@stream/db/driver/sqljs';
+import type { SqlDriver } from '@stream/db';
+import { KeychainError, KeychainVault, type KeychainPort } from '@stream/identity';
+import type { AppPlatform, DatabaseBackend } from './types';
+
+/** Shape of the errors the Rust commands return. Never carries a secret. */
+interface CommandError {
+  code?: string;
+  message?: string;
+}
+
+function asKeychainError(error: unknown): KeychainError {
+  const detail = error as CommandError | null;
+  const code = detail?.code;
+  const known =
+    code === 'unavailable' ||
+    code === 'denied' ||
+    code === 'corrupt' ||
+    code === 'foreign-profile' ||
+    code === 'io';
+  return new KeychainError(known ? code : 'unavailable', detail?.message ?? '系统钥匙串不可用', {
+    cause: error,
+  });
+}
+
+/**
+ * The OS key store, reached over IPC.
+ *
+ * Every failure is mapped to a typed error rather than swallowed: a keychain
+ * that silently reports "no secret" would make the app mint a new device
+ * identity and look to the user like their history vanished.
+ */
+const keychainPort: KeychainPort = {
+  async get(name: string): Promise<string | null> {
+    try {
+      return await invoke<string | null>('keychain_get', { name });
+    } catch (error) {
+      throw asKeychainError(error);
+    }
+  },
+  async set(name: string, secret: string): Promise<void> {
+    try {
+      await invoke('keychain_set', { name, secret });
+    } catch (error) {
+      throw asKeychainError(error);
+    }
+  },
+  async delete(name: string): Promise<void> {
+    try {
+      await invoke('keychain_delete', { name });
+    } catch (error) {
+      throw asKeychainError(error);
+    }
+  },
+};
+
+/** Data directory, resolved by Rust once and cached for display. */
+let dataDir: string | null = null;
+async function resolveDataDir(): Promise<string> {
+  if (dataDir === null) dataDir = await invoke<string>('data_dir');
+  return dataDir;
+}
+
+const database: DatabaseBackend = {
+  describe(): string {
+    return dataDir === null ? '本地数据目录' : dataDir;
+  },
+
+  async open(): Promise<SqlDriver> {
+    const stored = await invoke<number[] | null>('db_load');
+    const data = stored ? new Uint8Array(stored) : undefined;
+    return createSqlJsDriver({ data, locateFile: () => wasmUrl });
+  },
+
+  async persist(driver: SqlDriver): Promise<void> {
+    const bytes = driver.export?.();
+    if (bytes) await invoke('db_save', { bytes: Array.from(bytes) });
+  },
+};
+
+export function createDesktopPlatform(): AppPlatform {
+  return {
+    kind: 'desktop',
+    label: '桌面',
+    createVault: async () => new KeychainVault({ port: keychainPort, namespace: 'stream.desktop' }),
+    database,
+    /**
+     * Native save dialog, so the user picks a real path. `null` means the
+     * dialog was dismissed, which the caller must not report as a failure.
+     */
+    saveBackup: async (bytes: Uint8Array, suggestedName: string) => {
+      await resolveDataDir();
+      return invoke<string | null>('save_backup', {
+        suggestedName,
+        bytes: Array.from(bytes),
+      });
+    },
+  };
+}

@@ -9,11 +9,13 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@stream/connectors": "0.1.0",
     "@stream/core": "0.1.0",
     "@stream/db": "0.1.0",
-    "@stream/sync": "0.1.0",
     "@stream/feeds": "0.1.0",
-    "@stream/connectors": "0.1.0",
+    "@stream/identity": "0.1.0",
+    "@stream/sync": "0.1.0",
+    "@tauri-apps/api": "^2.13.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   }
