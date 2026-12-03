@@ -1,4 +1,7 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { SqlDriver, SqlParam } from './types.js';
 
 interface NodeSqliteStatement {
@@ -71,6 +74,24 @@ export function createNodeSqliteDriver(filename = ':memory:'): SqlDriver {
         throw error;
       } finally {
         depth -= 1;
+      }
+    },
+    /**
+     * A consistent snapshot as file bytes, same contract as the WASM driver.
+     *
+     * `VACUUM INTO` writes a checkpointed copy in one statement, so the result is
+     * a complete database file rather than a torn WAL. It cannot run inside a
+     * transaction, which is fine: backups are taken between writes, and calling
+     * this mid-transaction throws instead of producing a subtly broken copy.
+     */
+    export() {
+      const directory = mkdtempSync(join(tmpdir(), 'stream-export-'));
+      const target = join(directory, 'snapshot.sqlite');
+      try {
+        db.exec(`VACUUM INTO '${target.replace(/'/g, "''")}'`);
+        return new Uint8Array(readFileSync(target));
+      } finally {
+        rmSync(directory, { recursive: true, force: true });
       }
     },
     close() {

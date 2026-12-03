@@ -36,6 +36,7 @@
       "@stream/db": ["packages/db/src/index.ts"],
       "@stream/db/driver/sqljs": ["packages/db/src/driver/sqljs.ts"],
       "@stream/db/driver/node-sqlite": ["packages/db/src/driver/node-sqlite.ts"],
+      "@stream/db/backup": ["packages/db/src/backup-node.ts"],
       "@stream/feeds": ["packages/feeds/src/index.ts"],
       "@stream/connectors": ["packages/connectors/src/index.ts"],
       "@stream/sync-server": ["apps/sync-server/src/index.ts"]

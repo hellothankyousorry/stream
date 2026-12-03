@@ -8,7 +8,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./driver/sqljs": "./src/driver/sqljs.ts",
-    "./driver/node-sqlite": "./src/driver/node-sqlite.ts"
+    "./driver/node-sqlite": "./src/driver/node-sqlite.ts",
+    "./backup": "./src/backup-node.ts"
   },
   "dependencies": {
     "@stream/core": "0.1.0",

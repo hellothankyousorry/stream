@@ -27,6 +27,7 @@ export default defineConfig({
         find: '@stream/db/driver/node-sqlite',
         replacement: resolve('./packages/db/src/driver/node-sqlite.ts'),
       },
+      { find: '@stream/db/backup', replacement: resolve('./packages/db/src/backup-node.ts') },
       { find: '@stream/core', replacement: resolve('./packages/core/src/index.ts') },
       { find: '@stream/crypto', replacement: resolve('./packages/crypto/src/index.ts') },
       { find: '@stream/identity', replacement: resolve('./packages/identity/src/index.ts') },
