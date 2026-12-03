@@ -16,7 +16,7 @@ Stream 现在**可以在界面里管理同步**：建立账户、展示一次恢
 | `tsc --noEmit`（strict + noUncheckedIndexedAccess）    | 通过                                                  |
 | 全量测试 `npm run test`                                | **209 passed / 16 files**（上一工作包 193 / 15）      |
 | 专项同步门禁 `npm run test:sync`                       | **121 passed / 10 files**（上一工作包 107 / 9）       |
-| 浏览器 E2E `npm run test:e2e`（Playwright + Chromium） | **5 passed**（27.3s，串行）                           |
+| 浏览器 E2E `npm run test:e2e`（Playwright + Chromium） | **5 passed**（多次运行 27.3s / 39.2s，串行）          |
 | 依赖漏洞审计 `npm run security`                        | 本次复跑**失败**（registry 502），见 §2.1             |
 | 生产构建 `npm run build`                               | 通过（`✓ built in 6.43s`，js 1,133 kB / gzip 379 kB） |
 
