@@ -38,7 +38,19 @@
 | `@simplewebauthn/browser` 14.0        | WebAuthn 仪式（浏览器）   | MIT                   | 活跃                       | 只在 `packages/identity/src/passkey-browser.ts` 出现            |
 | `hono` 4.13 + `@hono/node-server` 2.1 | 同步服务 HTTP 层          | MIT                   | 活跃                       | 路由是薄适配，可换 Fastify/Express 甚至 `node:http`             |
 
-开发依赖（ESLint / Prettier / typescript-eslint / globals / tsx / `@levischuck/tiny-cbor`）均为 MIT，属工具链或测试替身，不影响分发。
+| `webcrypto`（浏览器内置） | 包裹 Web 端密钥（AES-GCM） | 标准（W3C） | 随浏览器发布 | 只用在 `EncryptedVault`，非安全上下文时明确失败而非降级 |
+| Chromium 虚拟认证器（CDP `WebAuthn`） | 浏览器 passkey E2E | 见 Chromium 许可 | 随 Playwright 安装 | 只用于测试，不参与分发 |
+
+开发依赖（ESLint / Prettier / typescript-eslint / globals / tsx / `@levischuck/tiny-cbor`）均为 MIT，`@playwright/test` 与 Playwright 浏览器为 **Apache-2.0**，属工具链或测试替身，不影响分发。
+
+**本工作包没有新增任何运行时依赖。** 浏览器集成只用到已有依赖的既有能力：`@simplewebauthn/browser`（早已在 `@stream/identity`）、`@stream/sync/service`（自研门面）、浏览器内置 WebCrypto 与 IndexedDB。唯一新增的是测试依赖 `@playwright/test` 1.65，它只在 `npm run test:e2e` 时出现。
+
+**为什么是 Playwright 而不是 Puppeteer / Cypress**：
+
+- WebAuthn 需要 CDP 的 `WebAuthn` 域（虚拟认证器）。Playwright 暴露 `context.newCDPSession`，可以直接 `WebAuthn.addVirtualAuthenticator`，无需额外插件。
+- 一个配置文件里能同时声明两个 `webServer`（中继 + Vite），启动顺序与健康等待都由它管，省掉一套自制的进程编排脚本。
+- 跨浏览器（Chromium/Firefox/WebKit）同一套 API；当前只启用 Chromium，因为虚拟认证器依赖 CDP，Firefox/WebKit 的对应能力不稳定。
+- 代价：首次需下载浏览器（约 150 MB），CI 上要多一步 `npx playwright install --with-deps chromium`。
 
 **加密库为什么是 libsodium 而不是 `@noble/*`**：`@noble` 是纯 JS、无 WASM、体积小，但我们需要 XChaCha20-Poly1305、sealed box、`crypto_kdf`（BLAKE2b）、`crypto_auth`，以及一份经过长期审计的实现。libsodium 的 WASM 构建在浏览器与 Node 上是同一份代码，测试与生产行为一致；代价是加载约 300 KB WASM。若将来包体成为瓶颈（移动端），退出路径是把 `sodium.ts` 换成 `@noble/ciphers` + `@noble/curves` + `@noble/hashes` 组合，`packages/crypto` 之外的代码不需要改动。
 

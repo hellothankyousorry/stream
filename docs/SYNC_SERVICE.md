@@ -18,13 +18,14 @@ STREAM_RP_NAME=Stream \
 npm run sync:serve
 ```
 
-| 环境变量               | 默认                    | 说明                                                |
-| ---------------------- | ----------------------- | --------------------------------------------------- |
-| `STREAM_SYNC_PORT`     | `8787`                  | 监听端口                                            |
-| `STREAM_HOST`          | `127.0.0.1`             | 监听地址（对外提供服务时改成 `0.0.0.0` 或反向代理） |
-| `STREAM_SYNC_DATABASE` | `./.data/sync.sqlite`   | SQLite 文件路径；`:memory:` 用于测试                |
-| `STREAM_RP_ID`         | `localhost`             | **必须**是浏览器地址的有效域名后缀；passkey 绑定它  |
-| `STREAM_ORIGIN`        | `http://localhost:5173` | 允许的 WebAuthn origin；生产必须是 `https://`       |
+| 环境变量                 | 默认                    | 说明                                                     |
+| ------------------------ | ----------------------- | -------------------------------------------------------- |
+| `STREAM_SYNC_PORT`       | `8787`                  | 监听端口                                                 |
+| `STREAM_HOST`            | `127.0.0.1`             | 监听地址（对外提供服务时改成 `0.0.0.0` 或反向代理）      |
+| `STREAM_SYNC_DATABASE`   | `./.data/sync.sqlite`   | SQLite 文件路径；`:memory:` 用于测试                     |
+| `STREAM_RP_ID`           | `localhost`             | **必须**是浏览器地址的有效域名后缀；passkey 绑定它       |
+| `STREAM_ORIGIN`          | `http://localhost:5173` | 允许的 WebAuthn origin；生产必须是 `https://`            |
+| `STREAM_ALLOWED_ORIGINS` | 空                      | 额外的 CORS 白名单（逗号分隔）；`STREAM_ORIGIN` 总是包含 |
 
 首次启动会自动创建数据库所在目录（`mkdir -p`），不需要手工准备 `.data/`。
 
@@ -33,6 +34,19 @@ npm run sync:serve
 > `rpId` 与 `origin` 是安全边界：配错会导致所有 passkey 校验失败（这是正确行为，不要放宽）。
 
 > **本机排查提示（Windows）**：默认只监听 `127.0.0.1`，而 `localhost` 在 Windows 上常先解析到 `::1`。浏览器会自动回退，但命令行 `curl http://localhost:8787/v1/health` 可能返回空响应/`000`——这不代表服务没起来，改用 `curl http://127.0.0.1:8787/v1/health` 或设置 `STREAM_HOST=::` 即可。
+
+### 1.1 跨源访问（浏览器必需）
+
+Web 应用与中继通常不同源（例如 `localhost:5173` 与 `127.0.0.1:8787`），所以服务实现了 CORS：
+
+- **只有白名单里的 Origin 会被回显**到 `access-control-allow-origin`。白名单 = `STREAM_ORIGIN` + `STREAM_ALLOWED_ORIGINS`。
+- 允许 `GET, POST, PUT, DELETE, OPTIONS` 与 `authorization, content-type` 两个请求头，预检缓存 600 秒。
+- 不在白名单的 Origin 仍会得到响应，但**没有 CORS 头**，浏览器不会把响应交给脚本。
+- 没有启用 `credentials`（不用 cookie，只用 bearer token），因此不需要 `allow-credentials`，也不存在 CSRF 面。
+
+实现是十几行手写中间件而不是引入 `hono/cors`：规则只有"回显名单内的源"一条，能一眼读全比省一个依赖重要。测试：`server.test.ts` 的 `browser access (CORS)` 三例（回显、拒绝、预检）。
+
+> 部署注意：如果前面有反向代理，`Origin` 必须原样透传；把 `STREAM_ALLOWED_ORIGINS` 写成 `*` 是不支持的（也没有实现通配符），需要逐个列出。
 
 ## 2. 身份与凭据
 
@@ -44,7 +58,7 @@ npm run sync:serve
 | **device**  | 设备注册或领取出网码  | 同步收发、附件上传下载、领取密钥信封 |
 
 - token 是 32 字节随机值，数据库只存 `sha256(token)`。
-- session 默认 30 天过期；device token 无过期但可被撤销（撤销即删除哈希）。
+- session 默认 30 天过期；device token 无过期但可被撤销（撤销只写 `revoked_at`，**保留** token 哈希，这样服务端能回答 403「设备已撤销」而不是 401「token 无效」——两者对用户的含义完全不同）。
 - 设备令牌**不能**撤销其他设备（防止被窃令牌把用户锁死）；会话令牌**不能**调用同步端点（防止浏览器会话直接读写密文）。
 
 ## 3. 接口
@@ -66,7 +80,7 @@ npm run sync:serve
 | POST   | `/v1/account/recovery-key`           | session/device | `{publicKey}`，只能设置一次（再设 409）                                             |
 | POST   | `/v1/devices`                        | **session**    | 注册设备 → `{token, device}`                                                        |
 | GET    | `/v1/devices`                        | session/device | `{devices}`                                                                         |
-| DELETE | `/v1/devices/:id`                    | **session**    | 撤销设备（删除 token）                                                              |
+| DELETE | `/v1/devices/:id`                    | **session**    | 撤销设备（标记 `revoked_at`，token 从此返回 403）                                   |
 | POST   | `/v1/key-epoch`                      | session/device | `{epoch}`，只前进不回退                                                             |
 | POST   | `/v1/join-requests`                  | —              | 新设备申请：`{deviceId,name,platform,publicKey}` → `{code, expiresAt}`              |
 | POST   | `/v1/join-requests/approve`          | **session**    | `{code}` → 待加入设备信息                                                           |
@@ -164,7 +178,7 @@ await client.revokeDevice(otherDeviceId); // 撤销 + 轮换 + 分发
 | 网络断开             | `SyncHttpError{status:0, code:'network_error'}`；本地写入不受影响 | 下次 `syncNow` 自动补传（op log 还在）                   |
 | 服务端 5xx           | `isTransient = true`                                              | 重试；附件上传内建 3 次指数退避                          |
 | 服务端重启           | 会话/设备 token 仍在 SQLite 里，继续可用                          | 无需操作（有 e2e 测试覆盖）                              |
-| 设备被撤销           | `401` / `403`                                                     | 重新入网（需要另一台授权设备或恢复短语）                 |
+| 设备被撤销           | `403`（`device has been revoked`）                                | 重新入网（需要另一台授权设备或恢复短语）                 |
 | 缺 epoch 密钥        | `diagnostics.unreadableEpochs` 非空，批次被跳过不应用             | `claimKeyGrants()`；若仍缺，需要一台授权设备补发信封     |
 | 批次被拒（区间重叠） | `diagnostics.rejections` 非空                                     | 说明设备 id 复用，需要人工介入（数据未损坏，只是不上传） |
 

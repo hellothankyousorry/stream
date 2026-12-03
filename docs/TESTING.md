@@ -3,36 +3,49 @@
 > 这份文档存在的唯一理由：让"通过了测试"这句话可核对。
 > 每条断言属于哪一层、哪些组件是真实的、哪些是替身，都在这里写清楚。
 
-## 1. 三层测试
+## 1. 四层测试
 
-| 层           | 位置                                                        | 真实的东西                                                               | 替身               | 用途                               |
-| ------------ | ----------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------ | ---------------------------------- |
-| 单元         | `packages/*/src/*.test.ts`                                  | 纯函数、密码学原语、合并规则、SQL 映射                                   | 无                 | 语义与边界，毫秒级                 |
-| 服务/集成    | `apps/sync-server/src/server.test.ts`                       | Hono 应用、真实 SQLite、真实 WebAuthn 验签                               | 认证器（软件实现） | 权限分离、输入校验、协议形状       |
-| 进程级端到端 | `tests/sync-e2ee.test.ts`、`tests/sync-two-devices.test.ts` | 真实 socket、真实服务**进程**、两个设备目录、真实 SQLite 文件、真实 AEAD | 认证器（软件实现） | 多设备生命周期、失败恢复、安全边界 |
+| 层           | 位置                                                        | 真实的东西                                                               | 替身                   | 用途                                     |
+| ------------ | ----------------------------------------------------------- | ------------------------------------------------------------------------ | ---------------------- | ---------------------------------------- |
+| 单元         | `packages/*/src/*.test.ts`                                  | 纯函数、密码学原语、合并规则、SQL 映射、WebCrypto 包裹                   | 无                     | 语义与边界，毫秒级                       |
+| 服务/集成    | `apps/sync-server/src/server.test.ts`                       | Hono 应用、真实 SQLite、真实 WebAuthn 验签、CORS                         | 认证器（软件实现）     | 权限分离、输入校验、协议形状             |
+| 进程级端到端 | `tests/sync-e2ee.test.ts`、`tests/sync-two-devices.test.ts` | 真实 socket、真实服务**进程**、两个设备目录、真实 SQLite 文件、真实 AEAD | 认证器（软件实现）     | 多设备生命周期、失败恢复、安全边界       |
+| 浏览器端到端 | `tests/browser/sync.spec.ts`（Playwright）                  | 真实 Chromium、真实 DOM、真实跨源 HTTP + CORS、真实 WebAuthn 验签        | 虚拟认证器（Chromium） | 用户流程、界面与服务端状态一致、密钥存储 |
 
 ```bash
-npm run test          # 全部（单元 + 集成 + 端到端）
-npm run test:sync     # 只跑同步相关（crypto / identity / sync / 服务 / 两个 e2e 文件）
+npm run test          # 全部单元 + 集成 + 进程级端到端（209 个）
+npm run test:sync     # 只跑同步相关（crypto / identity / sync / 服务 / 两个 e2e 文件，121 个）
+npm run test:e2e      # 浏览器端到端（Playwright + Chromium，5 个场景）
 npx vitest run tests/sync-two-devices.test.ts   # 单独跑两设备端到端
 ```
 
+`npm run test:e2e` 会自动拉起两个进程：真实的 `apps/sync-server/src/cli.ts`（临时 SQLite）与 Vite（`localhost:5174`）。因此浏览器是真的跨源，CORS 是被真实执行的，不是被绕过。第一次运行需要 `npx playwright install chromium`。
+
 端到端测试自己启动服务进程（`node --import tsx apps/sync-server/src/cli.ts`）、自己分配端口、自己建临时目录，跑完清理，不依赖任何外部环境。
+
+CI 里四层都跑：`.github/workflows/ci.yml` 的 `verify` job（Node 22 与 24）跑前三层，`browser` job 单独跑第四层并装 Chromium。浏览器那一层**只有 Node 22 一个矩阵**——它是最慢的一步，而浏览器行为跟 Node 版本无关。
 
 ## 2. 真实 vs 模拟（必须先看这一节）
 
-| 组件                | 状态                                                                                                                               |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| 传输                | **真实**：真 HTTP 请求，真 socket，真子进程                                                                                        |
-| 服务端存储          | **真实**：`node:sqlite` 文件；测试直接以只读 SQL 打开它做断言                                                                      |
-| 客户端存储          | **真实**：每个设备一个目录、一个 SQLite 文件、一个 `FileVault` 目录                                                                |
-| 加密                | **真实**：libsodium XChaCha20-Poly1305；断言从服务端库里取密文，用正确/错误密钥各试一次                                            |
-| WebAuthn 验签       | **真实**：`@simplewebauthn/server` 校验签名、origin、rpId、挑战、计数器                                                            |
-| 认证器（指纹/面容） | **模拟**：`tests/support/software-authenticator.ts` 生成真实 P-256 密钥并按规范签名，但它是 Node 里的代码，不是浏览器 + 系统认证器 |
-| 网络故障            | **注入**：包一层 `fetch` 让 `/v1/sync/exchange` 失败一次；服务停止用真实 `kill`                                                    |
-| 服务重启            | **真实**：杀掉子进程，用同一个数据库文件重新拉起，断言 pid 变了                                                                    |
+| 组件                | 状态                                                                                                                                                                                                               |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 传输                | **真实**：真 HTTP 请求，真 socket，真子进程                                                                                                                                                                        |
+| 服务端存储          | **真实**：`node:sqlite` 文件；测试直接以只读 SQL 打开它做断言                                                                                                                                                      |
+| 客户端存储          | **真实**：每个设备一个目录、一个 SQLite 文件、一个 `FileVault` 目录                                                                                                                                                |
+| 加密                | **真实**：libsodium XChaCha20-Poly1305；断言从服务端库里取密文，用正确/错误密钥各试一次                                                                                                                            |
+| WebAuthn 验签       | **真实**：`@simplewebauthn/server` 校验签名、origin、rpId、挑战、计数器                                                                                                                                            |
+| 认证器（指纹/面容） | **模拟（两种方式）**：Node 侧用 `tests/support/software-authenticator.ts`；浏览器侧用 Chromium 虚拟认证器（CDP `WebAuthn`）。两者都持有真实 P-256 私钥、产生真实断言，但都不是硬件认证器，也不证明"有真人按了按钮" |
+| 网络故障            | **注入**：包一层 `fetch` 让 `/v1/sync/exchange` 失败一次；服务停止用真实 `kill`                                                                                                                                    |
+| 服务重启            | **真实**：杀掉子进程，用同一个数据库文件重新拉起，断言 pid 变了                                                                                                                                                    |
+| 浏览器存储清理      | **真实**：CDP `Storage.clearDataForOrigin`（只清 `indexeddb,local_storage`，保留认证器里的凭据，模拟"平台 passkey 在系统钥匙串里")                                                                                 |
+| 不可读的 epoch      | **注入**：直接往中继库里插一条 epoch 9 的伪造批次，制造"别的设备轮换过而我不知道"的状态                                                                                                                            |
+| 跨设备 passkey 同步 | **模拟**：把 A 的凭据用 CDP 复制到 B 的虚拟认证器，模拟 iCloud/Google 的凭据同步（虚拟认证器本身不跨设备同步）                                                                                                     |
 
-**因此不能说"浏览器里的 passkey 已验证"。** 已验证的是"服务端会正确校验一个真实签名的 WebAuthn 断言"。浏览器仪式（Chrome 虚拟认证器或真机）仍未自动化，见 `PROJECT_STATUS.md`。
+**因此能说与不能说：**
+
+- ✅ 能说："浏览器里完成了真实的 WebAuthn 注册与登录，服务端真实验签。"
+- ❌ 不能说："硬件 passkey（YubiKey、Touch ID）已验证。" 虚拟认证器覆盖不到硬件路径、PIN、生物识别与用户在场性。
+- ❌ 不能说："跨设备 passkey 同步已验证。" 我们复制的是凭据本身，不是同步机制。
 
 ## 3. 需求 → 测试映射
 
@@ -87,6 +100,24 @@ npx vitest run tests/sync-two-devices.test.ts   # 单独跑两设备端到端
 | 本地备份与恢复     | `backs up and restores the local database without losing tombstones`         |
 | 迁移兼容性         | `packages/db` 的迁移测试（两套驱动同套断言）+ 恢复后的库仍按当前 schema 打开 |
 
+### 3.5 Web 界面与浏览器 passkey（本次工作包）
+
+| 要求                         | 落点                                                                                       |
+| ---------------------------- | ------------------------------------------------------------------------------------------ |
+| 浏览器创建 passkey           | `creates an account with a real passkey and shows the phrase exactly once`                 |
+| 服务端真实 WebAuthn 注册验证 | 同上：`@simplewebauthn/server` 校验 attestation；伪造 origin 在 `server.test.ts` 里是 400  |
+| 浏览器用 passkey 登录        | `restores the account from the phrase after its storage is wiped`（登录 + 恢复同一条链路） |
+| 用户完成设备登记             | `creates an account…`（首台设备）与 `joins a second browser profile…`（第二台）            |
+| 设备管理界面显示正确         | `joins…` 断言两台设备、`本机` 徽标、撤销后只剩一台                                         |
+| 新设备加入流程实际可运行     | `joins a second browser profile and syncs content in both directions`                      |
+| 撤销后界面与服务端一致       | `revokes the second device and both sides agree`：界面显示已撤销 1 台；被撤销方收到 403    |
+| 双向同步                     | `joins…`：A 写 → B 读 → B 写 → A 读，双向都断言                                            |
+| 恢复短语只显示一次           | `creates an account…`：断言 `localStorage` 里搜不到短语词、重载后短语元素为 0              |
+| 短语确认能拦住抄错           | 同上：填错第 4 个词时出现"不一致"提示，改正后才提交                                        |
+| 不可读 epoch 可见且可操作    | `surfaces an epoch the device cannot read instead of skipping it`（注入 epoch 9）          |
+| Web 密钥不以明文落盘         | `packages/identity/src/vault-crypto.test.ts`：断言存储里搜不到私钥字节、包裹密钥不可导出   |
+| 关联实体跨设备重复不炸同步   | `merges associations that both devices created independently`（`store.test.ts`）           |
+
 ## 4. 如何手工复现（不跑测试时）
 
 ```bash
@@ -102,8 +133,10 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8787/v1/devices   # 40
 
 ## 5. 这套测试**不**覆盖的东西
 
-- 浏览器里的真实 passkey 仪式（需要 Chrome 虚拟认证器或人工操作）。
+- **硬件认证器**：YubiKey、Touch ID/Windows Hello 的真实 PIN 与生物识别路径。虚拟认证器只覆盖协议层。
+- **认证器跨设备同步**：iCloud Keychain / Google Password Manager 的同步机制，我们用复制凭据模拟结果，不验证机制。
 - 移动端 / 桌面外壳（Tauri）中的钥匙串行为。
+- 浏览器扩展或 XSS 实际窃取密钥的攻击链（威胁模型里明确：XSS 全失守，防线在 CSP 与依赖审计，不在测试）。
 - 网络的真实恶意行为：丢包重排、MTU、代理、中间人（TLS 由部署层负责）。
 - 十万级 op 的性能与内存。
 - 多进程并发写同一个客户端数据库（当前假设一台设备一个写者）。
