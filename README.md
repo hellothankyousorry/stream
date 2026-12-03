@@ -7,7 +7,7 @@ Stream 是一个本地优先（local-first）的个人数字环境：笔记、�
 ```
 npm install
 npm run dev          # http://localhost:5173
-npm run sync:serve   # 本地同步中继，默认 http://localhost:8790
+npm run sync:serve   # 本地同步中继，默认 http://127.0.0.1:8787
 npm run verify       # format + lint + typecheck + test + build
 npm run security     # npm audit（high 及以上）
 ```

@@ -30,6 +30,8 @@ npm run sync:serve
 
 > `rpId` 与 `origin` 是安全边界：配错会导致所有 passkey 校验失败（这是正确行为，不要放宽）。
 
+> **本机排查提示（Windows）**：默认只监听 `127.0.0.1`，而 `localhost` 在 Windows 上常先解析到 `::1`。浏览器会自动回退，但命令行 `curl http://localhost:8787/v1/health` 可能返回空响应/`000`——这不代表服务没起来，改用 `curl http://127.0.0.1:8787/v1/health` 或设置 `STREAM_HOST=::` 即可。
+
 ## 2. 身份与凭据
 
 两种 bearer token，权限不同：
