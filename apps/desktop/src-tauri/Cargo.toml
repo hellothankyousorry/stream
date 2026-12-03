@@ -1,0 +1,46 @@
+[package]
+name = "stream-desktop"
+version = "0.1.0"
+description = "Stream desktop shell"
+edition = "2021"
+rust-version = "1.77"
+publish = false
+
+# Tauri 2 keeps the app in a library so the same crate can be driven by a
+# desktop binary today and a mobile entry point later without a rewrite.
+[lib]
+name = "stream_desktop"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# The shell itself. Deliberately no `tray-icon`/`devtools` features: a tray menu
+# is a product decision nobody has made yet, and devtools in a release build is
+# a debugging affordance that also hands an attacker a console.
+tauri = { version = "2", features = [] }
+
+# Native file picker for backups. Official plugin, maintained with Tauri: writing
+# a Windows common-dialog binding by hand would be reinvented plumbing.
+tauri-plugin-dialog = "2"
+
+# One running copy per user. Two processes writing the same SQLite file is the
+# one thing the storage design must never allow, and a second launch is the
+# easiest way for a user to cause it.
+tauri-plugin-single-instance = "2"
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# OS key store. On Windows this is Credential Manager, which is the actual
+# system keychain rather than a key we merely keep somewhere safe.
+keyring = { version = "3", features = ["windows-native"] }
+
+[profile.release]
+# Small and stripped: the desktop shell is a window plus a handful of commands,
+# so there is nothing to gain from a fat binary.
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

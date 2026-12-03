@@ -1,0 +1,42 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Stream",
+  "version": "0.1.0",
+  "identifier": "app.stream.desktop",
+  "build": {
+    "beforeDevCommand": "npm run dev --workspace @stream/web",
+    "devUrl": "http://localhost:5173",
+    "beforeBuildCommand": "npm run build --workspace @stream/web",
+    "frontendDist": "../../web/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Stream",
+        "width": 1280,
+        "height": 840,
+        "minWidth": 900,
+        "minHeight": 600,
+        "resizable": true,
+        "center": true
+      }
+    ],
+    "security": {
+      "comment": "connect-src allows the self-hosted relay on loopback only. A remote relay requires adding its origin here — see docs/DESKTOP.md. script-src has no 'unsafe-inline' and no remote origins, which is the half of this policy that matters against XSS, given that same-origin script can read the vault (docs/SECURITY.md §5.2).",
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      }
+    },
+    "shortDescription": "本地优先的个人数字环境",
+    "longDescription": "Stream 把笔记、阅读、知识空间与可选的 AI 层放在你自己的设备上。数据存于本机 SQLite，设备密钥存于系统钥匙串，多设备同步端到端加密。"
+  }
+}

@@ -40,10 +40,10 @@ export default tseslint.config(
     },
   },
   {
-    // Plain JS config files, and the Playwright config (which the project service
-    // does not resolve because it sits at the repository root), get the syntax
-    // rules only — no type-aware passes.
-    files: ['**/*.js', 'playwright.config.ts'],
+    // Plain JS config files and build scripts (which the project service does not
+    // resolve because they sit outside the TypeScript project or at the
+    // repository root) get the syntax rules only — no type-aware passes.
+    files: ['**/*.js', '**/*.mjs', 'playwright.config.ts'],
     extends: [tseslint.configs.disableTypeChecked],
   },
   {
