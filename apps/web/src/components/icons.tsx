@@ -1,0 +1,91 @@
+import type { SVGProps } from 'react';
+
+type IconProps = SVGProps<SVGSVGElement> & { size?: number };
+
+function base({ size = 18, ...props }: IconProps) {
+  return {
+    width: size,
+    height: size,
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.6,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+    ...props,
+  };
+}
+
+export const HomeIcon = (props: IconProps) => (
+  <svg {...base(props)}>
+    <path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z" />
+  </svg>
+);
+
+export const NoteIcon = (props: IconProps) => (
+  <svg {...base(props)}>
+    <path d="M6 3h9l4 4v14H6z" />
+    <path d="M14 3v5h5M9 12h7M9 16h7" />
+  </svg>
+);
+
+export const WorldIcon = (props: IconProps) => (
+  <svg {...base(props)}>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M3.5 12h17M12 3.5c2.6 2.4 2.6 14.6 0 17M12 3.5c-2.6 2.4-2.6 14.6 0 17" />
+  </svg>
+);
+
+export const LibraryIcon = (props: IconProps) => (
+  <svg {...base(props)}>
+    <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H9l2 3h7.5A1.5 1.5 0 0 1 20 8.5V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" />
+    <path d="M8 13h8" />
+  </svg>
+);
+
+export const SparkIcon = (props: IconProps) => (
+  <svg {...base(props)}>
+    <path d="M12 3.5 13.6 9l5.4 1.6L13.6 12 12 17.5 10.4 12 5 10.6 10.4 9z" />
+    <path d="M18.5 17.5 19.2 20l2.3.7-2.3.8-.7 2.5" />
+  </svg>
+);
+
+export const PlugIcon = (props: IconProps) => (
+  <svg {...base(props)}>
+    <path d="M9 3v5M15 3v5" />
+    <path d="M6 8h12v3a6 6 0 0 1-12 0z" />
+    <path d="M12 17v4" />
+  </svg>
+);
+
+export const PlusIcon = (props: IconProps) => (
+  <svg {...base(props)}>
+    <path d="M12 5v14M5 12h14" />
+  </svg>
+);
+
+export const CheckIcon = (props: IconProps) => (
+  <svg {...base(props)}>
+    <path d="m5 12.5 4.5 4.5L19 7" />
+  </svg>
+);
+
+export const ArchiveIcon = (props: IconProps) => (
+  <svg {...base(props)}>
+    <path d="M4 7h16v3H4zM6 10v9h12v-9" />
+    <path d="M10 14h4" />
+  </svg>
+);
+
+export const SearchIcon = (props: IconProps) => (
+  <svg {...base(props)}>
+    <circle cx="11" cy="11" r="6.5" />
+    <path d="m16 16 4 4" />
+  </svg>
+);
+
+export const ArrowIcon = (props: IconProps) => (
+  <svg {...base(props)}>
+    <path d="M5 12h13M13 6l6 6-6 6" />
+  </svg>
+);
