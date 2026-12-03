@@ -25,12 +25,20 @@
     "baseUrl": ".",
     "paths": {
       "@stream/core": ["packages/core/src/index.ts"],
+      "@stream/crypto": ["packages/crypto/src/index.ts"],
+      "@stream/identity": ["packages/identity/src/index.ts"],
+      "@stream/identity/node": ["packages/identity/src/vault-node.ts"],
+      "@stream/identity/browser": ["packages/identity/src/passkey-browser.ts"],
       "@stream/sync": ["packages/sync/src/index.ts"],
+      "@stream/sync/e2ee": ["packages/sync/src/e2ee.ts"],
+      "@stream/sync/blobs": ["packages/sync/src/blobs.ts"],
+      "@stream/sync/service": ["packages/sync/src/client.ts"],
       "@stream/db": ["packages/db/src/index.ts"],
       "@stream/db/driver/sqljs": ["packages/db/src/driver/sqljs.ts"],
       "@stream/db/driver/node-sqlite": ["packages/db/src/driver/node-sqlite.ts"],
       "@stream/feeds": ["packages/feeds/src/index.ts"],
-      "@stream/connectors": ["packages/connectors/src/index.ts"]
+      "@stream/connectors": ["packages/connectors/src/index.ts"],
+      "@stream/sync-server": ["apps/sync-server/src/index.ts"]
     }
   },
   "include": [
@@ -38,6 +46,7 @@
     "packages/**/*.tsx",
     "apps/**/*.ts",
     "apps/**/*.tsx",
+    "tests/**/*.ts",
     "vitest.config.ts"
   ],
   "exclude": ["**/node_modules/**", "**/dist/**"]
