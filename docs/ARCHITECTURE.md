@@ -2,22 +2,27 @@
 
 ## 1. 形态
 
-一个 TypeScript monorepo（npm workspaces），五个库包与一个应用：
+一个 TypeScript monorepo（npm workspaces），六个库包与两个应用：
 
 ```
-apps/web            React 19 + Vite 7
+apps/web             React 19 + Vite 7（产品界面）
+apps/sync-server     Hono + node:sqlite（同步服务，只搬运密文）
   │
-  ├── @stream/db        SQLite 持久层（迁移、op 应用、仓库）
-  ├── @stream/feeds     Feed 解析（纯函数）
+  ├── @stream/db         SQLite 持久层（迁移、op 应用、仓库）
+  ├── @stream/feeds      Feed 解析（纯函数）
   ├── @stream/connectors 连接器注册表与接口
-  │        │
   │        └── @stream/feeds
-  ├── @stream/sync      同步内核（HLC / op / 合并 / 协议）
-  └── @stream/core      领域模型、端口、ID、排序键
-             └── (无依赖)
+  ├── @stream/sync       同步内核（HLC / op / 合并 / 协议）+ e2ee / blobs / service 子路径
+  │        ├── @stream/identity  设备身份、密钥环、密钥信封、配对码
+  │        │        └── @stream/crypto  密码学原语封装、批次信封、恢复短语
+  │        └── @stream/core      领域模型、端口、ID、排序键、线协议类型
+  └── @stream/core               └── (无依赖)
 ```
 
-**依赖方向单向**：`apps → db | feeds | connectors → sync → core`。`core` 不引用任何包；`sync` 不引用 `db`；`feeds` 不引用 `db`。
+**依赖方向单向**：`apps → db | feeds | connectors → sync → identity → crypto`，全部指向 `core`。
+`core` 不引用任何包；`sync` 不引用 `db`；`feeds` 不引用 `db`；**`apps/sync-server` 不引用 `@stream/crypto`**（有测试静态强制）。
+
+`@stream/sync` 的主入口不引入密码学：`e2ee` / `blobs` / `service` 是独立子路径导出，只有真正需要同步的宿主才会加载 libsodium，纯本地模式的应用不会为此付出包体代价。
 
 这条规则不是审美：它保证领域模型可以在浏览器、桌面、测试进程里跑同一份代码，也保证同步逻辑可以在没有数据库的情况下被验证。
 
@@ -82,6 +87,12 @@ UI 调用 store.createNote()
 - `merge.ts`：字段级 LWW 合并、tombstone、快照导出/恢复。
 - `protocol.ts`：`SyncTransport` 两个方法（`handshake` / `exchange`）与 `SyncEngine.sync()` 的一轮流程。
 - `hub.ts`：内存 hub 与离线 transport，用于测试与演示。
+- `http.ts`（子路径 `e2ee`）：带超时与错误分类的 HTTP 客户端。
+- `e2ee.ts`：把 op 批次加密成信封的 `SyncTransport` 实现，AAD 绑定路由元数据。
+- `blobs.ts`：附件加密上传/下载、SHA-256 完整性校验、指数退避重试。
+- `client.ts`（子路径 `service`）：`SyncClient` 门面 —— 建账户、入网、同步、撤销、恢复。
+
+同步服务在 `apps/sync-server`：passkey 验证（`@simplewebauthn/server`）、设备登记、密文批次与附件存储。它**不解析 op**，也没有任何领域表。接口与运维见 `docs/SYNC_SERVICE.md`，威胁模型见 `docs/SECURITY.md`。
 
 传输层故意「笨」：它搬运不透明批次。HTTP、WebSocket、WebRTC、甚至一个共享文件夹都能实现同样两个调用。这让「换托管方式」不触碰同步逻辑，也让测试不需要服务器。
 
@@ -99,13 +110,16 @@ UI 调用 store.createNote()
 
 ## 6. 身份与多设备
 
-设计目标：**同一个人的多台设备共享一个数据空间，服务端不存储明文内容。**
+目标：**同一个人的多台设备共享一个数据空间，服务端不存储明文内容。** 已实现（ADR-0011/0014）。
 
-- 设备身份：首次启动生成 device id（`localStorage` + `meta.device.id`），用于 HLC 与 op 归属。
-- 账户身份（未实现）：计划采用 passkey/OIDC 登录换取一个「空间密钥」的封装，端到端加密 op 批次。服务端只见密文与向量时钟。
-- 授权：连接器凭据不进数据库，桌面端放系统钥匙串，Web 端只放会话内存。
+- **设备身份**：每台设备生成独立 X25519 密钥对；device id 进 HLC 与 op 归属，私钥不出设备（`SecretVault` 抽象）。
+- **账户身份**：passkey（WebAuthn）只用于证明"是账户主人"，用来注册/撤销设备。它与加密解耦——换认证方式不影响已有数据（`SECURITY.md` §2）。
+- **解密能力**：空间密钥 ring。epoch 0 由恢复短语派生，epoch ≥1 随机并在设备间用 `crypto_box_seal` 分发。服务端只中转封装后的密文。
+- **入网**：新设备出示短码 → 已授权设备批准并封装密钥 → 新设备凭码领取 token 并解封密钥（ADR-0014）。
+- **撤销**：先删 token，再轮换 epoch，最后广播，存活设备自动补领（ADR-0014）。
+- **授权（连接器凭据）**：仍不入库；桌面端计划放系统钥匙串，Web 端只放会话内存。
 
-这条路径还没有代码，属于 Roadmap 的 Sync Service 工作包；在此之前不存在任何「账号」概念，也不会上传数据。
+服务端可见范围（账户 id、设备 id、序号区间、大小、时间）与不可见范围（任何内容）见 `SECURITY.md` §4。
 
 ## 7. 扩展性
 
@@ -117,12 +131,12 @@ UI 调用 store.createNote()
 
 当前架构的持续成本：
 
-| 项         | 现状   | 说明                                                          |
-| ---------- | ------ | ------------------------------------------------------------- |
-| 托管       | 0      | 纯静态构建，无服务端                                          |
-| 数据库     | 0      | 用户设备本地                                                  |
-| 同步服务   | 未上线 | 上线后是唯一的经常性成本；op 批次小，可用最便宜的 KV/对象存储 |
-| 第三方 API | 0      | 连接器使用公开接口，用户自带凭据                              |
+| 项         | 现状           | 说明                                                               |
+| ---------- | -------------- | ------------------------------------------------------------------ |
+| 托管       | 0              | 纯静态构建，无服务端                                               |
+| 数据库     | 0              | 用户设备本地                                                       |
+| 同步服务   | 可运行，未托管 | 单进程 + 单文件 SQLite；一个最小实例即可，无第三方服务（ADR-0012） |
+| 第三方 API | 0              | 连接器使用公开接口，用户自带凭据                                   |
 
 引入付费服务必须先升级给用户（见 `AGENTS.md` 第 6 节）。
 

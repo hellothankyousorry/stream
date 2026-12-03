@@ -24,20 +24,25 @@ Stream 的核心价值是产品设计、领域模型、模块集成、统一交�
 
 判断标准：一个 PR 引入了自研的通用能力（日期格式化、Markdown 渲染、富文本编辑、全文搜索、HTTP 客户端、文件同步……）时，必须先回答「为什么不用现成的」。
 
+「自研」不等于「不用库」：同步基础设施复用了 libsodium、SimpleWebAuthn、Hono、`@scure/bip39`，自研的只是**领域语义**（批次边界、密钥层级、撤销轮换、附件寻址）。这套取舍的完整推演见 `docs/SYNC_OPEN_SOURCE_REVIEW.md`，可作为后续类似决策的模板。
+
 ---
 
 ## 1. 仓库结构
 
 ```
 packages/core         领域模型，零 I/O，可被任何运行时引用
-packages/sync         同步内核（纯函数 + 内存状态，不依赖数据库）
+packages/crypto       密码学原语（libsodium 唯一入口），不依赖任何 Stream 包
+packages/identity     设备身份、密钥环与授权、恢复短语、passkey 仪式
+packages/sync         同步内核（纯函数 + 内存状态，不依赖数据库）；子路径 e2ee / blobs / service
 packages/db           SQLite 持久层，实现 core 的端口
 packages/feeds        Feed 解析（无网络、无数据库）
 packages/connectors   连接器接口与注册表
 apps/web              React 应用，组合以上模块
+apps/sync-server      同步中继（认证 + 名册 + 密文存取），不引用 crypto/identity/sync
 ```
 
-依赖方向严格单向：`apps → db/feeds/connectors → sync → core`。**core 不得引用任何其它包**，sync 不得引用 db。
+依赖方向严格单向：`apps → db/feeds/connectors → sync → identity → crypto`，全部指向 `core`。**core 不得引用任何其它包**，sync 不得引用 db，crypto 不得引用任何 Stream 包。`apps/sync-server` 是唯一允许不依赖 `sync` 的 app：它只依赖 `core` 的 wire 类型与 `db` 的驱动。
 
 新增包之前先问：能不能放进现有包的边界内？不能，才新建。
 
@@ -48,6 +53,8 @@ apps/web              React 应用，组合以上模块
 - **领域实体只能通过 `makeX()` 工厂构造。** 直接 `schema.parse` 会绕过默认值与 ID 生成；只有反序列化路径（如 db 的 `rowToRecord`）可以直接 parse。
 - **输入类型（`XInput`）不包含 `id` 与同步元数据**，由工厂注入。
 - **不要手写新的 ID 生成、排序键、HLC、深比较。** 这些在 `packages/core` 与 `packages/sync` 中已有实现，重复实现会被拒。
+- **密码学只通过 `packages/crypto` 调用。** 业务代码不得直接 import `libsodium`、`node:crypto` 的对称加密或自写 KDF；新增原语先加进 `packages/crypto` 并补测试向量。
+- **密钥、恢复短语、token 不得出现在日志、错误消息、诊断信息或测试夹具的字面量里。** 排查问题时打印「有没有密钥」而不是密钥本身；错误要带上下文标识（accountId/deviceId/epoch），不带秘密。
 - 注释解释**为什么**，不解释代码在做什么。不写「// 增加计数」。
 - 面向用户的字符串用中文；代码标识符、提交信息用英文。
 
@@ -55,6 +62,8 @@ apps/web              React 应用，组合以上模块
 
 - 框架：Vitest。测试文件与实现同目录，命名 `*.test.ts`。
 - **同步与合并逻辑必须覆盖**：离线并发、乱序到达、重复投递、删除与恢复。仅测「正常路径」不算完成。
+- **跨设备流程必须跑真实链路。** 设备加入、密钥轮换、撤销、恢复、附件传输的测试要启动真实服务端、真实 SQLite、真实 HTTP，不得用 mock 替代数据流；断言要落在「服务端库里存的是什么」与「另一端读出来的是什么」。
+- **安全断言要能失败。** 例如「服务端看不到明文」要真的扫描存储的密文里是否含密钥；「撤销后不能读」要用被撤销的 token 真的发一次请求并期望 401。
 - **持久层测试跑两套驱动**（WASM 与原生）同一套断言，避免驱动行为漂移。
 - 解析类代码用真实世界的畸形夹具（缺 guid、CDATA、相对链接、日期格式混乱），不用理想化样本。
 - 测试不依赖网络与真实时间。时间通过注入（`now` 选项）控制。
@@ -67,6 +76,8 @@ apps/web              React 应用，组合以上模块
 ```
 prettier --check → eslint → tsc --noEmit → vitest run → build
 ```
+
+另有 `npm run security`（`npm audit --audit-level=high --omit=dev`），CI 中独立执行，不阻塞本地迭代但必须在上线前为绿。
 
 - 不要通过关闭规则、加 `@ts-ignore`、`skip` 测试来让门禁变绿。规则不合适就改规则并在 PR 里说明理由。
 - 已知的、有意的例外必须写在代码注释与 PR 描述里（例如 `require-await` 被关闭，因为持久层端口是异步契约而本地驱动是同步实现）。
@@ -112,6 +123,8 @@ prettier --check → eslint → tsc --noEmit → vitest run → build
 - **不引入微服务。** 单体应用 + 清晰模块边界，直到有真实证据表明需要拆分。
 - **不把网络放进核心路径。** 打开应用、读写笔记不得依赖任何远端调用。
 - **不假设云数据库能解决同步。** 冲突解决在客户端定义（`docs/SYNC.md`），服务端只是 op 的搬运工。
+- **服务端不得有能力读明文。** 中继不持有密钥、不做加解密、不解析 op 内容；这条由静态扫描测试强制（`apps/sync-server` 不得出现 `@stream/crypto` 或对称加密调用）。要改这条等于改产品承诺，必须先升级给用户。
+- **密钥不落进数据库、不进 op、不跨设备复制。** 设备私钥与空间密钥环只能放在 `SecretVault` 后面；`packages/core` 的类型里不允许出现任何密钥字段。
 - **不用物理删除。** 删除是 tombstone，必须能传播与恢复。
 - **AI 不得静默改写用户数据。** 任何 AI 建议都要用户确认后才能落库。
 - **第三方库不得出现在领域模型里。** `packages/core` 的公开类型不得暴露 ORM、编辑器或同步库的类型。
@@ -120,13 +133,15 @@ prettier --check → eslint → tsc --noEmit → vitest run → build
 
 以下变更必须同时改文档，否则视为未完成：
 
-| 变更          | 必改                        |
-| ------------- | --------------------------- |
-| 实体字段/关系 | `docs/DATA_MODEL.md`        |
-| 模块边界/分层 | `docs/ARCHITECTURE.md`      |
-| 同步协议      | `docs/SYNC.md` + ADR        |
-| 新依赖        | `docs/OPEN_SOURCE.md` + ADR |
-| 阶段目标      | `docs/ROADMAP.md`           |
-| 交互模式      | `docs/DESIGN.md`            |
+| 变更               | 必改                                                                          |
+| ------------------ | ----------------------------------------------------------------------------- |
+| 实体字段/关系      | `docs/DATA_MODEL.md`                                                          |
+| 模块边界/分层      | `docs/ARCHITECTURE.md`                                                        |
+| 同步协议           | `docs/SYNC.md` + ADR                                                          |
+| 密钥/认证/威胁模型 | `docs/SECURITY.md` + ADR                                                      |
+| 服务端接口/运维    | `docs/SYNC_SERVICE.md`                                                        |
+| 新依赖             | `docs/OPEN_SOURCE.md` + ADR（同步相关另记 `docs/SYNC_OPEN_SOURCE_REVIEW.md`） |
+| 阶段目标           | `docs/ROADMAP.md` + `docs/PROJECT_STATUS.md`                                  |
+| 交互模式           | `docs/DESIGN.md`                                                              |
 
 文档里写「已实现」的东西必须真的能跑；写「计划中」的必须真的没做。

@@ -16,11 +16,16 @@
 | [0008](./0008-space-node-membership.md)         | Space / Node 分离，Membership 与 Relation 分离 | 已接受 |
 | [0009](./0009-reuse-before-reinventing.md)      | 复用优先                                       | 已接受 |
 | [0010](./0010-web-frontend-stack.md)            | Web 前端栈选择                                 | 已接受 |
+| [0011](./0011-e2ee-envelope.md)                 | 端到端加密批次信封与分层密钥                   | 已接受 |
+| [0012](./0012-sync-service-single-process.md)   | 同步服务：单进程 Hono + SQLite 中继            | 已接受 |
+| [0013](./0013-attachment-addressing.md)         | 附件：密钥化内容寻址 + 密文 blob               | 已接受 |
+| [0014](./0014-device-enrollment.md)             | 设备加入、授权与撤销轮换                       | 已接受 |
 
 ## 待决策
 
-- ADR-0011：同步服务端（自建 vs 托管）与端到端加密密钥管理
-- ADR-0012：桌面外壳（Tauri vs Electron vs 原生）
-- ADR-0013：正文协同层（Yjs vs Automerge vs Loro）
-- ADR-0014：搜索（SQLite FTS5 vs 前端索引）
-- ADR-0015：Notes 编辑表面（CodeMirror vs ProseMirror 系）
+- ADR-0015：桌面外壳（Tauri vs Electron vs 原生）
+- ADR-0016：正文协同层（Yjs vs Automerge vs Loro）
+- ADR-0017：搜索（SQLite FTS5 vs 前端索引）
+- ADR-0018：Notes 编辑表面（CodeMirror vs ProseMirror 系）
+
+> ADR 编号即决策顺序，不预留空号：新增决策取当前最大编号 + 1，并在上表追加一行。

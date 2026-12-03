@@ -139,3 +139,21 @@ Connector ──▶ Source
 - `peers` 记录已知设备与游标（当前仅用于诊断）。
 
 实体表与 op 表在同一个事务内更新，见 `ARCHITECTURE.md` 第 3 节。
+
+## 7. 同步相关状态：哪些进数据库，哪些不进
+
+同步基础设施引入了新的持久化状态，**它们全部不是领域实体**，不进 `packages/core` 的实体 schema，也不产生 op：
+
+| 状态                                         | 存放位置                                   | 为什么不在数据库里                                            |
+| -------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------- |
+| 设备密钥对（`DeviceIdentity`）               | `SecretVault`（内存 / Web Storage / 文件） | 私钥一旦进库就会随 SQLite 快照一起被同步或备份，等同于泄露    |
+| 空间密钥环（`SpaceKeyRing`）                 | 同上                                       | 同上；环里是明文密钥，必须在数据库之外                        |
+| 恢复密钥对（`RECOVERY_RECIPIENT`）           | 同上                                       | 同上                                                          |
+| 账号 ID、端点、设备/会话 token、密钥环序列化 | `PersistedState`（同一 vault，单条 JSON）  | 它们是「本机的登录状态」，换机不该继承                        |
+| 同步游标（每设备已拉取到哪个 seq）           | `peers` 表                                 | 这是可重算的派生数据；丢了大不了重拉一遍，放进库更省事        |
+| 待上传 op                                    | `ops` 表本身（按 `seq`/`deviceId` 过滤）   | 不为上传另建队列：outbox 与 op log 同源才能保证「写入即持久」 |
+| 附件密文缓存                                 | 平台文件系统 + 地址索引（`BlobClient`）    | 与 `Attachment` 元数据分离：元数据同步，字节按需下载          |
+
+服务端（中继）的表结构与本地库**完全无关**：`accounts` / `credentials` / `devices` / `sessions` / `join_requests` / `key_grants` / `batches` / `blobs`，只存名册与密文。它们不是领域模型的一部分，见 `docs/SYNC_SERVICE.md`；跨端传输的形状定义在 `packages/core/src/wire.ts`，不属于实体 schema。
+
+**一条不变量**：`packages/core` 只描述「用户的数据是什么」，不描述「这台设备怎么登录、密钥放在哪」。后者属于 `packages/identity` 与 `packages/sync`。这条边界一旦打破，领域层就会被迫理解会话、token 与密钥生命周期。
