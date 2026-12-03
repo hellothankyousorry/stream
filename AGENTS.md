@@ -142,6 +142,7 @@ prettier --check → eslint → tsc --noEmit → vitest run → build
 | 服务端接口/运维    | `docs/SYNC_SERVICE.md`                                                        |
 | 新依赖             | `docs/OPEN_SOURCE.md` + ADR（同步相关另记 `docs/SYNC_OPEN_SOURCE_REVIEW.md`） |
 | 阶段目标           | `docs/ROADMAP.md` + `docs/PROJECT_STATUS.md`                                  |
+| 测试策略/覆盖      | `docs/TESTING.md`（新场景先登记，再写测试）                                   |
 | 交互模式           | `docs/DESIGN.md`                                                              |
 
 文档里写「已实现」的东西必须真的能跑；写「计划中」的必须真的没做。

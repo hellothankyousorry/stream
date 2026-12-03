@@ -38,21 +38,22 @@ npm run security     # npm audit（high 及以上）
 
 ## 文档
 
-| 文档                              | 作用                                   |
-| --------------------------------- | -------------------------------------- |
-| `docs/PRODUCT.md`                 | 产品边界：做什么、不做什么             |
-| `docs/ARCHITECTURE.md`            | 分层、模块边界、端口与适配器           |
-| `docs/DATA_MODEL.md`              | 实体、关系、不变量；同步状态的归属     |
-| `docs/SYNC.md`                    | 同步与冲突解决设计 + 原型验证结果      |
-| `docs/SYNC_SERVICE.md`            | 中继服务的运行方式、接口、运维要点     |
-| `docs/SECURITY.md`                | 威胁模型、信任边界、密钥生命周期       |
-| `docs/OPEN_SOURCE.md`             | 开源生态调研与依赖策略                 |
-| `docs/SYNC_OPEN_SOURCE_REVIEW.md` | 同步/加密/passkey 的专项选型与验证证据 |
-| `docs/DESIGN.md`                  | 界面与交互原则                         |
-| `docs/ROADMAP.md`                 | 阶段计划与当前状态                     |
-| `docs/PROJECT_STATUS.md`          | 最近一次工作包的真实结果与已知限制     |
-| `docs/adr/`                       | 架构决策记录                           |
-| `AGENTS.md`                       | 人与 AI agent 的工程约定               |
+| 文档                              | 作用                                    |
+| --------------------------------- | --------------------------------------- |
+| `docs/PRODUCT.md`                 | 产品边界：做什么、不做什么              |
+| `docs/ARCHITECTURE.md`            | 分层、模块边界、端口与适配器            |
+| `docs/DATA_MODEL.md`              | 实体、关系、不变量；同步状态的归属      |
+| `docs/SYNC.md`                    | 同步与冲突解决设计 + 原型验证结果       |
+| `docs/SYNC_SERVICE.md`            | 中继服务的运行方式、接口、运维要点      |
+| `docs/SECURITY.md`                | 威胁模型、信任边界、密钥生命周期        |
+| `docs/OPEN_SOURCE.md`             | 开源生态调研与依赖策略                  |
+| `docs/SYNC_OPEN_SOURCE_REVIEW.md` | 同步/加密/passkey 的专项选型与验证证据  |
+| `docs/DESIGN.md`                  | 界面与交互原则                          |
+| `docs/ROADMAP.md`                 | 阶段计划与当前状态                      |
+| `docs/PROJECT_STATUS.md`          | 最近一次工作包的真实结果与已知限制      |
+| `docs/TESTING.md`                 | 测试分层、真实 vs 模拟、需求 → 测试映射 |
+| `docs/adr/`                       | 架构决策记录                            |
+| `AGENTS.md`                       | 人与 AI agent 的工程约定                |
 
 ## 开发者命令
 
@@ -71,7 +72,8 @@ npm run verify         # CI 等价的全套检查
 
 ## 现状
 
-- 179 个测试通过 / 14 个测试文件：core / sync / db / feeds / connectors / crypto / identity / sync-server，以及跑真实 HTTP + 真实 SQLite 的多设备端到端同步测试。
-- 覆盖：多设备离线编辑、并发冲突、乱序到达、删除传播与不复活、重复批次拒绝、设备加入/撤销/密钥轮换、恢复短语重建账号、服务中断与重启后的积压补传、附件完整性与去重、密文里不含明文密钥。
+- 193 个测试通过 / 15 个测试文件：core / sync / db / feeds / connectors / crypto / identity / sync-server，以及两套端到端同步测试。
+- 其中 `tests/sync-two-devices.test.ts` 用**两个独立数据目录**（各自的 SQLite 文件与 `FileVault`）加一个**真实服务子进程**（可 kill 后重启）跑完整生命周期：passkey 注册登录、设备加入、双向同步、离线编辑、并发冲突、删除传播、网络中断重试、附件完整性、设备撤销与密钥轮换、客户端重启、备份恢复。
+- 覆盖：重复批次拒绝、乱序到达、恢复短语重建账号、撤销后未来数据不可解、服务中断与重启后的积压补传、服务端三张表里搜不到任何明文或密钥。
 - Web 应用可在浏览器内离线运行，数据保存在 IndexedDB 中的 SQLite 快照。
 - 尚未实现：Web 界面的同步接线（设置页、设备列表、恢复短语展示）、桌面与移动外壳、白板编辑器、大附件续传、op log 压缩、AI 执行层。这些在 `docs/ROADMAP.md` 与 `docs/PROJECT_STATUS.md` 中列为后续工作包。

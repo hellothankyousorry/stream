@@ -44,6 +44,17 @@
 
 **没有引入的东西同样重要**：没有状态管理库、没有 UI 组件库、没有 CSS 框架、没有路由库、没有日期库、没有 HTTP 客户端库、没有 ORM。当前规模下这些都由标准 API 或几十行代码覆盖，引入它们的集成与升级成本高于收益。这不表示永远不用——达到阈值时重新评估（见第 4 节）。
 
+### 2.1 安全审计记录：fast-xml-parser 4.5.7 → 5.12.1
+
+`npm audit` 曾在生产依赖里报出 1 个 moderate：`fast-xml-parser` 的两条公告——`XMLValidator` 属性扫描的二次方复杂度（moderate），以及扫描未闭合 stop-node 标签的二次方 CPU 消耗（low）。触发者是**外部不可信 XML**（用户订阅的 feed），所以即使是 DoS 级也值得处理。
+
+处理与判断：
+
+- 我们只使用 `XMLParser`，**没有调用 `XMLValidator`**，所以 moderate 那条在本代码路径上不可达；low 那条在解析路径上可达，恶意 feed 可以让解析卡住。
+- 升级到 5.12.1 后 `npm audit --omit=dev` → `found 0 vulnerabilities`，`parse.test.ts` 15 个用例全绿（含畸形样本）。
+- 代价：v5 把实现拆成多个包，依赖面从 1 个变成 7 个（`@nodable/entities`、`fast-xml-builder`、`is-unsafe`、`path-expression-matcher`、`strnum`、`xml-naming`），全部 MIT、体积很小，但其中几个较新、生产用例少。这是一次**用依赖数量换安全修复**的取舍，记录在此以便后续复核。
+- 退出策略不变：`packages/feeds` 只有 `parse.ts` 一个文件依赖它，换实现不影响领域模型；`parse.test.ts` 就是迁移验收。
+
 ## 3. 领域调研
 
 ### 3.1 笔记编辑（Notes）
@@ -64,7 +75,7 @@
 
 | 方案                                  | 许可证     | 适配度                                    | 结论                                                                               |
 | ------------------------------------- | ---------- | ----------------------------------------- | ---------------------------------------------------------------------------------- |
-| `fast-xml-parser`                     | MIT        | 成熟的 XML 解析，覆盖 RSS/Atom 的畸形输入 | **计划**：替换自研 XML 扫描，见 3.9                                                |
+| `fast-xml-parser` 5.12.1              | MIT        | 成熟的 XML 解析，覆盖 RSS/Atom 的畸形输入 | **采用**：已替换自研 XML 扫描（见 3.9 与 4.1 的安全升级记录）                      |
 | `feed-extractor`（Extractus）         | MIT        | 直接产出归一化的 feed 对象                | **待验证**：需核对 Atom 与 JSON Feed 覆盖面                                        |
 | `rss-parser`                          | MIT        | 使用广泛，API 简单                        | **待验证**：历史上对命名空间与畸形 feed 的宽容度一般                               |
 | `sanitize-html` / DOMPurify           | MIT        | 清理 `content_html`，防 XSS               | **计划**：渲染外部 HTML 前必须接入                                                 |
@@ -161,7 +172,11 @@
 | 同步客户端外壳（`sync/client.ts`）                | ~400 行 | 设备注册、加入码、授权、撤销轮换的编排，是本产品的流程                                    | 编排层薄，底层 HTTP/crypto 均可替换                                                                    |
 | 同步中继服务（`apps/sync-server`）                | ~900 行 | 只需「认证 + 名册 + 密文存取」，托管平台会反向约束威胁模型                                | 路由是薄适配；换成 Postgres/对象存储只改 `db.ts`，见 ADR-0012                                          |
 
-`feeds` 是最应该被替换的一块：XML 解析是标准化能力，自研扫描器在 CDATA、命名空间、编码声明上会持续踩坑。当前实现只覆盖常见形态，已被 `parse.test.ts` 的畸形样本约束，但不应长期维护。
+`feeds` 曾是最该被替换的一块：XML 解析是标准化能力，自研扫描器在 CDATA、命名空间、编码声明上会持续踩坑。这条替换已经完成，见 3.10。
+
+### 3.10 已经完成的替换
+
+`feeds` 的自研 XML 扫描器已换成 `fast-xml-parser`（§3.2 表格中标记为「采用」），归一化层仍是自研，因为 RSS/Atom/JSON Feed 的字段映射是产品语义。替换后 `parse.ts` 只保留"把解析结果映射成 `ParsedItem`"，不再处理 CDATA、命名空间与实体解码。
 
 ## 4. 重新评估的触发条件
 
@@ -205,7 +220,7 @@
 
 ## 7. 下一批调研任务（Foundation 之后）
 
-1. 用 `fast-xml-parser` + 归一化层替换 `feeds` 的自研扫描器，以现有 `parse.test.ts` 为验收。
+1. ~~用 `fast-xml-parser` + 归一化层替换 `feeds` 的自研扫描器~~ — **已完成**：`packages/feeds/src/parse.ts` 使用 `XMLParser`，`parse.test.ts` 的 15 个畸形样本即验收标准。版本与安全记录见 4.1。
 2. 评估 CodeMirror 6 作为 Notes 编辑表面，验证 Markdown 往返无损。
 3. Excalidraw 嵌入原型：验证 `Canvas.document` 能完整存取、可迁移、可离线。
 4. Yjs 正文协同原型：验证与 op log 的分工边界（谁负责什么冲突）。

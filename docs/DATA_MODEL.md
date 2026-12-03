@@ -154,6 +154,8 @@ Connector ──▶ Source
 | 待上传 op                                    | `ops` 表本身（按 `seq`/`deviceId` 过滤）   | 不为上传另建队列：outbox 与 op log 同源才能保证「写入即持久」 |
 | 附件密文缓存                                 | 平台文件系统 + 地址索引（`BlobClient`）    | 与 `Attachment` 元数据分离：元数据同步，字节按需下载          |
 
+**备份覆盖的范围**：`store.export()` 只导出数据库本身，因此覆盖上表中除「附件密文缓存」以外的全部内容；密钥与 token 在 vault 里，不在备份内（ADR-0015）。附件字节要单独复制，这一点在 `PROJECT_STATUS.md` 的未完成项里也写着。
+
 服务端（中继）的表结构与本地库**完全无关**：`accounts` / `credentials` / `devices` / `sessions` / `join_requests` / `key_grants` / `batches` / `blobs`，只存名册与密文。它们不是领域模型的一部分，见 `docs/SYNC_SERVICE.md`；跨端传输的形状定义在 `packages/core/src/wire.ts`，不属于实体 schema。
 
 **一条不变量**：`packages/core` 只描述「用户的数据是什么」，不描述「这台设备怎么登录、密钥放在哪」。后者属于 `packages/identity` 与 `packages/sync`。这条边界一旦打破，领域层就会被迫理解会话、token 与密钥生命周期。

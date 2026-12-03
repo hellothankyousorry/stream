@@ -26,6 +26,8 @@ npm run sync:serve
 | `STREAM_RP_ID`         | `localhost`             | **必须**是浏览器地址的有效域名后缀；passkey 绑定它  |
 | `STREAM_ORIGIN`        | `http://localhost:5173` | 允许的 WebAuthn origin；生产必须是 `https://`       |
 
+首次启动会自动创建数据库所在目录（`mkdir -p`），不需要手工准备 `.data/`。
+
 健康检查：`GET /v1/health` → `{ "ok": true, "at": 1796282353402 }`
 
 > `rpId` 与 `origin` 是安全边界：配错会导致所有 passkey 校验失败（这是正确行为，不要放宽）。
@@ -97,10 +99,12 @@ credentials(id, account_id, public_key, counter, transports, device_type, backed
 devices(id, account_id, name, platform, public_key, key_epoch, token_hash, revoked_at, ...)
 sessions(token_hash, account_id, created_at, expires_at)
 join_requests(code_hash, device_id, name, platform, public_key, account_id, approved_by, expires_at, consumed_at)
-key_grants(account_id, recipient_device_id, epoch, granted_by, sealed)   -- sealed 是密文
+key_grants(account_id, recipient_device_id, epoch, granted_by, sealed)   -- sealed 是密文，每 epoch 一条
 batches(account_id, device_id, seq_from, seq_to, epoch, nonce, ciphertext)
 blobs(account_id, address, size, nonce, ciphertext)
 ```
+
+一台设备通常有多条信封：加入时授权设备交付**整个密钥环**（每个 epoch 一条），之后每次轮换再补一条新 epoch 的。服务端只按 `(account, recipient, epoch)` 去重，不关心里面包了几个。"
 
 `clocks` 不单独存表：`vectorClock` 由 `batches` 的 `MAX(seq_to) GROUP BY device_id` 现算，少一份可能不一致的状态。
 
