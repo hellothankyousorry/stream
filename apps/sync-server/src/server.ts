@@ -21,6 +21,8 @@ export interface SyncServerOptions {
   database?: string;
   now?: () => number;
   passkey: PasskeyConfig;
+  /** Defaults to the WebAuthn origin, which is the only browser that should talk to it. */
+  allowedOrigins?: string[];
 }
 
 export interface RunningSyncServer {
@@ -39,7 +41,11 @@ export async function startSyncServer(options: SyncServerOptions): Promise<Runni
   };
   const db = new ServiceDb(dbOptions);
   const auth = createAuthService(db, options.passkey);
-  const app = createApp({ db, auth });
+  const app = createApp({
+    db,
+    auth,
+    allowedOrigins: options.allowedOrigins ?? [options.passkey.origin],
+  });
 
   const hostname = options.hostname ?? '127.0.0.1';
   const server = serve({ fetch: app.fetch, port: options.port ?? 0, hostname });

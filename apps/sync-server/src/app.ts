@@ -91,13 +91,45 @@ export interface ServiceContext {
 export interface AppOptions {
   db: ServiceDb;
   auth: AuthService;
+  /**
+   * Browser origins allowed to call the service.
+   *
+   * The web client runs on a different port (or host) than the relay, so the
+   * browser needs CORS. Only these origins are echoed back; anything else gets a
+   * response the browser will refuse to hand to script. Empty means "no browser
+   * access", which is the right default for a service used by tests only.
+   */
+  allowedOrigins?: string[];
 }
 
 export type SyncApp = Hono<{ Variables: { auth: ServiceContext } }>;
 
+const CORS_METHODS = 'GET, POST, PUT, DELETE, OPTIONS';
+const CORS_HEADERS = 'authorization, content-type';
+
 export function createApp(options: AppOptions): SyncApp {
   const { db, auth } = options;
+  const allowedOrigins = options.allowedOrigins ?? [];
   const app: SyncApp = new Hono();
+
+  /**
+   * Hand-rolled CORS instead of the middleware: the rule is two lines and being
+   * able to read exactly what is sent is worth more than the saved dependency.
+   * An unlisted origin gets no `access-control-allow-origin`, so the browser
+   * blocks the response even though the service answered.
+   */
+  app.use('*', async (c, next) => {
+    const origin = c.req.header('origin');
+    if (origin && allowedOrigins.includes(origin)) {
+      c.header('access-control-allow-origin', origin);
+      c.header('vary', 'origin');
+      c.header('access-control-allow-methods', CORS_METHODS);
+      c.header('access-control-allow-headers', CORS_HEADERS);
+      c.header('access-control-max-age', '600');
+    }
+    if (c.req.method === 'OPTIONS') return c.body(null, 204);
+    await next();
+  });
 
   /**
    * Two token kinds share the `Authorization` header: an account session (from a

@@ -354,3 +354,43 @@ describe('architectural invariant', () => {
     }
   });
 });
+
+describe('browser access (CORS)', () => {
+  function withOrigins(allowed: string[]): ReturnType<typeof createApp> {
+    const db = new ServiceDb();
+    const auth = createAuthService(db, { rpId: RP_ID, rpName: 'Stream', origin: ORIGIN });
+    return createApp({ db, auth, allowedOrigins: allowed });
+  }
+
+  it('echoes an allowed origin and permits the headers the client sends', async () => {
+    const app = withOrigins([ORIGIN]);
+    const response = await app.request('/v1/health', { headers: { origin: ORIGIN } });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('access-control-allow-origin')).toBe(ORIGIN);
+    expect(response.headers.get('access-control-allow-headers')).toContain('authorization');
+    expect(response.headers.get('vary')).toBe('origin');
+  });
+
+  it('answers preflight without leaking an origin that is not allowed', async () => {
+    const app = withOrigins([ORIGIN]);
+    const response = await app.request('/v1/sync/exchange', {
+      method: 'OPTIONS',
+      headers: { origin: 'https://evil.example' },
+    });
+
+    expect(response.status).toBe(204);
+    expect(response.headers.get('access-control-allow-origin')).toBeNull();
+  });
+
+  it('answers preflight for an allowed origin so the real request can follow', async () => {
+    const app = withOrigins([ORIGIN]);
+    const response = await app.request('/v1/sync/exchange', {
+      method: 'OPTIONS',
+      headers: { origin: ORIGIN },
+    });
+
+    expect(response.status).toBe(204);
+    expect(response.headers.get('access-control-allow-methods')).toContain('DELETE');
+  });
+});

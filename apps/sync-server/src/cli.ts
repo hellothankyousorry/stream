@@ -11,6 +11,14 @@ const database = process.env.STREAM_SYNC_DATABASE ?? './.data/sync.sqlite';
 const rpId = process.env.STREAM_RP_ID ?? 'localhost';
 const origin = process.env.STREAM_ORIGIN ?? 'http://localhost:5173';
 
+// Extra origins (comma separated) for deployments where the web app and the
+// relay are served from different hostnames. The WebAuthn origin above is always
+// included; nothing else is.
+const extraOrigins = (process.env.STREAM_ALLOWED_ORIGINS ?? '')
+  .split(',')
+  .map((value) => value.trim())
+  .filter((value) => value !== '');
+
 const server = await startSyncServer({
   port,
   hostname: process.env.STREAM_HOST ?? '127.0.0.1',
@@ -20,6 +28,7 @@ const server = await startSyncServer({
     rpName: process.env.STREAM_RP_NAME ?? 'Stream',
     origin,
   },
+  allowedOrigins: [origin, ...extraOrigins],
 });
 
 console.info(`[sync-server] listening on ${server.url}`);
