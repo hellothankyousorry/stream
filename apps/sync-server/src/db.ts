@@ -14,6 +14,8 @@ import type { DevicePlatform, VectorClock } from '@stream/core';
 import { createNodeSqliteDriver } from '@stream/db/driver/node-sqlite';
 import type { SqlDriver } from '@stream/db';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
 
 export const SERVICE_SCHEMA = `
 CREATE TABLE IF NOT EXISTS accounts (
@@ -230,7 +232,12 @@ export class ServiceDb {
   private readonly now: () => number;
 
   constructor(options: ServiceDbOptions = {}) {
-    this.driver = createNodeSqliteDriver(options.filename ?? ':memory:');
+    const filename = options.filename ?? ':memory:';
+    // A first run with the documented default (`./.data/sync.sqlite`) must not
+    // fail with "unable to open database file" just because the directory has
+    // not been created yet.
+    if (filename !== ':memory:') mkdirSync(dirname(filename), { recursive: true });
+    this.driver = createNodeSqliteDriver(filename);
     this.now = options.now ?? (() => Date.now());
     this.driver.exec(SERVICE_SCHEMA);
     // The recovery key arrived after the first schema version; adding it lazily
