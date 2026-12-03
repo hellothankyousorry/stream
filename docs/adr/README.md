@@ -1,0 +1,26 @@
+# 架构决策记录
+
+一个决策一个文件，按编号递增。格式：背景 → 决策 → 考虑的替代方案 → 后果 → 迁移/验证。
+
+**不要修改已接受的 ADR 的结论。** 改变主意时新写一个 ADR，标注 `取代 ADR-XXXX`，并在旧文件顶部加一行指回。
+
+| 编号                                            | 决策                                           | 状态   |
+| ----------------------------------------------- | ---------------------------------------------- | ------ |
+| [0001](./0001-monorepo-and-layering.md)         | Monorepo、严格类型与模块分层                   | 已接受 |
+| [0002](./0002-sqlite-persistence.md)            | SQLite 作为唯一持久层，驱动可替换              | 已接受 |
+| [0003](./0003-field-level-lww-hlc.md)           | 操作日志 + 字段级 LWW + HLC                    | 已接受 |
+| [0004](./0004-tombstone-deletion.md)            | 删除是墓碑，不是物理删除                       | 已接受 |
+| [0005](./0005-hlc-absorbs-remote.md)            | HLC 吸收远端时钟                               | 已接受 |
+| [0006](./0006-attachment-content-addressing.md) | 附件元数据同步，字节内容寻址                   | 已接受 |
+| [0007](./0007-minimal-sync-transport.md)        | 同步传输层只有两个方法                         | 已接受 |
+| [0008](./0008-space-node-membership.md)         | Space / Node 分离，Membership 与 Relation 分离 | 已接受 |
+| [0009](./0009-reuse-before-reinventing.md)      | 复用优先                                       | 已接受 |
+| [0010](./0010-web-frontend-stack.md)            | Web 前端栈选择                                 | 已接受 |
+
+## 待决策
+
+- ADR-0011：同步服务端（自建 vs 托管）与端到端加密密钥管理
+- ADR-0012：桌面外壳（Tauri vs Electron vs 原生）
+- ADR-0013：正文协同层（Yjs vs Automerge vs Loro）
+- ADR-0014：搜索（SQLite FTS5 vs 前端索引）
+- ADR-0015：Notes 编辑表面（CodeMirror vs ProseMirror 系）

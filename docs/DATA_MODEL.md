@@ -1,0 +1,141 @@
+# DATA_MODEL.md — 领域模型
+
+模型是产品哲学的编码结果。这里列出实体、关系与不变量；实现见 `packages/core/src/entities/`。
+
+## 1. 共同约定
+
+每个可同步实体都带同一组元数据（`entityMetaSchema`）：
+
+| 字段        | 类型              | 说明                                   |
+| ----------- | ----------------- | -------------------------------------- |
+| `id`        | UUID v7（字符串） | 客户端生成，时间有序，不需要服务端分配 |
+| `createdAt` | epoch ms          | UTC 毫秒，不是本地日期                 |
+| `updatedAt` | epoch ms          | 每次字段写入更新                       |
+| `deletedAt` | ms \| null        | **墓碑**，不是物理删除                 |
+
+ID 由客户端生成（UUID v7），这样离线也能创建、合并时不需要重映射。时间统一 UTC 毫秒，避免时区与夏令时问题。
+
+**删除是 tombstone。** 一行数据必须在本地保留足够久，才能把「它被删除了」传播给其它设备；物理删除会在一台设备离线时把删除丢掉，然后被旧数据「复活」。恢复只需把 `deletedAt` 置空并留下新 op。
+
+## 2. 实体
+
+### Library
+
+#### Space
+
+空间 = 容器 + 工作区 + 视图配置。
+
+| 字段                                   | 说明                                                                                                                                 |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `name`, `description`, `icon`, `color` | 呈现                                                                                                                                 |
+| `parentId`                             | 父空间，`null` 为根；可嵌套                                                                                                          |
+| `orderKey`                             | 分数排序键（可在任意两项之间插入，不必重排）                                                                                         |
+| `templateId`                           | 默认模板                                                                                                                             |
+| `container`                            | 容器能力：`acceptsSpaces`、`acceptsNodes`、`defaultNodeType`、`inheritTemplate`                                                      |
+| `workspace`                            | 工作区状态：`defaultTemplateId`、`aiAssist`、`pinnedNodeIds`                                                                         |
+| `view`                                 | 视图配置：`mode`（list/board/gallery/graph/canvas/timeline）、`sorts`、`filters`、`groupBy`、`visibleFields`、`cardField`、`density` |
+
+视图属于 Space 而不是 Node：同一批内容在两个空间里可以一个用列表、一个用看板，数据只有一份。
+
+#### Node
+
+一条内容。`Node` 不持有正文——正文在 `Note`、`Canvas`、`Attachment` 等「载荷」实体里，按 `nodeId` 关联。
+
+| 字段                                | 说明                                                                 |
+| ----------------------------------- | -------------------------------------------------------------------- |
+| `type`                              | `note` / `canvas` / `attachment` / `resource` / `collection`         |
+| `title`, `summary`, `icon`, `color` | 呈现                                                                 |
+| `origin`                            | `library` / `notes` / `world` / `capture` / `import`：它从哪个入口来 |
+| `originRef`                         | 来源引用（如 World 条目的 id 或原始 URL）                            |
+| `archivedAt`                        | 归档时间，非删除                                                     |
+
+`type` 与载荷分离，意味着新增一种内容形态（比如白板）不需要改 `nodes` 表结构，只需要新的载荷实体与渲染器。
+
+#### Membership（归属）
+
+| 字段                | 说明             |
+| ------------------- | ---------------- |
+| `nodeId`, `spaceId` | 归属的一端       |
+| `orderKey`          | 在该空间内的位置 |
+| `pinned`, `addedAt` | 置顶与加入时间   |
+
+一条内容可以有 N 条 Membership。**归属不是复制**：删掉一个 Membership 只是「从这个空间移出」，Node 与它的正文仍在。这是 Library 不退化成文件夹树的关键。
+
+#### Relation（关系）
+
+| 字段                     | 说明                                                                              |
+| ------------------------ | --------------------------------------------------------------------------------- |
+| `fromNodeId`, `toNodeId` | 有向边                                                                            |
+| `kind`                   | `references` / `derived-from` / `related` / `contradicts` / `supersedes` / 自定义 |
+| `label`, `weight`        | 展示与强度                                                                        |
+
+Membership 回答「在哪个空间里」，Relation 回答「和谁有关系」。把两者合并会导致「移动一个节点」和「改一条引用」变成同一个操作，无法分别同步与撤销。
+
+#### Note（载荷）
+
+`nodeId`、`text`（Markdown 原文）、`wordCount`、`updatedAt`。正文以 Markdown 存储：可读、可 diff、可迁移，不锁定在任何编辑器格式里。
+
+#### Canvas（载荷，白板）
+
+`nodeId`、`document`（JSON，编辑器原始数据）、`revision`。**保存原始可编辑数据**，导出图片只是附加产物。`revision` 是本地计数，用于发现陈旧标签页，不是同步版本。
+
+#### Attachment / Template / FieldDefinition / FieldValue
+
+- `Attachment`：元数据同步，字节不同步。字节按 `sha256` 内容寻址（`blobKey`），单独传输，重复文件只存一份。
+- `Template`：`appliesTo`、`nodeType`、`definition`、`revision`。
+- `FieldDefinition`：属于某个 Space 的字段定义（`key`、`label`、`dataType`、`options`、`required`）。
+- `FieldValue`：`nodeId` + `fieldId` + `value`。结构化数据不塞进正文。
+
+### World
+
+- **Source**：一条订阅。`kind` ∈ `rss|atom|jsonfeed|connector`，`url`、`title`、`siteUrl`、`connectorId`、`enabled`、`fetchIntervalMinutes`、`lastFetchedAt`、`lastError`。
+- **FeedItem**：`sourceId` + `externalId` 唯一。带 `link`、`author`、`summary`、`contentHtml`、`imageUrl`、`publishedAt`、`fetchedAt`、`readAt`、`starredAt`、`savedNodeId`，以及**冗余的 `sourceTitle` / `sourceUrl`**——即使源被删除，条目仍能说明自己从哪来。
+- **Connector**：`type`、`name`、`config`（非敏感）、`credentialsRef`（指向钥匙串的引用，**不存凭据本身**）、`enabled`、`lastRunAt`、`lastError`、`scopes`。
+- **Capture**：通用捕获。`url`、`title`、`note`、`raw`、`status`（inbox/triaged/archived）、`capturedAt`。
+
+### System
+
+- **Settings**（单例，固定 ID）：`aiEnabled`、`aiMode`（local/hybrid/cloud）、`aiPolicy`（允许哪些 AI 动作）、`theme`、`locale`、`syncEndpoint`、`telemetry`。
+
+`aiPolicy` 现在只有存储与开关，没有执行代码；它是为「逐次授权」预留的策略字段，不是已经生效的权限系统。
+
+## 3. 关系图
+
+```
+Space ──parentId──▶ Space            （嵌套）
+  ▲
+  │ spaceId
+Membership ──nodeId──▶ Node ──nodeId──▶ Note / Canvas / Attachment
+                        │
+                        ├──▶ FieldValue ──fieldId──▶ FieldDefinition ──spaceId──▶ Space
+                        └──▶ Relation ──▶ Node
+Node ──templateId──▶ Template
+Source ──▶ FeedItem ──savedNodeId──▶ Node
+Connector ──▶ Source
+```
+
+## 4. 不变量
+
+1. **Membership 唯一**：`(nodeId, spaceId)` 至多一条有效归属。重复加入是幂等的，不会产生第二条。
+2. **删除可传播**：任何实体删除都是 `deletedAt` 写入 + op，不允许 `DELETE FROM`。
+3. **删除空间级联的是归属，不是内容**：删除 Space 会 tombstone 该空间及其子空间、以及它们的 Membership，但**不删除 Node 与正文**——内容可能还属于别的空间。
+4. **正文与节点同生共死**：删除 Node 会一并删除它的 Note/Canvas/Attachment 元数据。
+5. **外部来源可追溯**：`FeedItem.sourceUrl` 与 `Node.originRef` 一旦写入不再被覆盖。
+6. **凭据不进数据库**：`Connector` 只存 `credentialsRef`。
+
+## 5. 排序：分数索引
+
+`orderKey` 是 base-62 分数键（`packages/core/src/order-key.ts`）：在任意两个键之间总能再插入一个，插入不需要改写兄弟节点的键。`null` 表示起点/终点。极端密集时抛出 `OrderKeyError`，由上层触发重排——这是有意的显式失败，而不是静默产生错误顺序。
+
+## 6. SQLite 映射
+
+表由 `packages/db/src/schema.ts` 的 `TableSpec` 声明式描述：字段 → 列、列类型、是否 JSON 编码。`mapping.ts` 负责编解码，`apply.ts` 负责把 op 应用成行的部分更新。
+
+约定：
+
+- 布尔存 `0/1`，JSON 存文本，时间存整数毫秒。
+- 列不设 `NOT NULL`：本地优先意味着「领先后到达」的行可能是残缺的；完整性由读取时的 zod 校验保证，不满足 schema 的行不会被返回给 UI。
+- `ops` 表是只追加的日志，`ops.id` 是主键，重复投递幂等。
+- `peers` 记录已知设备与游标（当前仅用于诊断）。
+
+实体表与 op 表在同一个事务内更新，见 `ARCHITECTURE.md` 第 3 节。
