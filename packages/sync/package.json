@@ -6,9 +6,14 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./e2ee": "./src/e2ee.ts",
+    "./blobs": "./src/blobs.ts",
+    "./service": "./src/client.ts"
   },
   "dependencies": {
-    "@stream/core": "0.1.0"
+    "@stream/core": "0.1.0",
+    "@stream/crypto": "0.1.0",
+    "@stream/identity": "0.1.0"
   }
 }
