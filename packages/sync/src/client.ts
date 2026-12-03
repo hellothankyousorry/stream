@@ -31,9 +31,11 @@ import {
   openKeyGrant,
   rotateSpaceKey,
   sealKeyForDevice,
+  sealRingForDevice,
   serialiseDevice,
   serialiseKeyRing,
   type DeviceIdentity,
+  type KeyGrant,
   type SecretVault,
   type SpaceKeyRing,
 } from '@stream/identity';
@@ -209,6 +211,20 @@ export class SyncClient {
     state.updatedAt = this.now();
   }
 
+  /**
+   * Uploads grants in chunks the service accepts.
+   *
+   * The request schema caps how many grants one call may carry; a ring with more
+   * epochs than that cap (one epoch per revoked device, over years) would
+   * otherwise fail the whole hand-over on a validation error.
+   */
+  private async publishGrants(grants: KeyGrant[]): Promise<void> {
+    const CHUNK = 10;
+    for (let index = 0; index < grants.length; index += CHUNK) {
+      await this.http.put('/v1/key-grants', { grants: grants.slice(index, index + CHUNK) });
+    }
+  }
+
   /* ------------------------------------------------------- account setup */
 
   async beginAccountCreation(userName: string): Promise<AuthChallenge<unknown>> {
@@ -347,8 +363,9 @@ export class SyncClient {
 
   /**
    * Step 2: run on an authorized device. Approves the request and seals the
-   * current space key to the joining device's public key in one go, so the
-   * service never holds anything it could decrypt.
+   * whole key ring to the joining device's public key in one go, so the service
+   * never holds anything it could decrypt — and the newcomer can read history
+   * written under earlier epochs, not just what happens next.
    */
   async approveJoinCode(code: string): Promise<{ deviceId: string; deviceName: string }> {
     const state = this.requireState();
@@ -359,7 +376,7 @@ export class SyncClient {
       ),
     );
 
-    const grant = await sealKeyForDevice({
+    const grants = await sealRingForDevice({
       ring: this.requireRing(),
       accountId: state.accountId,
       recipientDeviceId: approved.deviceId,
@@ -367,7 +384,7 @@ export class SyncClient {
       grantedBy: this.device.id,
       now: this.now(),
     });
-    await this.http.put('/v1/key-grants', { grants: [grant] });
+    await this.publishGrants(grants);
     return { deviceId: approved.deviceId, deviceName: approved.deviceName };
   }
 
@@ -398,11 +415,11 @@ export class SyncClient {
     return createPairingOffer({ device: this.device, accountId: state.accountId }).code;
   }
 
-  /** Runs on an already-authorized device: seals the current key to the new device. */
+  /** Runs on an already-authorized device: seals the whole ring to the new device. */
   async acceptPairingCode(code: string): Promise<{ deviceId: string }> {
     const state = this.requireState();
     const offer = acceptPairingOffer({ code, accountId: state.accountId });
-    const grant = await sealKeyForDevice({
+    const grants = await sealRingForDevice({
       ring: this.requireRing(),
       accountId: state.accountId,
       recipientDeviceId: offer.deviceId,
@@ -410,7 +427,7 @@ export class SyncClient {
       grantedBy: this.device.id,
       now: this.now(),
     });
-    await this.http.put('/v1/key-grants', { grants: [grant] });
+    await this.publishGrants(grants);
     // Register the device name/platform server-side so the user can recognise it
     // in the device list; the public key must match the pairing offer.
     return { deviceId: offer.deviceId };
@@ -550,7 +567,7 @@ export class SyncClient {
         }),
       );
     }
-    if (grants.length > 0) await this.http.put('/v1/key-grants', { grants });
+    if (grants.length > 0) await this.publishGrants(grants);
     await this.http.post('/v1/key-epoch', { epoch: ring.epoch });
     await this.vault.save(STATE_KEY, JSON.stringify(this.requireState()));
   }

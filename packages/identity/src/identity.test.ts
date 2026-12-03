@@ -13,6 +13,7 @@ import {
   openKeyGrant,
   rotateSpaceKey,
   sealKeyForDevice,
+  sealRingForDevice,
   serialiseDevice,
   serialiseKeyRing,
   WebStorageVault,
@@ -144,6 +145,42 @@ describe('key grants', () => {
         sealed: grant.sealed,
       }),
     ).rejects.toThrow(/different account/);
+  });
+
+  it('hands the whole ring to a device that joins after a rotation', async () => {
+    const granting = await createDeviceIdentity({ name: 'Laptop', platform: 'desktop' });
+    const joining = await createDeviceIdentity({ name: 'Phone', platform: 'mobile' });
+    let ring = await createKeyRing(await deriveSpaceKey(new Uint8Array(32).fill(9), 0));
+    ring = await rotateSpaceKey(ring);
+    ring = await rotateSpaceKey(ring);
+
+    const grants = await sealRingForDevice({
+      ring,
+      accountId,
+      recipientDeviceId: joining.id,
+      recipientPublicKey: joining.publicKey,
+      grantedBy: granting.id,
+    });
+
+    expect(grants.map((grant) => grant.epoch)).toEqual([0, 1, 2]);
+
+    // Every epoch is recoverable, so history written before the newcomer existed
+    // is readable — not just what is written next.
+    let received = { epoch: -1, keys: new Map<number, Uint8Array>() };
+    for (const grant of grants) {
+      const key = await openKeyGrant({
+        keys: [joining],
+        expectedRecipientId: joining.id,
+        accountId,
+        epoch: grant.epoch,
+        sealed: grant.sealed,
+      });
+      received = addKey(received, grant.epoch, key);
+    }
+    for (const epoch of [0, 1, 2]) {
+      expect([...(received.keys.get(epoch) ?? [])]).toEqual([...(ring.keys.get(epoch) ?? [])]);
+    }
+    expect(received.epoch).toBe(ring.epoch);
   });
 });
 

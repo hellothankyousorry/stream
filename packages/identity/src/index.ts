@@ -17,6 +17,7 @@ export {
   RECOVERY_RECIPIENT,
   rotateSpaceKey,
   sealKeyForDevice,
+  sealRingForDevice,
   serialiseKeyRing,
   type KeyGrant,
   type SerialisedKeyRing,

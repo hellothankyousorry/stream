@@ -137,6 +137,42 @@ export async function sealKeyForDevice(input: {
 export const RECOVERY_RECIPIENT = 'recovery';
 
 /**
+ * Seals **every** epoch in the ring to one recipient, one grant per epoch.
+ *
+ * A device that joins after a rotation would otherwise receive only the newest
+ * key and be unable to read anything written before it — silently, because the
+ * batches just come back as `unreadableEpochs`. History belongs to the account,
+ * not to the epoch that happened to be current when a device was added, so the
+ * authorized device hands over the whole ring. Authorization is the join
+ * approval; the number of epochs is not a security boundary.
+ */
+export async function sealRingForDevice(input: {
+  ring: SpaceKeyRing;
+  accountId: string;
+  recipientDeviceId: string;
+  recipientPublicKey: Uint8Array;
+  grantedBy: string;
+  now?: number;
+}): Promise<KeyGrant[]> {
+  const epochs = [...input.ring.keys.keys()].sort((left, right) => left - right);
+  const grants: KeyGrant[] = [];
+  for (const epoch of epochs) {
+    grants.push(
+      await sealKeyForDevice({
+        ring: input.ring,
+        accountId: input.accountId,
+        recipientDeviceId: input.recipientDeviceId,
+        recipientPublicKey: input.recipientPublicKey,
+        grantedBy: input.grantedBy,
+        epoch,
+        ...(input.now === undefined ? {} : { now: input.now }),
+      }),
+    );
+  }
+  return grants;
+}
+
+/**
  * Opens a key grant with whichever key actually matches it.
  *
  * `keys` is tried in order — a device first tries its own identity key, then the
