@@ -11,6 +11,12 @@ export function NotesView() {
   const [text, setText] = useState('');
   const loadedFor = useRef<string | null>(null);
   const timer = useRef<number | null>(null);
+  /**
+   * Fields waiting to be saved. Merged rather than replaced: typing a title and
+   * then a body inside the debounce window used to save only the body, silently
+   * dropping the title. It is the kind of loss a local-first app must not have.
+   */
+  const pending = useRef<{ title?: string; text?: string }>({});
 
   const create = useMutation((store) => store.createNote({ title: '未命名笔记', text: '' }));
   const save = useMutation((store, id: string, patch: { title?: string; text?: string }) =>
@@ -24,6 +30,7 @@ export function NotesView() {
     const entry = entries.find((item) => item.node.id === selectedId);
     if (!entry || loadedFor.current === entry.node.id) return;
     loadedFor.current = entry.node.id;
+    pending.current = {};
     setTitle(entry.node.title);
     setText(entry.note.text);
   }, [entries, selectedId]);
@@ -40,9 +47,12 @@ export function NotesView() {
 
   const schedule = (patch: { title?: string; text?: string }) => {
     if (!selectedId) return;
+    pending.current = { ...pending.current, ...patch };
     if (timer.current !== null) window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
-      void save(selectedId, patch);
+      const merged = pending.current;
+      pending.current = {};
+      if (Object.keys(merged).length > 0) void save(selectedId, merged);
     }, AUTOSAVE_MS);
   };
 
@@ -50,6 +60,7 @@ export function NotesView() {
     const result = await create();
     if (result) {
       loadedFor.current = result.node.id;
+      pending.current = {};
       setSelectedId(result.node.id);
       setTitle(result.node.title);
       setText(result.note.text);
