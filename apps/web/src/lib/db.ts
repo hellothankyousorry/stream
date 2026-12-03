@@ -20,13 +20,24 @@ function deviceId(): string {
   return id;
 }
 
+let boot: Promise<AppDatabase> | null = null;
+
 /**
  * Boots the local database.
  *
  * The snapshot in IndexedDB is the whole persistence story for the web build:
  * there is no server call in this path, so the app opens offline by definition.
+ *
+ * The promise is memoised because React StrictMode mounts effects twice in
+ * development: two concurrent boots would seed the database twice and race on
+ * the IndexedDB snapshot.
  */
-export async function openAppDatabase(): Promise<AppDatabase> {
+export function openAppDatabase(): Promise<AppDatabase> {
+  boot ??= bootDatabase();
+  return boot;
+}
+
+async function bootDatabase(): Promise<AppDatabase> {
   const snapshot = await loadSnapshot().catch(() => null);
   const driver = await createSqlJsDriver({
     data: snapshot ?? undefined,
@@ -67,17 +78,15 @@ async function seed(store: SqlStore): Promise<void> {
   await store.createNote({
     title: '欢迎来到 Stream',
     text: [
-      '# 欢迎来到 Stream',
-      '',
       'Stream 把入口拆成四件事：笔记用来写，书房用来放，世界用来读，AI 可选。',
       '',
-      '## 几个可以立刻试的动作',
+      '几个可以立刻试的动作：',
       '',
       '- 在「笔记」里新建一条，写完直接关掉，内容已经存在本机。',
       '- 在「书房」里把同一条笔记加入第二个空间：它不会被复制，只是多了一个归属。',
       '- 在「世界」里把一篇文章存进书房，原文链接会一起保留。',
       '',
-      '## 这一版做了什么',
+      '这一版做了什么：',
       '',
       '本地优先：数据存在这台设备的 SQLite 里，断网也能用。每一条修改都是一个带混合逻辑时钟的操作，等待多设备同步。',
     ].join('\n'),
