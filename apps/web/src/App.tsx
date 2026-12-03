@@ -6,6 +6,7 @@ import { WorldView } from './views/World';
 import { LibraryView } from './views/Library';
 import { AiView } from './views/Ai';
 import { ConnectorsView } from './views/Connectors';
+import { SyncView } from './views/Sync';
 
 export function App() {
   const { route, navigate } = useRoute();
@@ -20,6 +21,7 @@ export function App() {
         {route === 'library' && <LibraryView />}
         {route === 'ai' && <AiView />}
         {route === 'connectors' && <ConnectorsView />}
+        {route === 'sync' && <SyncView />}
       </main>
     </div>
   );

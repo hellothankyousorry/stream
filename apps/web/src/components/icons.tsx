@@ -89,3 +89,39 @@ export const ArrowIcon = (props: IconProps) => (
     <path d="M5 12h13M13 6l6 6-6 6" />
   </svg>
 );
+
+export const SyncIcon = (props: IconProps) => (
+  <svg {...base(props)}>
+    <path d="M20 11a8 8 0 0 0-13.7-4.9L4 8.5" />
+    <path d="M4 4v5h5" />
+    <path d="M4 13a8 8 0 0 0 13.7 4.9L20 15.5" />
+    <path d="M20 20v-5h-5" />
+  </svg>
+);
+
+export const KeyIcon = (props: IconProps) => (
+  <svg {...base(props)}>
+    <circle cx="8" cy="15" r="3.5" />
+    <path d="M10.5 12.5 19 4M15 8l2.5 2.5M17.5 5.5 20 8" />
+  </svg>
+);
+
+export const CopyIcon = (props: IconProps) => (
+  <svg {...base(props)}>
+    <rect x="9" y="9" width="11" height="11" rx="2" />
+    <path d="M15 5.5A1.5 1.5 0 0 0 13.5 4H6a2 2 0 0 0-2 2v7.5A1.5 1.5 0 0 0 5.5 15" />
+  </svg>
+);
+
+export const ShieldIcon = (props: IconProps) => (
+  <svg {...base(props)}>
+    <path d="M12 3.5 5 6v5.5c0 4 2.8 7.4 7 9 4.2-1.6 7-5 7-9V6z" />
+    <path d="m9 12 2 2 4-4" />
+  </svg>
+);
+
+export const TrashIcon = (props: IconProps) => (
+  <svg {...base(props)}>
+    <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />
+  </svg>
+);

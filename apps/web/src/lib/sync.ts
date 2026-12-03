@@ -1,0 +1,605 @@
+/**
+ * The web app's single connection to the sync service.
+ *
+ * This file is glue, not logic: the protocol lives in `@stream/sync`, the
+ * crypto in `@stream/crypto` and `@stream/identity`, the relay in
+ * `apps/sync-server`. What belongs here is the browser-specific parts —
+ * where the service address comes from, which vault is used, how a failure is
+ * turned into something a person can act on, and one observable state object the
+ * interface can render.
+ *
+ * Two rules it keeps:
+ *
+ *  - **A sync failure never touches local data.** `syncNow` is wrapped; if the
+ *    network is gone the store keeps whatever the user wrote and the error is
+ *    reported with a next step.
+ *  - **No secret is ever put in this state object.** The recovery phrase is
+ *    returned to the caller once and never stored; the key ring stays inside the
+ *    client and its vault.
+ */
+import { createRecoveryPhrase, isValidPhrase, normalisePhrase } from '@stream/crypto';
+import type { DeviceRecord } from '@stream/core';
+import type { SqlStore } from '@stream/db';
+import { createBrowserPasskeyCeremony, passkeysAvailable } from '@stream/identity/browser';
+import { SyncClient, SyncHttpError } from '@stream/sync/service';
+import { createBrowserVault } from './vault';
+
+const ENDPOINT_KEY = 'stream.sync.endpoint';
+const LEGACY_DEVICE_KEY = 'stream.deviceId';
+const DEFAULT_ENDPOINT = 'http://127.0.0.1:8787';
+
+export interface SyncFailure {
+  /** Short, non-technical headline. */
+  title: string;
+  /** What actually happened, including the address or epoch when relevant. */
+  detail: string;
+  /** The one thing the user can do next, if there is one. */
+  action: string | null;
+  /** Machine-readable hint so the view can offer the right button. */
+  kind: 'network' | 'auth' | 'revoked' | 'conflict' | 'keys' | 'account' | 'unknown';
+}
+
+export interface LastSync {
+  at: number;
+  pushed: number;
+  applied: number;
+  ignored: number;
+  batchesSent: number;
+  batchesReceived: number;
+  unreadableEpochs: number[];
+  rejections: Array<{ id: string; reason: string }>;
+}
+
+export interface SyncState {
+  ready: boolean;
+  endpoint: string;
+  passkeys: boolean;
+  reachable: boolean | null;
+  enrolled: boolean;
+  accountId: string | null;
+  deviceId: string;
+  deviceName: string;
+  keyEpoch: number | null;
+  devices: DeviceRecord[];
+  lastSync: LastSync | null;
+  /** Set while an operation is running, so buttons can disable themselves. */
+  busy: 'connecting' | 'creating' | 'signing-in' | 'syncing' | 'joining' | 'revoking' | null;
+  error: SyncFailure | null;
+  /** Non-error notice, e.g. "已拿到 2 个新密钥". */
+  notice: string | null;
+}
+
+const INITIAL: SyncState = {
+  ready: false,
+  endpoint: DEFAULT_ENDPOINT,
+  passkeys: false,
+  reachable: null,
+  enrolled: false,
+  accountId: null,
+  deviceId: '',
+  deviceName: '',
+  keyEpoch: null,
+  devices: [],
+  lastSync: null,
+  busy: null,
+  error: null,
+  notice: null,
+};
+
+function endpointFromStorage(): string {
+  try {
+    const stored = localStorage.getItem(ENDPOINT_KEY);
+    return stored && stored.trim() !== '' ? stored.trim().replace(/\/+$/, '') : DEFAULT_ENDPOINT;
+  } catch {
+    return DEFAULT_ENDPOINT;
+  }
+}
+
+function deviceLabel(): string {
+  const ua = navigator.userAgent;
+  const browser = /Edg\//.test(ua)
+    ? 'Edge'
+    : /Chrome\//.test(ua)
+      ? 'Chrome'
+      : /Firefox\//.test(ua)
+        ? 'Firefox'
+        : /Safari\//.test(ua)
+          ? 'Safari'
+          : '浏览器';
+  const platform = /Windows/.test(ua)
+    ? 'Windows'
+    : /Mac OS X/.test(ua)
+      ? 'macOS'
+      : /Android/.test(ua)
+        ? 'Android'
+        : /iPhone|iPad/.test(ua)
+          ? 'iOS'
+          : '网页';
+  return `${browser} · ${platform}`;
+}
+
+/**
+ * Turns an exception into something worth showing a person.
+ *
+ * The rule from the product brief: the message must say what happened *and* what
+ * to do. `SyncHttpError.status === 0` is the transport reporting that it never
+ * reached the service, which is the most common failure in local-first use and
+ * the one that most deserves a real sentence.
+ */
+export function describeError(error: unknown, endpoint: string): SyncFailure {
+  if (error instanceof SyncHttpError) {
+    if (error.status === 0) {
+      return {
+        title: '连不上同步服务',
+        detail: `地址 ${endpoint} 没有响应。数据仍然安全地留在本机，恢复连接后会自动补传。`,
+        action: '检查服务是否已启动，或修改下面的服务地址',
+        kind: 'network',
+      };
+    }
+    if (error.status === 401) {
+      return {
+        title: '登录状态已失效',
+        detail: '这台设备的账户会话过期了，需要重新用 passkey 确认一次身份。',
+        action: '用 passkey 重新登录',
+        kind: 'auth',
+      };
+    }
+    if (error.status === 403) {
+      return {
+        title: '这台设备已被撤销',
+        detail:
+          '账户里已经没有这台设备的授权，它不能再上传或下载数据。本机已有的内容仍然在，但不会再同步。',
+        action: '如需继续使用，请在另一台授权设备上生成加入码，重新加入',
+        kind: 'revoked',
+      };
+    }
+    if (error.status === 409) {
+      return {
+        title: '设备归属冲突',
+        detail: error.message,
+        action: '这通常意味着本机的设备标识属于另一个账户，需要清空本机数据后重新加入',
+        kind: 'conflict',
+      };
+    }
+    return {
+      title: '同步服务拒绝了这次请求',
+      detail: `${error.code} · ${error.message}`,
+      action: '稍后重试；如果持续出现，请把这段信息提供给维护者',
+      kind: 'unknown',
+    };
+  }
+  if (error instanceof Error) {
+    if (/no space key|key grant/i.test(error.message)) {
+      return {
+        title: '还没有拿到空间密钥',
+        detail: '这台设备缺少读取数据的密钥，需要从一台已授权设备获取。',
+        action: '让已授权设备批准这次加入，然后点「获取密钥」',
+        kind: 'keys',
+      };
+    }
+    if (/no account/i.test(error.message)) {
+      return {
+        title: '这台设备还没有同步账户',
+        detail: '先建立账户，或用加入码 / 恢复短语接入已有账户。',
+        action: null,
+        kind: 'account',
+      };
+    }
+    return { title: '操作没有完成', detail: error.message, action: null, kind: 'unknown' };
+  }
+  return { title: '操作没有完成', detail: String(error), action: null, kind: 'unknown' };
+}
+
+export class SyncController {
+  private client: SyncClient | null = null;
+  private state: SyncState = { ...INITIAL };
+  private readonly listeners = new Set<() => void>();
+  private initPromise: Promise<void> | null = null;
+  private afterSync: ((store: SqlStore) => Promise<void>) | null = null;
+  private pendingWork = false;
+  private lastAttempt = 0;
+
+  /* ------------------------------------------------------------ store glue */
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  getSnapshot = (): SyncState => this.state;
+
+  private patch(next: Partial<SyncState>): void {
+    this.state = { ...this.state, ...next };
+    for (const listener of this.listeners) listener();
+  }
+
+  /** Registered by the provider so a sync can persist its merged result. */
+  setAfterSync(fn: (store: SqlStore) => Promise<void>): void {
+    this.afterSync = fn;
+  }
+
+  /** Called after a local write, so the auto-sync loop knows there is work. */
+  markDirty(): void {
+    this.pendingWork = true;
+  }
+
+  get endpoint(): string {
+    return this.state.endpoint;
+  }
+
+  async init(): Promise<void> {
+    this.initPromise ??= this.bootstrap();
+    return this.initPromise;
+  }
+
+  private async bootstrap(): Promise<void> {
+    const endpoint = endpointFromStorage();
+    this.patch({
+      endpoint,
+      passkeys: passkeysAvailable(),
+      ready: true,
+    });
+    try {
+      const client = await SyncClient.create({
+        endpoint,
+        vault: createBrowserVault(),
+        deviceName: deviceLabel(),
+        platform: 'web',
+        // The local store already authors ops under this id (it predates sync).
+        // Adopting it keeps existing notes pushable instead of orphaning them.
+        deviceId: localStorage.getItem(LEGACY_DEVICE_KEY) ?? undefined,
+      });
+      this.client = client;
+      this.patch({
+        deviceId: client.device.id,
+        deviceName: client.device.name,
+        enrolled: client.enrolled,
+        accountId: client.accountId,
+        keyEpoch: client.keyRing?.epoch ?? null,
+        reachable: client.enrolled ? null : null,
+      });
+      if (client.enrolled) await this.refreshDevices();
+    } catch (error) {
+      this.patch({ error: describeError(error, endpoint) });
+    }
+    void this.probe();
+  }
+
+  /** The device id the local database must be opened with. */
+  get deviceId(): string {
+    return this.client?.device.id ?? '';
+  }
+
+  getDeviceId(): Promise<string> {
+    return this.init().then(() => this.deviceId);
+  }
+
+  /* --------------------------------------------------------------- address */
+
+  async setEndpoint(value: string): Promise<void> {
+    const endpoint = value.trim().replace(/\/+$/, '');
+    if (endpoint === '') return;
+    try {
+      localStorage.setItem(ENDPOINT_KEY, endpoint);
+    } catch {
+      // Private mode with storage disabled: the address still applies this session.
+    }
+    this.client = null;
+    this.initPromise = null;
+    this.patch({ ...INITIAL, endpoint, ready: false, passkeys: passkeysAvailable() });
+    await this.init();
+  }
+
+  async probe(): Promise<boolean> {
+    const reached = await this.ping(this.state.endpoint);
+    this.patch({ reachable: reached });
+    return reached;
+  }
+
+  private async ping(endpoint: string): Promise<boolean> {
+    try {
+      const response = await fetch(`${endpoint}/v1/health`, {
+        signal: AbortSignal.timeout(4000),
+      });
+      return response.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  /* ---------------------------------------------------------------- account */
+
+  /**
+   * Creates the account.
+   *
+   * Order is passkey first, then phrase, then commit: the phrase derives the
+   * space-key ring, so it must exist before the account is finalised, but the
+   * user should confirm they saved it before anything is created. A challenge
+   * lives long enough for that pause; abandoning here leaves no account behind.
+   */
+  async createAccount(input: {
+    userName: string;
+    challengeId: string;
+    response: unknown;
+    recoveryPhrase: string;
+  }): Promise<void> {
+    const client = this.requireClient();
+    this.patch({ busy: 'creating', error: null, notice: null });
+    try {
+      await client.completeAccountCreation({
+        challengeId: input.challengeId,
+        response: input.response,
+        recoveryPhrase: input.recoveryPhrase,
+      });
+      this.patch({
+        enrolled: true,
+        accountId: client.accountId,
+        keyEpoch: client.keyRing?.epoch ?? null,
+        busy: null,
+        notice: '账户已建立，这台设备是它的第一台设备。',
+      });
+      await this.refreshDevices();
+    } catch (error) {
+      this.patch({ busy: null, error: describeError(error, this.state.endpoint) });
+      throw error;
+    }
+  }
+
+  /** Starts the passkey ceremony for a new account and returns the challenge. */
+  async beginCreateAccount(userName: string): Promise<{ challengeId: string; response: unknown }> {
+    const client = this.requireClient();
+    const ceremony = createBrowserPasskeyCeremony();
+    const challenge = await client.beginAccountCreation(userName.trim());
+    // The options are the server's WebAuthn JSON; the browser adapter is the
+    // only layer that knows the ceremony's concrete types.
+    const response = await ceremony.register(challenge.options as never);
+    return { challengeId: challenge.challengeId, response };
+  }
+
+  async signIn(): Promise<void> {
+    const client = this.requireClient();
+    const ceremony = createBrowserPasskeyCeremony();
+    this.patch({ busy: 'signing-in', error: null, notice: null });
+    try {
+      const challenge = await client.beginAccountLogin();
+      const response = await ceremony.authenticate(challenge.options as never);
+      await client.completeAccountLogin({ challengeId: challenge.challengeId, response });
+      this.patch({ busy: null, notice: '已用 passkey 确认身份。' });
+      await this.refreshDevices();
+    } catch (error) {
+      this.patch({ busy: null, error: describeError(error, this.state.endpoint) });
+      throw error;
+    }
+  }
+
+  /**
+   * Restores an account from its phrase on a device that has no state.
+   *
+   * Two independent factors, and the UI says so plainly: the passkey proves the
+   * account is yours, the phrase recovers the *keys*. One without the other is
+   * not enough — a phrase alone cannot register a device, and a passkey alone
+   * cannot decrypt anything.
+   */
+  async restoreWithPhrase(input: { userName: string; recoveryPhrase: string }): Promise<void> {
+    const client = this.requireClient();
+    if (!isValidPhrase(input.recoveryPhrase)) {
+      throw new Error('恢复短语不正确：需要 24 个词，且校验和必须匹配');
+    }
+    this.patch({ busy: 'creating', error: null, notice: null });
+    try {
+      const lookup = await client.lookupAccount(input.userName.trim());
+      const challenge = await client.beginLoginForAccount(lookup.accountId);
+      const ceremony = createBrowserPasskeyCeremony();
+      const response = await ceremony.authenticate(challenge.options as never);
+      await client.restoreAccount({
+        accountId: lookup.accountId,
+        challengeId: challenge.challengeId,
+        response,
+        recoveryPhrase: normalisePhrase(input.recoveryPhrase),
+      });
+      this.patch({
+        enrolled: true,
+        accountId: client.accountId,
+        keyEpoch: client.keyRing?.epoch ?? null,
+        busy: null,
+        notice: '账户已恢复。正在取回轮换过的密钥…',
+      });
+      const added = await client.claimKeyGrants();
+      this.patch({
+        keyEpoch: client.keyRing?.epoch ?? null,
+        notice: added > 0 ? `账户已恢复，取回 ${added} 个空间密钥。` : '账户已恢复。',
+      });
+      await this.refreshDevices();
+    } catch (error) {
+      this.patch({ busy: null, error: describeError(error, this.state.endpoint) });
+      throw error;
+    }
+  }
+
+  async createPhrase(): Promise<{ mnemonic: string; words: string[] }> {
+    const { mnemonic } = await createRecoveryPhrase();
+    return { mnemonic, words: mnemonic.split(' ') };
+  }
+
+  /* ------------------------------------------------------------- enrollment */
+
+  /** On the joining device: publishes its public key and gets a short code. */
+  async createJoinCode(): Promise<{ code: string; expiresAt: number }> {
+    const client = this.requireClient();
+    this.patch({ error: null, notice: null });
+    try {
+      return await client.createJoinCode();
+    } catch (error) {
+      this.patch({ error: describeError(error, this.state.endpoint) });
+      throw error;
+    }
+  }
+
+  /** Polls until an authorized device approves, then claims the key ring. */
+  async waitForApproval(code: string): Promise<void> {
+    const client = this.requireClient();
+    this.patch({ busy: 'joining' });
+    try {
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        const status = await client.claimJoinCode(code);
+        if (status === 'approved') {
+          const added = await client.claimKeyGrants();
+          this.patch({
+            busy: null,
+            enrolled: true,
+            accountId: client.accountId,
+            keyEpoch: client.keyRing?.epoch ?? null,
+            notice:
+              added > 0
+                ? `已加入账户，拿到 ${added} 个空间密钥。`
+                : '已加入账户，但还没有拿到密钥。请让授权设备重新批准。',
+          });
+          await this.refreshDevices();
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+      }
+      this.patch({
+        busy: null,
+        error: describeError(new Error('等待批准超时'), this.state.endpoint),
+      });
+    } catch (error) {
+      this.patch({ busy: null, error: describeError(error, this.state.endpoint) });
+      throw error;
+    }
+  }
+
+  /** On an authorized device: approves a code and seals the whole key ring. */
+  async approveJoinCode(code: string): Promise<{ deviceName: string }> {
+    const client = this.requireClient();
+    this.patch({ error: null, notice: null });
+    try {
+      const approved = await client.approveJoinCode(code);
+      this.patch({ notice: `已批准「${approved.deviceName}」加入，并交付了全部空间密钥。` });
+      await this.refreshDevices();
+      return { deviceName: approved.deviceName };
+    } catch (error) {
+      this.patch({ error: describeError(error, this.state.endpoint) });
+      throw error;
+    }
+  }
+
+  /* ----------------------------------------------------------------- devices */
+
+  async refreshDevices(): Promise<void> {
+    const client = this.client;
+    if (!client?.enrolled) return;
+    try {
+      const devices = await client.listDevices();
+      this.patch({
+        devices,
+        keyEpoch: client.keyRing?.epoch ?? null,
+        accountId: client.accountId,
+      });
+    } catch (error) {
+      this.patch({ error: describeError(error, this.state.endpoint) });
+    }
+  }
+
+  async revokeDevice(deviceId: string): Promise<void> {
+    const client = this.requireClient();
+    this.patch({ busy: 'revoking', error: null, notice: null });
+    try {
+      await client.revokeDevice(deviceId);
+      this.patch({
+        busy: null,
+        keyEpoch: client.keyRing?.epoch ?? null,
+        notice: '设备已撤销，空间密钥已轮换为新的 epoch。',
+      });
+      await this.refreshDevices();
+    } catch (error) {
+      this.patch({ busy: null, error: describeError(error, this.state.endpoint) });
+      throw error;
+    }
+  }
+
+  /* -------------------------------------------------------------------- sync */
+
+  async syncNow(store: SqlStore): Promise<void> {
+    const client = this.client;
+    if (!client?.enrolled) {
+      this.patch({ error: describeError(new Error('no account'), this.state.endpoint) });
+      return;
+    }
+    if (this.state.busy === 'syncing') return;
+    this.patch({ busy: 'syncing', error: null });
+    this.lastAttempt = Date.now();
+    try {
+      const report = await client.syncNow(store);
+      await this.afterSync?.(store);
+      this.pendingWork = false;
+      // A device that joined while this page was open would otherwise stay
+      // invisible: the roster only changes when someone else acts, and there is
+      // no push channel. One extra GET per sync is the cheapest honest fix.
+      await this.refreshDevices();
+      this.patch({
+        busy: null,
+        reachable: true,
+        keyEpoch: client.keyRing?.epoch ?? null,
+        lastSync: {
+          at: report.at,
+          pushed: report.pushed,
+          applied: report.applied,
+          ignored: report.ignored,
+          batchesSent: report.diagnostics.batchesSent,
+          batchesReceived: report.diagnostics.batchesReceived,
+          unreadableEpochs: report.diagnostics.unreadableEpochs,
+          rejections: report.diagnostics.rejections,
+        },
+        notice: report.applied > 0 ? `收到 ${report.applied} 条改动。` : this.state.notice,
+      });
+    } catch (error) {
+      this.patch({ busy: null, error: describeError(error, this.state.endpoint) });
+    }
+  }
+
+  /** Fetches key grants after a rotation, then retries the sync. */
+  async fetchKeys(store: SqlStore): Promise<void> {
+    const client = this.requireClient();
+    this.patch({ busy: 'syncing', error: null });
+    try {
+      const added = await client.claimKeyGrants();
+      this.patch({
+        busy: null,
+        keyEpoch: client.keyRing?.epoch ?? null,
+        notice: added > 0 ? `取回 ${added} 个空间密钥。` : '没有找到新的密钥信封。',
+      });
+      if (added > 0) await this.syncNow(store);
+    } catch (error) {
+      this.patch({ busy: null, error: describeError(error, this.state.endpoint) });
+    }
+  }
+
+  /**
+   * Background loop tick, driven by the provider's interval.
+   *
+   * Deliberately time-based rather than reactive: a sync applies remote ops and
+   * bumps the revision, so "sync whenever the store changes" would feed itself.
+   */
+  async tick(store: SqlStore, options: { idleMs: number; maxAgeMs: number }): Promise<void> {
+    if (!this.client?.enrolled) return;
+    if (this.state.busy !== null) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    const since = Date.now() - this.lastAttempt;
+    if (!this.pendingWork && since < options.maxAgeMs) return;
+    if (this.pendingWork && since < options.idleMs) return;
+    await this.syncNow(store);
+  }
+
+  private requireClient(): SyncClient {
+    if (!this.client) throw new Error('同步客户端尚未就绪');
+    return this.client;
+  }
+}
+
+let controller: SyncController | null = null;
+
+export function getSyncController(): SyncController {
+  controller ??= new SyncController();
+  return controller;
+}

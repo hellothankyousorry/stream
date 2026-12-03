@@ -3,6 +3,7 @@ import { SqlStore } from '@stream/db';
 import { createSqlJsDriver } from '@stream/db/driver/sqljs';
 import { newId } from '@stream/core';
 import { loadSnapshot, saveSnapshot } from './idb';
+import { getSyncController } from './sync';
 
 const DEVICE_KEY = 'stream.deviceId';
 
@@ -12,7 +13,7 @@ export interface AppDatabase {
   persist: () => Promise<void>;
 }
 
-function deviceId(): string {
+function legacyDeviceId(): string {
   const existing = localStorage.getItem(DEVICE_KEY);
   if (existing) return existing;
   const id = newId();
@@ -27,6 +28,12 @@ let boot: Promise<AppDatabase> | null = null;
  *
  * The snapshot in IndexedDB is the whole persistence story for the web build:
  * there is no server call in this path, so the app opens offline by definition.
+ *
+ * The store is opened with the *sync* device id, not a fresh random one. Ops
+ * carry their authoring device, and the encrypted transport only pushes ops
+ * whose author matches the client's identity — opening with a different id would
+ * silently make every local edit unpushable. When the identity cannot be created
+ * (no WebCrypto), the legacy id keeps the app working locally.
  *
  * The promise is memoised because React StrictMode mounts effects twice in
  * development: two concurrent boots would seed the database twice and race on
@@ -43,8 +50,12 @@ async function bootDatabase(): Promise<AppDatabase> {
     data: snapshot ?? undefined,
     locateFile: () => wasmUrl,
   });
+
+  const identityId = await getSyncController()
+    .getDeviceId()
+    .catch(() => '');
   const store = SqlStore.open(driver, {
-    deviceId: deviceId(),
+    deviceId: identityId || legacyDeviceId(),
     deviceName: navigator.platform || 'web',
   });
 

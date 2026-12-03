@@ -10,12 +10,15 @@ import {
 } from 'react';
 import type { SqlStore } from '@stream/db';
 import { openAppDatabase } from './db';
+import { getSyncController } from './sync';
 
 interface StoreContextValue {
   store: SqlStore;
   revision: number;
   /** Runs a write, then persists the snapshot and notifies subscribers. */
   mutate: <T>(fn: (store: SqlStore) => Promise<T>) => Promise<T>;
+  /** Persists and re-renders without a local write (used after a sync merges). */
+  refresh: () => Promise<void>;
   error: string | null;
 }
 
@@ -49,14 +52,40 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const result = await fn(store);
       await persistRef.current?.();
       setRevision((value) => value + 1);
+      // Tell the sync loop there is something new to push. Deliberately fire and
+      // forget: a write must never wait on, or fail because of, the network.
+      getSyncController().markDirty();
       return result;
     },
     [store],
   );
 
+  const refresh = useCallback(async () => {
+    await persistRef.current?.();
+    setRevision((value) => value + 1);
+  }, []);
+
+  /**
+   * Background sync.
+   *
+   * Time-based on purpose: a sync merges remote ops and bumps the revision, so
+   * "sync whenever the revision changes" would trigger itself forever. The
+   * controller decides whether there is anything worth doing.
+   */
+  useEffect(() => {
+    if (!store) return;
+    const controller = getSyncController();
+    controller.setAfterSync(refresh);
+    void controller.init();
+    const timer = window.setInterval(() => {
+      void controller.tick(store, { idleMs: 4000, maxAgeMs: 60_000 });
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [store, refresh]);
+
   const value = useMemo(
-    () => (store ? { store, revision, mutate, error } : null),
-    [store, revision, mutate, error],
+    () => (store ? { store, revision, mutate, refresh, error } : null),
+    [store, revision, mutate, refresh, error],
   );
 
   if (error) {

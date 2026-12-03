@@ -1,8 +1,15 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
 import type { SqlStore } from '@stream/db';
 import { useStore } from './store-context';
+import { getSyncController, type SyncState } from './sync';
 
 export { useQuery, useStore } from './store-context';
+
+/** The sync controller's observable state, without any network call of its own. */
+export function useSyncState(): SyncState {
+  const controller = getSyncController();
+  return useSyncExternalStore(controller.subscribe, controller.getSnapshot);
+}
 
 export type MutationFn<TArgs extends unknown[], TResult> = (
   store: SqlStore,

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Route } from '../lib/router';
-import { HomeIcon, LibraryIcon, NoteIcon, PlugIcon, SparkIcon, WorldIcon } from './icons';
+import { HomeIcon, LibraryIcon, NoteIcon, PlugIcon, SparkIcon, SyncIcon, WorldIcon } from './icons';
 
 interface RailItem {
   route: Route;
@@ -15,6 +15,7 @@ const ITEMS: RailItem[] = [
   { route: 'library', label: '书房', icon: <LibraryIcon /> },
   { route: 'ai', label: 'AI', icon: <SparkIcon /> },
   { route: 'connectors', label: '连接器', icon: <PlugIcon /> },
+  { route: 'sync', label: '同步', icon: <SyncIcon /> },
 ];
 
 export function Rail({ route, onNavigate }: { route: Route; onNavigate: (route: Route) => void }) {
