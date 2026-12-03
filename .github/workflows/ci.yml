@@ -46,6 +46,9 @@ jobs:
       - name: Test
         run: npm run test
 
+      - name: Sync infrastructure tests (real HTTP + real SQLite)
+        run: npm run test:sync
+
       - name: Build
         run: npm run build
 
@@ -56,3 +59,25 @@ jobs:
           name: web-dist
           path: apps/web/dist
           retention-days: 7
+
+  security:
+    name: dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      # Production dependencies only: devDependencies never ship, so a high-severity
+      # advisory in a test tool must not block a release. It is still reported below.
+      - name: Audit production dependencies
+        run: npm run security
+
+      - name: Report full audit (non-blocking)
+        run: npm audit --audit-level=high || true
