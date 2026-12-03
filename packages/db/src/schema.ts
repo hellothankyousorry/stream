@@ -552,6 +552,34 @@ CREATE TABLE IF NOT EXISTS peers (
 );
 `;
 
+/**
+ * Business uniqueness is an application rule, not a database constraint.
+ *
+ * The baseline enforced four of them (a membership per node+space, a source per
+ * url+kind, and so on). That is correct for a single writer and wrong the moment
+ * a second device exists: two devices can independently create the same
+ * association with different ids, and the unique index then turns a *mergeable*
+ * situation into a failed transaction. A browser test found this the hard way —
+ * two fresh devices both seeded the demo feed and the second device could not
+ * sync at all.
+ *
+ * The rows are now allowed to coexist; every write path already looks up an
+ * existing association before creating one, and the read paths collapse
+ * duplicates. Plain indexes keep those lookups fast.
+ */
+const MIGRATION_2 = `
+DROP INDEX IF EXISTS memberships_unique;
+DROP INDEX IF EXISTS field_values_unique;
+DROP INDEX IF EXISTS sources_url;
+DROP INDEX IF EXISTS feed_items_external;
+
+CREATE INDEX IF NOT EXISTS memberships_pair ON memberships(node_id, space_id);
+CREATE INDEX IF NOT EXISTS field_values_pair ON field_values(node_id, field_id);
+CREATE INDEX IF NOT EXISTS sources_pair ON sources(url, kind);
+CREATE INDEX IF NOT EXISTS feed_items_pair ON feed_items(source_id, external_id);
+`;
+
 export const MIGRATIONS: { version: number; name: string; sql: string }[] = [
   { version: 1, name: 'baseline', sql: MIGRATION_1 },
+  { version: 2, name: 'association-uniqueness', sql: MIGRATION_2 },
 ];

@@ -263,9 +263,16 @@ export class SqlStore implements StreamStore, SyncStore {
     if (memberships.length === 0) return [];
     const nodes = this.nodesByIds(memberships.map((membership) => membership.nodeId));
     const out: SpaceNodeEntry[] = [];
+    const seen = new Set<string>();
     for (const membership of memberships) {
+      // Two devices can independently attach the same node to the same space
+      // (ADR-0017). Both rows are kept — deleting either would be a silent data
+      // loss — but a space lists a node once.
+      if (seen.has(membership.nodeId)) continue;
       const node = nodes.get(membership.nodeId);
-      if (node) out.push({ node, membership });
+      if (!node) continue;
+      seen.add(membership.nodeId);
+      out.push({ node, membership });
     }
     return out;
   }
@@ -452,12 +459,20 @@ export class SqlStore implements StreamStore, SyncStore {
   /* ---------------------------------------------------------------- */
 
   async listSources(): Promise<Source[]> {
-    return this.readMany(
+    const sources = this.readMany(
       'source',
       'SELECT * FROM sources WHERE deleted_at IS NULL ORDER BY created_at',
       [],
       sourceSchema,
     );
+    // Same reasoning as memberships: keep both rows, show one feed per url+kind.
+    const seen = new Set<string>();
+    return sources.filter((source) => {
+      const key = `${source.url}|${source.kind}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
   }
 
   async addSource(input: { url: string; kind?: Source['kind']; title?: string }): Promise<Source> {

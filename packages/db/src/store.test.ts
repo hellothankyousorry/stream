@@ -45,12 +45,13 @@ describe.each(FACTORIES)('storage on $name', ({ open }) => {
     store?.close();
   });
 
-  it('migrates to the baseline schema once', async () => {
+  it('migrates to the current schema once', async () => {
     driver = await open();
     expect(schemaVersion(driver)).toBe(0);
     const first = migrate(driver);
     expect(first.from).toBe(0);
-    expect(first.to).toBe(1);
+    expect(first.to).toBe(2);
+    expect(first.applied).toEqual(['1_baseline', '2_association-uniqueness']);
 
     const second = migrate(driver);
     expect(second.applied).toEqual([]);
@@ -224,6 +225,48 @@ describe.each(FACTORIES)('storage on $name', ({ open }) => {
 
     expect((await store.getNode(id))?.title).toBe('arrives early');
     expect(applyOp(driver, spec, create[0]!)).toBe(false);
+  });
+
+  /**
+   * Regression: business uniqueness used to be a database constraint, so two
+   * devices that independently created the same association made the merge throw
+   * a UNIQUE error and the whole batch was lost. Found by the browser test where
+   * both profiles seeded the same demo feed.
+   */
+  it('merges associations that both devices created independently', async () => {
+    const hub = new SyncHub();
+    const phoneDriver = await open();
+    const phone = SqlStore.open(phoneDriver, { deviceId: 'phone' });
+
+    await setup('laptop');
+    const first = await store.createSpace({ name: 'A' });
+    const second = await store.createSpace({ name: 'B' });
+    const { node } = await store.createNote({ title: 'shared', spaceId: first.id });
+    await store.addSource({ url: 'https://example.com/feed.xml', kind: 'rss' });
+
+    for (let round = 0; round < 2; round += 1) {
+      await store.syncWith(createHubTransport(hub));
+      await phone.syncWith(createHubTransport(hub));
+    }
+
+    // Both sides do the same thing while offline: attach the note to B and add
+    // the same feed. Different ids, same business key.
+    await store.attachNodeToSpace(node.id, second.id);
+    await phone.attachNodeToSpace(node.id, second.id);
+    await phone.addSource({ url: 'https://example.com/feed.xml', kind: 'rss' });
+
+    for (let round = 0; round < 2; round += 1) {
+      await phone.syncWith(createHubTransport(hub));
+      await store.syncWith(createHubTransport(hub));
+    }
+
+    expect(await store.listNodesInSpace(second.id)).toHaveLength(1);
+    expect(await phone.listNodesInSpace(second.id)).toHaveLength(1);
+    // Duplicate rows are tolerated on disk but never shown twice.
+    expect(await store.listSources()).toHaveLength(1);
+    expect(await phone.listSources()).toHaveLength(1);
+
+    phone.close();
   });
 
   it('syncs two stores through the hub', async () => {
