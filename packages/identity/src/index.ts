@@ -9,6 +9,13 @@ export {
 } from './device.js';
 export { MemoryVault, WebStorageVault, type SecretVault } from './vault.js';
 export {
+  KeychainError,
+  KeychainVault,
+  MemoryKeychainPort,
+  type KeychainErrorCode,
+  type KeychainPort,
+} from './vault-keychain.js';
+export {
   addKey,
   createKeyRing,
   currentKey,
