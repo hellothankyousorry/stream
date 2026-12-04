@@ -3,7 +3,7 @@
 > 这份文档存在的唯一理由：让"通过了测试"这句话可核对。
 > 每条断言属于哪一层、哪些组件是真实的、哪些是替身，都在这里写清楚。
 
-## 1. 四层测试
+## 1. 五层测试
 
 | 层           | 位置                                                        | 真实的东西                                                               | 替身                   | 用途                                     |
 | ------------ | ----------------------------------------------------------- | ------------------------------------------------------------------------ | ---------------------- | ---------------------------------------- |
@@ -11,11 +11,14 @@
 | 服务/集成    | `apps/sync-server/src/server.test.ts`                       | Hono 应用、真实 SQLite、真实 WebAuthn 验签、CORS                         | 认证器（软件实现）     | 权限分离、输入校验、协议形状             |
 | 进程级端到端 | `tests/sync-e2ee.test.ts`、`tests/sync-two-devices.test.ts` | 真实 socket、真实服务**进程**、两个设备目录、真实 SQLite 文件、真实 AEAD | 认证器（软件实现）     | 多设备生命周期、失败恢复、安全边界       |
 | 浏览器端到端 | `tests/browser/sync.spec.ts`（Playwright）                  | 真实 Chromium、真实 DOM、真实跨源 HTTP + CORS、真实 WebAuthn 验签        | 虚拟认证器（Chromium） | 用户流程、界面与服务端状态一致、密钥存储 |
+| 桌面原生     | `apps/desktop/src-tauri/src/storage.rs`（`cargo test`）     | 真实 Windows 文件系统、**真实凭据管理器**、真实原子写                    | 无                     | 落盘语义、钥匙串契约、崩溃恢复           |
 
 ```bash
-npm run test          # 全部单元 + 集成 + 进程级端到端（209 个）
-npm run test:sync     # 只跑同步相关（crypto / identity / sync / 服务 / 两个 e2e 文件，121 个）
+npm run test          # 全部单元 + 集成 + 进程级端到端（245 个）
+npm run test:sync     # 只跑同步相关（crypto / identity / sync / 服务 / 两个 e2e 文件，157 个）
 npm run test:e2e      # 浏览器端到端（Playwright + Chromium，5 个场景）
+npm run desktop:test  # 桌面原生：cargo test（文件原子写 + 真实凭据管理器）
+npm run desktop:smoke # 启动正式构建产物，验证整条数据链路
 npx vitest run tests/sync-two-devices.test.ts   # 单独跑两设备端到端
 ```
 
@@ -47,6 +50,15 @@ CI 里四层都跑：`.github/workflows/ci.yml` 的 `verify` job（Node 22 与 2
 - ❌ 不能说："硬件 passkey（YubiKey、Touch ID）已验证。" 虚拟认证器覆盖不到硬件路径、PIN、生物识别与用户在场性。
 - ❌ 不能说："跨设备 passkey 同步已验证。" 我们复制的是凭据本身，不是同步机制。
 
+桌面端（第五层）：
+
+- ✅ 能说："正式构建产物启动成功，WebView 启动 → 播种 → IPC → 原子写这条链路真的跑通了，磁盘上是一份合法 SQLite。"
+- ✅ 能说："凭据管理器的写入、读回、删除、超限拒绝，是对**真实 Windows 凭据存储**做的，不是替身。"
+- ✅ 能说："崩溃发生在 rename 之前时，旧数据库仍可读——这是用真实文件系统模拟的。"
+- ❌ 不能说："界面渲染正确。" 冒烟测试不截图、不检查 DOM，只断言进程活着与数据落盘。
+- ❌ 不能说："`tauri dev` 的使用体验已验证。" 未在本机跑过开发模式。
+- ❌ 不能说："安装包已验证。" 打包器（NSIS）需要从 GitHub 下载，本机网络不通，只产出裸 `.exe`。
+
 ## 3. 需求 → 测试映射
 
 ### 3.1 身份与设备生命周期
@@ -60,7 +72,7 @@ CI 里四层都跑：`.github/workflows/ci.yml` 的 `verify` job（Node 22 与 2
 | 第二台设备获得必要的加密能力     | 同上（epoch 相等、epoch 0 密钥逐字节相等、能读加入前的笔记）                |
 | 两台设备独立认证与同步           | `syncs edits in both directions`、`survives both devices editing…`          |
 | 撤销一台设备                     | `revokes a device: token dies, key rotates, future data stays out of reach` |
-| 被撤销设备无法继续访问受保护能力 | 同上（列表 401、同步 401、无新 epoch 密钥）                                 |
+| 被撤销设备无法继续访问受保护能力 | 同上（列表 403、同步 403、无新 epoch 密钥）                                 |
 | passkey 不能代替密钥管理         | `keeps the two token kinds apart`（session 不能搬密文 → 403）               |
 
 ### 3.2 E2EE 与威胁模型
@@ -117,6 +129,27 @@ CI 里四层都跑：`.github/workflows/ci.yml` 的 `verify` job（Node 22 与 2
 | 不可读 epoch 可见且可操作    | `surfaces an epoch the device cannot read instead of skipping it`（注入 epoch 9）          |
 | Web 密钥不以明文落盘         | `packages/identity/src/vault-crypto.test.ts`：断言存储里搜不到私钥字节、包裹密钥不可导出   |
 | 关联实体跨设备重复不炸同步   | `merges associations that both devices created independently`（`store.test.ts`）           |
+
+### 3.6 桌面端（本次工作包）
+
+| 要求                      | 落点                                                                                                                                                                |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 正式桌面构建              | `npx tauri build --no-bundle` 产出 `stream-desktop.exe`（6.9 MB）——构建本身即证据                                                                                   |
+| 应用启动                  | `npm run desktop:smoke`：进程存活 5s、窗口句柄非 0、WebView2 子进程出现                                                                                             |
+| SQLite 创建 / 读取 / 迁移 | Rust 侧：`writes_then_reads_the_same_bytes`、`overwrites_in_place_and_leaves_no_temporary_file`；迁移由既有的 40 个 `store.test.ts` 用例覆盖（同一套 `MIGRATIONS`） |
+| 系统钥匙串存取            | `keychain_round_trips_a_secret`、`keychain_treats_absent_and_repeated_delete_as_success`——**真实 Windows 凭据管理器**                                               |
+| 钥匙串上限与错误码        | `keychain_cannot_hold_a_large_value_because_of_the_utf16_limit`、`keychain_refuses_an_empty_secret`；错误码 `corrupt` 可被界面解释                                  |
+| SecretVault 接口兼容性    | `packages/identity/src/vault-conformance.test.ts`：**一份契约跑三个实现**（MemoryVault / EncryptedVault / KeychainVault），含"新实例读到旧实例写入的值"             |
+| 密钥库加密                | `vault::tests`（10 条）：往返、**文件无明文**、篡改被拒、换根密钥被拒（模拟拷贝到另一台机器）、未来版本被拒、40 KB 大值、空值被拒                                   |
+| 异常退出恢复              | `a_crash_before_the_rename_leaves_the_previous_database_readable`：在临时文件写一半的状态下断言旧库仍可读                                                           |
+| 账户脱离前的数据自主      | `secretVault` 契约里的 `removes, and reports the name absent afterwards`（撤销密钥后读为 null）                                                                     |
+| 同步连接 / 离线重连       | **复用** `tests/sync-two-devices.test.ts`，不重复实现：桌面端用的是同一个 `SyncClient`，唯一差异是 vault 实现，而它的契约由上面那条一致性测试保证                   |
+| Web → Desktop 迁移        | 设计上走**同步**而非拷文件（`DATA_MODEL.md` §7.1）；跨 vault 实现的收敛由 `SecretVault` 契约 + 两设备端到端共同覆盖                                                 |
+| 单实例                    | `smoke.mjs` 启动第二个进程，断言它退出而不打开第二个窗口                                                                                                            |
+
+**桌面端未验证的那一条**：前端数据链路（窗口 → 前端 → IPC → 落盘）。
+本机执行环境无法让 Tauri 事件循环进入 `Ready`，`desktop:smoke` 以退出码 2 明确区分此情况。
+见 `docs/DESKTOP.md` §2.4。
 
 ## 4. 如何手工复现（不跑测试时）
 

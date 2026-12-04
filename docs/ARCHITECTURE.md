@@ -2,10 +2,11 @@
 
 ## 1. 形态
 
-一个 TypeScript monorepo（npm workspaces），六个库包与两个应用：
+一个 TypeScript monorepo（npm workspaces），六个库包与三个应用：
 
 ```
-apps/web             React 19 + Vite 7（产品界面）
+apps/web             React 19 + Vite 7（产品界面；同时是桌面端的 UI）
+apps/desktop         Tauri 2 外壳（Rust：窗口、文件、钥匙串；无业务规则）
 apps/sync-server     Hono + node:sqlite（同步服务，只搬运密文）
   │
   ├── @stream/db         SQLite 持久层（迁移、op 应用、仓库）
@@ -100,13 +101,34 @@ UI 调用 store.createNote()
 
 ## 5. 平台策略
 
-| 平台    | 外壳                             | 数据库                      | 状态                 |
-| ------- | -------------------------------- | --------------------------- | -------------------- |
-| Web     | Vite 静态构建                    | sql.js + IndexedDB 快照     | 已实现               |
-| Desktop | Tauri（计划）                    | `node:sqlite` / SQLite 文件 | 驱动已实现，外壳未接 |
-| Mobile  | 复用 Web 构建 + 原生外壳（计划） | sql.js + OPFS               | 未实现               |
+| 平台    | 外壳                 | 密钥             | 数据库                    | 状态                 |
+| ------- | -------------------- | ---------------- | ------------------------- | -------------------- |
+| Web     | Vite 静态构建        | `EncryptedVault` | sql.js + IndexedDB 快照   | 已实现               |
+| Desktop | Tauri 2 + WebView2   | `KeychainVault`  | 同一驱动 + 原子写本机文件 | 外壳已写，**未编译** |
+| Mobile  | 复用 Web 构建 + 外壳 | `EncryptedVault` | sql.js + OPFS             | 未实现               |
 
-选择「同一份 Web 代码 + 不同外壳」而不是「每个平台一套 UI」：领域模型、同步、视图都在 TypeScript 里，外壳只负责文件与系统集成。代价是 Web 端每写一次要序列化整个数据库（当前数据量下可接受，数据量上来后切到 OPFS 增量写，见 ADR-0002）。
+选择「同一份 Web 代码 + 不同外壳」而不是「每个平台一套 UI」：领域模型、同步、视图都在 TypeScript 里，外壳只负责文件与系统集成。
+
+### 5.1 平台接缝
+
+平台差异被收敛到一个接口（`apps/web/src/platform/types.ts`），只有三项：
+
+```ts
+interface AppPlatform {
+  kind: 'web' | 'desktop';
+  createVault(): Promise<SecretVault>; // 密钥存哪
+  database: DatabaseBackend; // 字节怎么落盘（open / persist / describe）
+  saveBackup(bytes, name): Promise<string | null>;
+}
+```
+
+- **一个 `dist/` 服务两种形态**：运行时检测 `__TAURI_INTERNALS__` 决定用哪个实现，桌面模块懒加载，浏览器永不下载 IPC 层。
+- **`db.ts` 与 `sync.ts` 都不再知道平台**：前者问平台要驱动与 `persist`，后者问平台要 vault。桌面端因此在结构上**无法**悄悄退回浏览器那份被包裹的密钥。
+- 窗口、托盘、菜单**不进**这个接口：它们没有产品语义，不随实现变化，留在 Rust 与外壳配置里。
+
+代价是 Web 端每写一次要序列化整个数据库（当前数据量下可接受）。桌面端目前复用同一路径，原生驱动是 ADR-0019 记录的下一步。
+
+细节：`docs/DESKTOP.md`，决策：ADR-0018 / 0019 / 0020。
 
 ## 6. 身份与多设备
 
@@ -117,7 +139,7 @@ UI 调用 store.createNote()
 - **解密能力**：空间密钥 ring。epoch 0 由恢复短语派生，epoch ≥1 随机并在设备间用 `crypto_box_seal` 分发。服务端只中转封装后的密文。
 - **入网**：新设备出示短码 → 已授权设备批准并封装密钥 → 新设备凭码领取 token 并解封密钥（ADR-0014）。
 - **撤销**：先删 token，再轮换 epoch，最后广播，存活设备自动补领（ADR-0014）。
-- **授权（连接器凭据）**：仍不入库；桌面端计划放系统钥匙串，Web 端只放会话内存。
+- **授权（连接器凭据）**：仍不入库；桌面端可放系统钥匙串（`SecretVault` 已就位），Web 端只放会话内存。
 
 服务端可见范围（账户 id、设备 id、序号区间、大小、时间）与不可见范围（任何内容）见 `SECURITY.md` §4。
 

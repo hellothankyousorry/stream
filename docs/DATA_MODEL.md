@@ -144,18 +144,34 @@ Connector ──▶ Source
 
 同步基础设施引入了新的持久化状态，**它们全部不是领域实体**，不进 `packages/core` 的实体 schema，也不产生 op：
 
-| 状态                                         | 存放位置                                   | 为什么不在数据库里                                            |
-| -------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------- |
-| 设备密钥对（`DeviceIdentity`）               | `SecretVault`（内存 / Web Storage / 文件） | 私钥一旦进库就会随 SQLite 快照一起被同步或备份，等同于泄露    |
-| 空间密钥环（`SpaceKeyRing`）                 | 同上                                       | 同上；环里是明文密钥，必须在数据库之外                        |
-| 恢复密钥对（`RECOVERY_RECIPIENT`）           | 同上                                       | 同上                                                          |
-| 账号 ID、端点、设备/会话 token、密钥环序列化 | `PersistedState`（同一 vault，单条 JSON）  | 它们是「本机的登录状态」，换机不该继承                        |
-| 同步游标（每设备已拉取到哪个 seq）           | `peers` 表                                 | 这是可重算的派生数据；丢了大不了重拉一遍，放进库更省事        |
-| 待上传 op                                    | `ops` 表本身（按 `seq`/`deviceId` 过滤）   | 不为上传另建队列：outbox 与 op log 同源才能保证「写入即持久」 |
-| 附件密文缓存                                 | 平台文件系统 + 地址索引（`BlobClient`）    | 与 `Attachment` 元数据分离：元数据同步，字节按需下载          |
+| 状态                                         | 存放位置                                                                                         | 为什么不在数据库里                                            |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| 设备密钥对（`DeviceIdentity`）               | `SecretVault`：Web = `EncryptedVault`（IndexedDB 密文），Desktop = `KeychainVault`（系统钥匙串） | 私钥一旦进库就会随 SQLite 快照一起被同步或备份，等同于泄露    |
+| 空间密钥环（`SpaceKeyRing`）                 | 同上                                                                                             | 同上；环里是明文密钥，必须在数据库之外                        |
+| 恢复密钥对（`RECOVERY_RECIPIENT`）           | 同上                                                                                             | 同上                                                          |
+| 账号 ID、端点、设备/会话 token、密钥环序列化 | `PersistedState`（同一 vault，单条 JSON）                                                        | 它们是「本机的登录状态」，换机不该继承                        |
+| 同步游标（每设备已拉取到哪个 seq）           | `peers` 表                                                                                       | 这是可重算的派生数据；丢了大不了重拉一遍，放进库更省事        |
+| 待上传 op                                    | `ops` 表本身（按 `seq`/`deviceId` 过滤）                                                         | 不为上传另建队列：outbox 与 op log 同源才能保证「写入即持久」 |
+| 附件密文缓存                                 | 平台文件系统 + 地址索引（`BlobClient`）                                                          | 与 `Attachment` 元数据分离：元数据同步，字节按需下载          |
 
 **备份覆盖的范围**：`store.export()` 只导出数据库本身，因此覆盖上表中除「附件密文缓存」以外的全部内容；密钥与 token 在 vault 里，不在备份内（ADR-0015）。附件字节要单独复制，这一点在 `PROJECT_STATUS.md` 的未完成项里也写着。
 
 服务端（中继）的表结构与本地库**完全无关**：`accounts` / `credentials` / `devices` / `sessions` / `join_requests` / `key_grants` / `batches` / `blobs`，只存名册与密文。它们不是领域模型的一部分，见 `docs/SYNC_SERVICE.md`；跨端传输的形状定义在 `packages/core/src/wire.ts`，不属于实体 schema。
 
 **一条不变量**：`packages/core` 只描述「用户的数据是什么」，不描述「这台设备怎么登录、密钥放在哪」。后者属于 `packages/identity` 与 `packages/sync`。这条边界一旦打破，领域层就会被迫理解会话、token 与密钥生命周期。
+
+### 7.1 数据落在哪：Web 与 Desktop 是两个独立库
+
+|            | Web                           | Desktop                                               |
+| ---------- | ----------------------------- | ----------------------------------------------------- |
+| 数据库文件 | IndexedDB 里的一条快照记录    | `%APPDATA%\app.stream.desktop\stream.sqlite`          |
+| 模式版本   | `PRAGMA user_version`         | **同一个** `PRAGMA user_version`，同一套 `MIGRATIONS` |
+| 附件字节   | 服务器按需下载（无本地目录）  | 后续：数据目录下的附件子目录                          |
+| 密钥       | IndexedDB（`EncryptedVault`） | 系统钥匙串（`KeychainVault`）                         |
+
+两条必须成立的规则：
+
+1. **两份数据是独立的，不共享文件。** 浏览器与桌面各自是一个设备：各自的 device id、各自的 op 作者、各自的密钥。它们通过**同步**收敛，不通过共享存储。把桌面库文件放进浏览器读、或反之，都会造出「同一个 device id 出现在两台机器上」的状态，HLC 会因此失去因果意义。
+2. **同一时刻只有一个写者。** SQLite 文件由桌面进程独占；`tauri-plugin-single-instance` 保证第二次启动不会开出第二个进程。浏览器侧天然单写（同一 origin 的同一份 IndexedDB）。**不要**在两者之间共享数据库文件——这是 `DESKTOP.md` §5 记下的原因。
+
+从 Web 迁移到 Desktop 的正确做法是**同步**，不是拷文件：在桌面端用 passkey + 恢复短语接入同一账户，内容随第一次同步到达。这样设备身份与密钥生命周期都符合既有安全模型（`SECURITY.md` §7），不需要任何绕过 E2EE 的通道。

@@ -46,17 +46,64 @@ apps/desktop/src-tauri/target/release/bundle/nsis/Stream_0.1.0_x64-setup.exe
 `beforeBuildCommand` 会先构建 `@stream/web`，`frontendDist` 指向 `apps/web/dist`。
 **一个 `dist/` 同时服务两种形态**：运行时靠 `__TAURI_INTERNALS__` 是否存在来选择平台实现。
 
-### 2.3 本机未完成的部分
+### 2.3 GNU 工具链（没有 MSVC 时）
 
-写入这份文档时，这台机器**没有 Rust、没有 MSVC、没有 Windows SDK，且非管理员**，
-实测带宽 70–160 KB/s、磁盘剩余 6.8 GB。因此：
+本机没有 Visual Studio，也没有管理员权限，因此走 `x86_64-pc-windows-gnu` 目标。**这条路可行**，
+但需要两样 `rust-mingw` 组件里没有的 binutils：
 
-- `apps/desktop/src-tauri` 的 Rust 代码**从未编译过**；
-- 没有产生任何 `.exe`；
-- 钥匙串的真机存取与权限边界**未验证**。
+| 缺什么        | 谁需要它                                 | 症状                                                     |
+| ------------- | ---------------------------------------- | -------------------------------------------------------- |
+| `dlltool.exe` | `raw-dylib` 链接（`windows` 系列 crate） | `error calling dlltool 'dlltool.exe': program not found` |
+| `windres.exe` | `tauri-winres` 编译应用清单与图标        | `panicked at tauri-winres: NotAttempted("windres")`      |
 
-`cargo check` 一旦能跑，第一件事应当是验证 `storage.rs` 的错误分类与 `keyring` 版本的
-特征名（`windows-native`），这两处是最可能因版本差异而需要调整的地方。
+`rustup component add llvm-tools` **不够**：Rust 的 llvm-tools 不含 `llvm-dlltool`。
+需要一份真正的 binutils（WinLibs / MSYS2 的 `binutils` 均可）。
+
+`~/.cargo/config.toml`（**不进仓库**，路径是本机特有的）：
+
+```toml
+[target.x86_64-pc-windows-gnu]
+linker = "C:\\path\\to\\mingw64\\bin\\gcc.exe"
+```
+
+只设 `linker`。**不要**用 `-C dlltool=...` 或 cargo 的 `dlltool` 键：
+`dlltool` 不是 cargo 的配置键（会报 “expected a table”），而把它塞进 `rustflags`
+会让 release 链接阶段停住不动（实测：66 分钟只用了 6 分钟 CPU）。让 `dlltool`
+和 `windres` 通过 **PATH** 被按名字找到，是 rustc 与 tauri-winres 期望的方式。
+
+另一个 GNU 特有的警告，**可以忽略但不该忽视**：
+
+```
+ld.exe: .rsrc merge failure: multiple non-default manifests
+```
+
+链接成功、产物可用，但应用清单没有合并进资源段。MSVC 工具链不会有这条。
+
+### 2.4 本机验证到什么程度
+
+**已真实执行：**
+
+- `npx tauri build --no-bundle` 成功，产出 `stream-desktop.exe`（6.8 MB）；
+- `cargo test` 覆盖文件原子写与**真实 Windows 凭据管理器**（见 §7）；
+- 进程能启动，能创建窗口（`MainWindowHandle` 非 0），WebView2 子进程会拉起。
+
+**未能执行，且原因是环境而非代码：**
+
+- 前端数据链路（打开数据库 → 播种 → `invoke('db_save')` → 磁盘上出现 SQLite）。
+  诊断结论：Tauri 2.13 只在事件循环发出 `Ready` 后才调用 `setup`；从**非交互窗口站**
+  启动的进程永远收不到 `Ready`。表现是进程活着、窗口存在、`setup` 不执行，
+  因而没有任何日志与数据。`npm run desktop:smoke` 会把这种情况单独识别为
+  **退出码 2** 并打印这句解释，与「代码真的坏了」（退出码 1）区分开。
+- `npm run desktop:dev`（开发模式）。
+- NSIS 安装包：打包器要从 GitHub 下载，本机网络不通。`--no-bundle` 只出裸 `.exe`。
+
+**在正常桌面会话上应当立刻复核的三件事**（下次构建后的第一顺位）：
+
+1. `npm run desktop:smoke` 通过（退出码 0）；
+2. `%APPDATA%\app.stream.desktop\stream.sqlite` 是合法 SQLite，
+   `stream.log` 里有 `shell started` 与 `cmd db_load` / `cmd db_save`；
+3. 用「凭据管理器 → Windows 凭据」看到 `stream.desktop`，删掉它之后应用报
+   `foreign-profile` 而不是重新生成设备身份。
 
 ## 3. Rust 侧只有七个命令
 
@@ -80,12 +127,20 @@ save_backup(name, data)          -> Option<String>  用户取消返回 null
 ```
 %APPDATA%\app.stream.desktop\
   stream.sqlite        当前数据库（原子替换：先写 stream.tmp，再 rename）
-  stream.tmp           写入过程中的临时文件，正常情况下不存在
+  vault.bin            所有密钥的密文：[版本(1)][nonce(12)][AES-GCM 密文]
+  stream.log           启动与命令日志（不含密钥，512 KB 上限后重建）
+
+Windows 凭据管理器：
+  stream.desktop / vault-key   32 字节根密钥（base64 后 44 字符）
 ```
 
-刻意**没有** `vault.json` 之类的文件：密钥在凭据管理器里，不在数据目录里。
-把数据目录整个拷到另一台机器，得到的是数据库（本来就明文，见 `SECURITY.md` §5.3）
-和一堆解不开的凭据引用——但**不是**密钥。
+`vault.bin` 能解开**只因为**凭据管理器里有那把根密钥。把数据目录整个拷到另一台机器，
+得到的是数据库（本来就明文，见 `SECURITY.md` §5.4）和一份解不开的密文；
+应用会报 `foreign-profile` 并说明原因，而不是静默重建设备身份。
+
+为什么不是「每个密钥一条凭据」：凭据管理器单条上限是 2560 **UTF-16 单元**（约 1280 个 ASCII
+字符），密钥环会在大约 15 次设备撤销后撞上。这个数字是真实测试撞出来的，不是读文档得出的
+（ADR-0021）。
 
 ### 4.1 异常退出后怎么恢复
 
@@ -93,7 +148,8 @@ save_backup(name, data)          -> Option<String>  用户取消返回 null
 旧数据库完好，或新数据库完好，或一个多余的 `.tmp`（下次写入覆盖）。
 
 没有 WAL，所以不存在「热日志需要回滚」的状态。代价是每次持久化都要写整库，
-这也是 ADR-0019 把原生驱动列为下一步的原因。
+这也是 ADR-0019 把原生驱动列为下一步的原因。`cargo test` 里有一条测试专门
+模拟「临时文件写了一半就崩」，断言旧库仍可读。
 
 ## 5. 单实例
 

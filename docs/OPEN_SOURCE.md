@@ -67,6 +67,45 @@
 - 代价：v5 把实现拆成多个包，依赖面从 1 个变成 7 个（`@nodable/entities`、`fast-xml-builder`、`is-unsafe`、`path-expression-matcher`、`strnum`、`xml-naming`），全部 MIT、体积很小，但其中几个较新、生产用例少。这是一次**用依赖数量换安全修复**的取舍，记录在此以便后续复核。
 - 退出策略不变：`packages/feeds` 只有 `parse.ts` 一个文件依赖它，换实现不影响领域模型；`parse.test.ts` 就是迁移验收。
 
+### 2.2 桌面端依赖（2026-12，本工作包新增）
+
+桌面端第一次引入 **Rust 依赖**。它们只被 `apps/desktop/src-tauri` 使用，**不进任何 Web 产物**，
+因此不影响浏览器分发体积，也不改变 Web 的供应链。
+
+| 依赖                             | 用途                                         | 许可证           | 维护状态                | 退出策略                                                             |
+| -------------------------------- | -------------------------------------------- | ---------------- | ----------------------- | -------------------------------------------------------------------- |
+| `tauri` 2                        | 桌面外壳、WebView2 宿主、IPC                 | MIT / Apache-2.0 | 活跃，Tauri 基金会      | 七个命令即全部耦合面；换外壳只重写 `commands.rs`                     |
+| `tauri-plugin-dialog` 2          | 备份「另存为」原生对话框                     | MIT / Apache-2.0 | 官方插件，随 Tauri 发布 | 只有一个调用点（`save_backup`）                                      |
+| `tauri-plugin-single-instance` 2 | 单实例，防止两进程写同一库                   | MIT / Apache-2.0 | 官方插件                | 同上；也可用命名互斥体自写，约 30 行                                 |
+| `keyring` 3（`windows-native`）  | 系统钥匙串（凭据管理器），只存 32 字节根密钥 | MIT / Apache-2.0 | 活跃，跨平台统一 API    | 已在 `KeychainPort` 之后；换 DPAPI 或 macOS Keychain 只改 `vault.rs` |
+| `aes-gcm` 0.10（RustCrypto）     | 密钥库的 AEAD                                | MIT / Apache-2.0 | 活跃，RustCrypto 组织   | 只用在 `vault.rs`；格式带版本号，换实现必须保留旧版本解密路径        |
+| `rand` 0.8                       | 根密钥与 nonce 的随机数                      | MIT / Apache-2.0 | 活跃                    | 只取 `thread_rng`；可由 `getrandom` 直接替代                         |
+| `serde` / `serde_json` 1         | 命令参数与错误序列化                         | MIT / Apache-2.0 | 事实标准                | —                                                                    |
+| `base64` 0.22                    | 数据库字节过 IPC                             | MIT / Apache-2.0 | 活跃                    | 换原生驱动后这条路径整体删除（ADR-0019）                             |
+
+前端新增一个：`@tauri-apps/api` 2（MIT / Apache-2.0，约 20 KB），只提供 `invoke`。
+**没有**自己拼 `window.__TAURI_INTERNALS__`：那是官方 API 的私有实现细节，自己对接会在小版本升级时静默失效。
+
+**为什么是 `keyring` 而不是手写 Credential Manager FFI**：`keyring` 是跨平台统一 API 的成熟实现
+（Windows 走 `CredWrite`/`CredRead`，macOS 走 Keychain，Linux 走 Secret Service），
+把平台差异收在一个 crate 里。手写 `windows` crate 绑定要多写约 200 行 unsafe 代码，
+且没有任何测试能证明它比库更对。风险在我们的错误映射，不在 API 调用——所以测试重点放在
+`KeychainPort` 的契约上（见 `vault-keychain.test.ts`）。
+
+**没有引入的东西**：没有 `rusqlite`（见 ADR-0019，暂缓）、没有 `reqwest`（会把 tokio + rustls
+带进依赖树，只为发几个 HTTP 请求）、没有 `notify`（文件监听）、没有 `tauri-plugin-store`
+（与 SQLite 存储重复）、没有自己写 AEAD（用 `aes-gcm`，见 ADR-0021）。
+
+### 2.3 开发依赖审计：`tinypool`（已知，未修）
+
+2026-12 复跑全量 `npm audit`（含 devDependencies）报出 3 条：`tinypool` 的原型污染导致 RCE
+（2 critical + 1 moderate）。它是 `vitest` 的传递依赖，**dev-only，不随产品发布**。
+
+- `npm run security`（`--audit-level=high --omit=dev`）仍是 `found 0 vulnerabilities`，这是发布门禁。
+- 修复需要 `vitest` 3 → 5 的破坏性升级。**不在桌面端工作包里顺手做**：那会把 219 个测试的
+  基线变动和桌面端改动混进同一个提交，出问题时无法二分。
+- 记为独立任务（见第 7 节），触发条件：下一次依赖复核，或 vitest 5 稳定后。
+
 ## 3. 领域调研
 
 ### 3.1 笔记编辑（Notes）
@@ -241,9 +280,12 @@
 
 新的待办（同步基础设施之后）：
 
-7. **桌面钥匙串接入**：用 Tauri/系统能力替换 `FileVault` 的明文文件，验证 macOS Keychain / Windows DPAPI / libsecret 三平台的封装成本。
-8. **大附件续传**：评估 tus 与分片直传，触发条件见第 5 节。
-9. **op log 压缩**：调研增量快照（snapshot + 尾段 op）在 SQLite 上的实现成本，以及压缩对「任意设备补齐」的影响。
-10. **微信 / 移动端 WebAuthn 可用性**：真机验证 passkey 在移动浏览器的可用率，决定桌面端是否提供备选登录。
+7. ~~**桌面钥匙串接入**：用 Tauri/系统能力替换 `FileVault` 的明文文件，验证 macOS Keychain / Windows DPAPI / libsecret 三平台的封装成本。~~ — **Windows 已完成（2026-12）**：`keyring`（凭据管理器）只存 32 字节根密钥，密钥库密文放文件（ADR-0020/0021）。macOS Keychain 与 libsecret 未验证，但 `keyring` 已抽象掉差异。
+   新发现：**凭据管理器单条上限是 2560 UTF-16 单元，约 1280 个 ASCII 字符**，不是 2560 字节。这个数字是用真实测试撞出来的，见 ADR-0021。
+8. **桌面原生 SQLite**：`rusqlite` + 把 `SqlDriver` 改成 `MaybePromise`，触发条件与验收写在 ADR-0019。
+9. ~~**大附件续传**~~：评估 tus 与分片直传，触发条件见第 5 节。
+10. **op log 压缩**：调研增量快照（snapshot + 尾段 op）在 SQLite 上的实现成本，以及压缩对「任意设备补齐」的影响。
+11. **微信 / 移动端 WebAuthn 可用性**：真机验证 passkey 在移动浏览器的可用率，决定桌面端是否提供备选登录。
+12. **`tinypool` 升级**：`vitest` 3 → 5，见 §2.3。触发条件：vitest 5 稳定，或下一次依赖复核。
 
 每项完成后把结论写回本文档，重要选择另立 ADR。
