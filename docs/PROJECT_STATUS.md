@@ -1,184 +1,162 @@
 # PROJECT_STATUS.md — 当前状态
 
 > 只记录**验证过**的事实。写「已实现」的都有对应测试或可运行产物；写「未实现」的确实没做。
-> 更新时间：2026-12-03（Web 同步接线与浏览器 Passkey E2E 工作包完成后）
+> 更新时间：2026-12-04（桌面基础工作包完成后）
 
 ## 1. 一句话
 
-Stream 现在**可以在界面里管理同步**：建立账户、展示一次恢复短语、加入第二台设备、看设备列表、撤销设备、用短语恢复，全部由真实浏览器驱动真实服务跑通；Web 端的私钥不再是明文躺在 IndexedDB 里，而是被一把不可导出的 Web Crypto 密钥包裹——**这不等于防住了页面内的恶意脚本**，边界写在 `docs/SECURITY.md` §5 与 ADR-0016。
+Stream Desktop 现在是一个**能构建出来的真桌面应用**（Tauri 2 + WebView2，6.9 MB 单文件 exe），
+设备密钥交给 **Windows 凭据管理器 + 本机密文文件**保护，业务代码与 Web 版**是同一份**。
+钥匙串、加密密钥库、文件原子写在**真实 Windows API 上**有 20 个测试通过；
+**前端数据链路（窗口 → 前端 → IPC → 落盘）未能在本机验证**，原因是执行环境无法驱动 Tauri
+事件循环，不是代码问题——`docs/DESKTOP.md` §2.4 写清了症状与复核步骤。
 
 ## 2. 验证结果（本次实际执行）
 
-| 检查                                                   | 结果                                                  |
-| ------------------------------------------------------ | ----------------------------------------------------- |
-| Prettier                                               | 通过（`All matched files use Prettier code style!`）  |
-| ESLint（type-aware，0 warning/error）                  | 通过（exit 0）                                        |
-| `tsc --noEmit`（strict + noUncheckedIndexedAccess）    | 通过                                                  |
-| 全量测试 `npm run test`                                | **209 passed / 16 files**（上一工作包 193 / 15）      |
-| 专项同步门禁 `npm run test:sync`                       | **121 passed / 10 files**（上一工作包 107 / 9）       |
-| 浏览器 E2E `npm run test:e2e`（Playwright + Chromium） | **5 passed**（多次运行 27.3s / 39.2s，串行）          |
-| 依赖漏洞审计 `npm run security`                        | 本次复跑**失败**（registry 502），见 §2.1             |
-| 生产构建 `npm run build`                               | 通过（`✓ built in 6.43s`，js 1,133 kB / gzip 379 kB） |
+| 检查                                                | 结果                                                     |
+| --------------------------------------------------- | -------------------------------------------------------- |
+| Prettier                                            | 通过（`All matched files use Prettier code style!`）     |
+| ESLint（type-aware，0 warning/error）               | 通过（exit 0）                                           |
+| `tsc --noEmit`（strict + noUncheckedIndexedAccess） | 通过                                                     |
+| 全量测试 `npm run test`                             | **245 passed / 18 files**（上一工作包 209 / 16）         |
+| 同步专项 `npm run test:sync`                        | **157 passed / 12 files**（上一工作包 121 / 10）         |
+| 浏览器 E2E `npm run test:e2e`                       | **5 passed**（48.1s，串行）                              |
+| 桌面原生 `npm run desktop:test`（`cargo test`）     | **20 passed**（真实凭据管理器 + 真实文件）               |
+| 桌面构建 `npx tauri build --no-bundle`              | **成功**：`stream-desktop.exe` 6.9 MB（7m05s）           |
+| 桌面冒烟 `npm run desktop:smoke`                    | **退出码 2**：环境限制，见 §4.2                          |
+| Web 构建 `npm run build`                            | 通过（5.49s；js 1.09 MB / gzip 约 379 KB，wasm 688 KB）  |
+| 依赖漏洞审计 `npm run security`                     | **本次未能执行**：registry 审计端点 502/timeout，见 §2.1 |
 
-### 2.1 依赖审计：一次通过 + 一次网络失败
+### 2.1 依赖审计
 
-本工作包内 `npm run security` 跑过一次成功、一次失败，两次都记在这里：
+| 时间点                                    | 结果                                                             |
+| ----------------------------------------- | ---------------------------------------------------------------- |
+| 安装 `@tauri-apps/api` 时（npm 自动审计） | **`found 0 vulnerabilities`**                                    |
+| 收尾复跑 `npm run security`（×3）         | `audit endpoint returned an error`（502 / connection timed out） |
 
-| 时间点         | 结果                                                                                                              |
-| -------------- | ----------------------------------------------------------------------------------------------------------------- |
-| 实现完成时     | **`found 0 vulnerabilities`**（这是有效结论）                                                                     |
-| 收尾复跑（×3） | `npm error audit endpoint returned an error`：`502 Bad Gateway` + `upstream connect failed: connection timed out` |
+`npm run security` 只看生产依赖。本工作包新增的生产依赖只有 `@tauri-apps/api`（Web 侧）
+与 `@stream/identity`（workspace 内），Rust 依赖不在 npm 审计范围内。
 
-失败的不是审计结果，是 registry 的审计端点——本环境此前两个工作包也撞过同样的网络问题。**为了不把「网络挂了」写成「没有问题」，补两条可离线核对的证据**：
-
-- `npm run security` 是 `npm audit --audit-level=high --omit=dev`，**只看生产依赖**。
-- 本工作包的生产依赖集合**没有变化**：根 `package.json` 的 `dependencies` 仍为 `{}`；唯一新增的依赖是 `@playwright/test@^1.65.2`，在 `devDependencies` 里；`packages/identity/package.json` 只改了 `exports` 字段（`./browser` 指向新文件），`dependencies` 一字未动。
-
-所以那次 `found 0 vulnerabilities` 覆盖的正是当前这棵生产依赖树。CI 会在网络正常时重新验证这件事（`.github/workflows/ci.yml` 里 `security` 是独立步骤）。
-
-逐文件测试分布（`vitest --reporter=json` 原始输出）：
-
-```
-  16 apps/sync-server/src/server.test.ts
-  15 packages/feeds/src/parse.test.ts
-  15 packages/crypto/src/crypto.test.ts
-  14 tests/sync-e2ee.test.ts
-  13 packages/identity/src/identity.test.ts
-  13 packages/sync/src/merge.test.ts
-  13 tests/sync-two-devices.test.ts
-  11 packages/identity/src/vault-crypto.test.ts   ← 新增文件
-  11 packages/sync/src/protocol.test.ts
-  10 packages/connectors/src/index.test.ts
-  10 packages/core/src/entities.test.ts
-  10 packages/sync/src/hlc.test.ts
-   8 packages/core/src/order-key.test.ts
-   5 packages/core/src/ids.test.ts
-   5 packages/crypto/src/codec.test.ts
-  40 packages/db/src/store.test.ts
-----
- 209 total / 16 files
-```
-
-本工作包新增 16 个进程内测试 + 5 个浏览器测试：
-
-| 文件                                         | 数量 | 覆盖                                                                                                                                                                                        |
-| -------------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/identity/src/vault-crypto.test.ts` | 11   | 往返、缺失返回 `null`、**密文里搜不到明文**、包裹密钥 `exportKey` 被拒、每次写入换 nonce、换密钥 → `decrypt-failed`、改名复用 → `decrypt-failed`、篡改、截断、删除、无 WebCrypto 时拒绝构造 |
-| `apps/sync-server/src/server.test.ts`        | +3   | CORS 白名单回显 + `vary: origin`、陌生 origin 预检无 ACAO、允许 origin 的预检列出 DELETE                                                                                                    |
-| `packages/db/src/store.test.ts`              | +2   | 迁移链到版本 2；**两台设备各自独立创建的关联能在合并后读成一条**                                                                                                                            |
-| `tests/browser/sync.spec.ts`                 | 5    | 见 §4                                                                                                                                                                                       |
+**全量** `npm audit`（含 devDependencies）报出 3 条 `tinypool` 原型污染 RCE（2 critical + 1 moderate），
+它是 `vitest` 的传递依赖、dev-only、不随产品发布；修复需要 vitest 3→5 的破坏性升级，
+单独列为任务（`OPEN_SOURCE.md` §2.3 与 §7 第 12 项），不混进本工作包。
 
 ## 3. 基线核对（先验证再动手）
 
-开工前重新核对，声明与事实一致：
+| 声明                                        | 实际                                              | 结论 |
+| ------------------------------------------- | ------------------------------------------------- | ---- |
+| HEAD `d915bfd`                              | 一致，工作区干净                                  | ✅   |
+| 普通测试 209                                | 一致                                              | ✅   |
+| 同步测试 121                                | 一致                                              | ✅   |
+| 浏览器 E2E 5                                | 一致                                              | ✅   |
+| `npm run verify` 通过                       | 一致                                              | ✅   |
+| Web 密钥存储仍有同源脚本 / profile 复制风险 | 与 `SECURITY.md` §5.2 一致                        | ✅   |
+| Web Crypto EncryptedVault 已实现            | `packages/identity/src/vault-crypto.ts` + 11 测试 | ✅   |
 
-| 声明                    | 实际                                                                  | 结论        |
-| ----------------------- | --------------------------------------------------------------------- | ----------- |
-| HEAD `7785ece`          | `git log` 一致，工作区干净                                            | ✅          |
-| `npm run verify` 193    | 一致                                                                  | ✅          |
-| `npm run test:sync` 107 | 一致                                                                  | ✅          |
-| `npm run security` 0    | 一致                                                                  | ✅          |
-| 两设备 E2E 已验证       | `tests/sync-two-devices.test.ts` 13 个场景全通过                      | ✅          |
-| **Web UI 未接同步**     | Web 只有 7 个路由（home/notes/world/library/ai/connectors），无设置页 | ✅ 描述准确 |
+核对时还注意到一件声明里没写的事：这台机器**没有任何 Rust 与 MSVC 工具链、非管理员、磁盘 6.8 GB**。
+这不是"环境差一点"，而是直接决定这个包能做到第几步（见 §4.2）。
 
-核对时还发现一件声明里没写、但会直接决定接线成败的事：`apps/web/src/lib/db.ts` 用 `localStorage` 里一个**与同步身份无关的随机 id** 打开 `SqlStore`。`ops.device_id` 记的是操作作者设备，如果它和同步身份不一致，用户在本机写的每一次编辑都**永远推不上去**——同步会「成功」但什么也没传。接线第一件事是让同步身份拥有 store 的 device id，不是写界面。
+## 4. 桌面端：验证到什么程度
 
-## 4. 浏览器里真的做了什么
+### 4.1 真实执行的
 
-`tests/browser/sync.spec.ts` 跑在 Playwright + **Chromium 虚拟认证器**上，两个独立 browser context 模拟两台设备，中继服务是真实子进程（`node apps/sync-server/src/cli.ts`），WebAuthn 是真签名 + `@simplewebauthn/server` 真验签。
+1. **构建**：`tauri build` 产出可执行文件，Rust 编译器、链接器、清单资源全部走通。
+2. **钥匙串**（`cargo test`，真实 Windows API，不是替身）：
+   - 写入 → 读回 → 删除 → 读回为 `null`；
+   - 删除不存在的条目视为成功（卸载两次不该报错）；
+   - 空值被拒；超限被拒且**错误码可被界面解释**。
+3. **密钥库**（真实文件 + 真实根密钥）：
+   - 往返、覆盖、删除幂等、多个名字互不干扰；
+   - **文件里搜不到明文**（`assert!(!haystack.contains(secret))`）；
+   - 篡改一个字节 → `foreign-profile`；
+   - 换根密钥（模拟拷到另一台机器）→ `foreign-profile`；
+   - 未来版本号 → `corrupt`；
+   - **40 KB 的值可以存**（旧设计在这里必失败，见 §5）。
+4. **文件原子写**：写→读一致、覆盖后无残留 `.tmp`、
+   **模拟「临时文件写一半就崩」后旧库仍可读**、自动创建目标目录。
+5. **进程启动**：exe 启动后存活，创建窗口（`MainWindowHandle` 非 0），拉起 WebView2 子进程。
 
-| #   | 场景              | 断言要点                                                                                                                                                                                  |
-| --- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | 建立账户          | 浏览器产生 passkey → 服务端验签通过 → 短语显示一次 → `localStorage` 里搜不到短语任一词 → **故意填错第 4 个词被拒** → 刷新后短语不再出现                                                   |
-| 2   | 第二台设备加入    | 生成 `ABCD-2345` → 在 A 上批准 → B 领取密钥环 → 双向同步（A→B、B→A 都读到）→ 两台设备各看到 2 行设备                                                                                      |
-| 3   | 撤销设备          | 就地确认区**原样显示"只保证未来"那段话** → 确认后 B 端收到 **403** 并显示「已被撤销」而不是"登录已失效"                                                                                   |
-| 4   | 清数据 + 短语恢复 | `Storage.clearDataForOrigin(indexeddb,local_storage)` → 平台 passkey 幸存（凭据从 A 复制到 B，模拟系统钥匙串同步）→ passkey 登录 → 24 词恢复 → 读到轮换前写下的笔记 → A 端设备列表变 3 行 |
-| 5   | 不可读 epoch 可见 | 直接往中继库塞一个 epoch 9 的批次 → 界面诊断面板显示 `unreadable-epochs = 9`                                                                                                              |
+### 4.2 未能执行的，以及为什么
 
-### 4.1 虚拟认证器验证了什么、没验证什么
+前端数据链路（打开数据库 → 播种 → `invoke('db_save')` → 磁盘出现 SQLite）**未验证**。
 
-| 能说                                           | 不能说                                 |
-| ---------------------------------------------- | -------------------------------------- |
-| 浏览器侧 WebAuthn JS API 调用序列正确          | 真实 Touch ID / Windows Hello 的行为   |
-| 服务端对真实签名的验签、challenge 生命周期正确 | 厂商认证器的 attestation 策略          |
-| 凭据在 origin 上的绑定、`rpId` 配置正确        | 跨设备 passkey（iCloud/Google）同步    |
-| 撤销后 token 语义、UI 与服务器状态一致         | 硬件密钥（YubiKey）的 UV 位与 PIN 流程 |
+诊断过程与结论：Tauri 2.13 只在事件循环发出 `Ready` 之后才调用 `setup`
+（`tauri/src/app.rs:1527`）。从**非交互窗口站**启动的进程收不到 `Ready`，
+因此 `setup` 不执行，也就没有任何日志与数据。表现是：进程活着、窗口存在、
+WebView2 起来了，但 `%APPDATA%\app.stream.desktop` 始终为空。
 
-虚拟认证器是 CTAP2 的规范实现，取代不了真机——但**它跑的是真实浏览器、真实 origin、真实 WebAuthn 栈**，比进程内软件认证器（上一工作包用的那个）更接近生产。
+`npm run desktop:smoke` 把这种情况**单独识别为退出码 2**，并打印原因；
+「代码真的坏了」是退出码 1（日志存在但数据没落盘）。两者不该混为一谈。
+
+同样未执行的：`npm run desktop:dev`（开发模式）、NSIS 安装包
+（打包器要从 GitHub 下载，本机网络不通，只出裸 exe）。
 
 ## 5. 这个工作包真正改动了行为的地方
 
-前四条不是"顺手重构"，是浏览器把两台设备真跑起来之后才暴露的 bug；只有真实浏览器 + 两个 profile 才能撞到。
+| #   | 问题                                             | 影响                                                                                                                      | 修复                                                                                    |
+| --- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| 1   | 密钥直接写成 Windows 凭据                        | 平台上限是 2560 **UTF-16 单元**（约 1280 ASCII 字符），不是 2560 字节。密钥环约 15 次撤销后**无法保存状态**，同步静默停止 | 改为「根密钥进钥匙串 + 密文放文件」（ADR-0021）。这是真实测试撞出来的，不是读文档得出的 |
+| 2   | Web 端错误提示写着「请检查是否禁用了 IndexedDB」 | 桌面端看到这句话无处可查                                                                                                  | 按平台分支给建议（桌面提示看 `stream.log`）                                             |
+| 3   | `MemoryVault` 接受空字符串，真实后端拒绝         | 测替身比被替身更宽松，测试会掩盖 bug                                                                                      | 统一拒绝空值，并加**跨实现一致性测试**                                                  |
+| 4   | `EncryptedVault.save('')` 接受空值               | 同上                                                                                                                      | 统一拒绝                                                                                |
+| 5   | 平台差异散落在 `db.ts` / `sync.ts` 里            | 桌面端可能悄悄用回浏览器的 vault                                                                                          | 收敛为 `AppPlatform`，桌面实现里没有浏览器路径                                          |
 
-| #   | 问题                                                                           | 影响                                                                                                                                | 修复                                                              |
-| --- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| 1   | `sources` / `memberships` / `field_values` / `feed_items` 上有业务 UNIQUE 索引 | 两个全新 profile 都种了同一份示例 feed → 第二台设备同步时 `UNIQUE constraint failed`，**整个 `applyRemote` 事务回滚，同步彻底卡死** | 迁移 2 去掉四个业务唯一索引，改普通索引 + 应用层去重（ADR-0017）  |
-| 2   | 笔记自动保存用新 patch **替换** 待发 patch                                     | 标题和正文在 600ms 防抖窗口内先后输入 → **标题静默丢失**                                                                            | 合并 pending patch                                                |
-| 3   | `revokeDevice` 把 `token_hash` 置空                                            | 被撤销设备拿到 401 → 界面说"登录已失效，请重新登录"，把用户推向一个**永远无效的动作**                                               | 保留哈希，服务端据此回 403；两套同步测试的期望值同步从 401 改 403 |
-| 4   | 设备列表只在挂载与批准时刷新                                                   | 第二台设备加入后，A 端看到的还是 1 台                                                                                               | 每次同步成功后都 `refreshDevices()`                               |
-| 5   | 客户端一次请求上传全部密钥信封                                                 | 撤销次数多时超过服务端 20 条上限                                                                                                    | （上一工作包已修）`publishGrants` 按 10 条分块                    |
-| 6   | `join code` 前端二次格式化                                                     | 服务端已返回 `ABCD-2345`，前端又插一次连字符 → 显示成 `AWC9--8EDZ`                                                                  | 原样渲染                                                          |
+## 6. 新增/修改模块
 
-## 6. Web 密钥存储：结论
-
-上一版 `PROJECT_STATUS` 把「私钥静态明文」列为最弱环节。本次把它收掉了**一半**：
-
-| 项                     | 之前      | 现在                                                                            |
-| ---------------------- | --------- | ------------------------------------------------------------------------------- |
-| IndexedDB 里的私钥形态 | 明文 JSON | `[version][iv][AES-GCM 密文]`，AAD 绑定条目名                                   |
-| 包裹密钥               | 无        | `extractable: false` 的 `CryptoKey`，只存在 IndexedDB，**`exportKey` 直接拒绝** |
-| 每次写入               | —         | 新 12 字节随机 nonce                                                            |
-| 字节被搬到另一个条目   | —         | AAD 不匹配 → `decrypt-failed`                                                   |
-| 浏览器没有 WebCrypto   | —         | 构造即失败（`no-webcrypto`），**不降级为明文**                                  |
-
-**边界必须说清楚**（`SECURITY.md` §5.2、ADR-0016）：不可导出 ≠ 不能用。运行在**同一 origin** 下的脚本（XSS、恶意扩展的 content script、被投毒的依赖）可以直接调用 `decrypt`，拿到明文；把整个浏览器 profile 目录拷走的人也一样，因为包裹密钥就在同一个 IndexedDB 里。它防的是**离线读取存储文件**这一类：磁盘镜像、备份、别人的 `indexeddb` 导出。**这不是 OS 钥匙串等级的防护**，本工作包没有、也不能声称达到。
+| 模块                                                    | 变化                                                                                                                                   |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/web/src/platform/`（新）                          | `AppPlatform` 接缝：`createVault` / `database` / `saveBackup`；Web 与 Desktop 双实现，运行时探测 `__TAURI_INTERNALS__`，desktop 懒加载 |
+| `apps/web/src/lib/db.ts`                                | 不再知道 sql.js：向平台要驱动与 `persist`                                                                                              |
+| `apps/web/src/lib/sync.ts`                              | vault 来自平台，桌面端在结构上无法退回浏览器那份被包裹的密钥                                                                           |
+| `packages/identity/src/vault-keychain.ts`（新）         | `KeychainPort` + `KeychainVault` + `KeychainError`；`get` 只在「从未写入」时返回 null                                                  |
+| `packages/identity/src/vault-conformance.test.ts`（新） | **一份契约，三个实现**（MemoryVault / EncryptedVault / KeychainVault）                                                                 |
+| `apps/desktop/src-tauri/`（新）                         | Tauri 2 外壳：7 个命令、单实例、原子写、诊断日志、图标生成脚本                                                                         |
+| `apps/desktop/src-tauri/src/vault.rs`（新）             | 根密钥 + AES-GCM-256 密钥库，含 10 个真实测试                                                                                          |
+| `apps/desktop/scripts/smoke.mjs`（新）                  | 启动正式产物验证数据链路；区分「环境不行」与「代码坏了」                                                                               |
 
 ## 7. 明确的未完成项
 
-| 项                     | 状态   | 影响                                                           |
-| ---------------------- | ------ | -------------------------------------------------------------- |
-| 桌面外壳 + 系统钥匙串  | 未开始 | 风险 1 只收掉一半；钥匙串才是终点（ADR-0016 已指明方向）       |
-| 硬件认证器自动化       | 未做   | 虚拟认证器验不了真机 UV / attestation（§4.1）                  |
-| 撤销后历史重加密       | 未实现 | 被撤销设备已下载数据收不回（`SECURITY.md` §6.1），界面上明说了 |
-| 口令包裹的 vault       | 未做   | 目前无法用「用户额外记得的一个口令」加固，见 ADR-0016 被否方案 |
-| 服务端限流 / 配额      | 未实现 | 公网部署前必须在代理层补                                       |
-| 附件分块 / 断点续传    | 未实现 | 大文件弱网整体重传；上限 32 MB                                 |
-| 附件字节备份           | 未实现 | 备份只覆盖数据库，附件目录要一起复制                           |
-| op log 压缩 / 墓碑清理 | 未实现 | 长期离线设备首次同步批次偏大                                   |
-| 正文同字段冲突副本     | 未实现 | 正文仍会二选一                                                 |
-| 多人共享空间           | 未实现 | `Membership` 目前是单用户语义                                  |
-| 推送式同步             | 未实现 | 靠 5s 轮询 + 脏标记，最坏 5s 延迟                              |
-| 账户切换 / 登出        | 未实现 | 一个浏览器 profile 只能接一个账户，界面未提供脱离入口          |
+| 项                           | 状态             | 影响                                                       |
+| ---------------------------- | ---------------- | ---------------------------------------------------------- |
+| 前端数据链路真机验证         | 未完成（环境）   | 无法确认窗口里真的显示了界面。复核步骤见 `DESKTOP.md` §2.4 |
+| 开发模式 `desktop:dev`       | 未验证           | 热更新是否可用未知                                         |
+| NSIS 安装包                  | 未产出           | 只出裸 exe；打包器需 GitHub 网络                           |
+| 代码签名                     | 未做             | 用户会看到 SmartScreen 警告                                |
+| 原生 SQLite 驱动             | 未做（ADR-0019） | 每次持久化写整库；库大时变慢                               |
+| macOS / Linux 外壳           | 未开始           | 平台接缝已就绪，`keyring` 已跨平台；未验证                 |
+| 托盘 / 开机自启 / 全局快捷键 | 未实现           | 产品未决定，故意不做                                       |
+| 附件字节的桌面存储           | 未实现           | 备份仍只覆盖数据库                                         |
+| 账户脱离 / 切换              | 未实现           | 接上就出不去                                               |
+| 推送式同步                   | 未实现           | 5 秒轮询，最坏 5 秒延迟                                    |
+| `tinypool` dev 依赖公告      | 未修             | dev-only；需 vitest 3→5                                    |
 
 ## 8. 关键取舍
 
-| 决策                                                        | ADR      |
-| ----------------------------------------------------------- | -------- |
-| 批次级 E2EE + AAD 绑定路由元数据；epoch0 派生、epoch≥1 随机 | 0011     |
-| 单进程 + SQLite 的搬运工服务，服务端零密码学                | 0012     |
-| 附件地址 = HMAC(空间密钥, sha256)，双重完整性校验           | 0013     |
-| 短码入网 + 封装修封 + 撤销即轮换（加入时交付整个密钥环）    | 0014     |
-| 备份 = 一份 SQLite 字节，不含密钥与 token                   | 0015     |
-| **Web 密钥：AES-GCM 包裹 + 不可导出密钥，明确不防同源脚本** | **0016** |
-| **业务唯一性归应用层，数据库不建业务 UNIQUE**               | **0017** |
+| 决策                                                      | ADR  |
+| --------------------------------------------------------- | ---- |
+| 桌面外壳选 Tauri 2（对比 Electron / 原生 / 纯 Web）       | 0018 |
+| 桌面数据库先复用 WASM 驱动 + 原子写文件，原生驱动列为后续 | 0019 |
+| 密钥存系统钥匙串（Credential Manager 而非 DPAPI）         | 0020 |
+| 密钥库改为「根密钥进钥匙串 + 密文放文件」                 | 0021 |
+| Web 密钥：AES-GCM 包裹 + 不可导出密钥，明确不防同源脚本   | 0016 |
+| 业务唯一性归应用层                                        | 0017 |
 
 ## 9. 已知风险
 
-1. **同源脚本可解密**：XSS / 恶意扩展 = 全量明文。这是 Web 平台的硬边界（`SECURITY.md` §5.2）。
-2. **本地数据库本身是明文**：备份文件的安全等级等于存放位置。
-3. **恢复短语是单点**：丢了不可恢复；当前也没有"重新生成短语"流程。
-4. **服务端元数据**：设备数、写入频率、数据量可见。
-5. **`node:sqlite` experimental**：Node 升级可能需要适配。
-6. **单点服务**：同步服务挂了多设备不收敛（本地完全可用）。
-7. **撤销只断未来**：已下载内容收不回。
-8. **虚拟认证器 ≠ 真机**：CI 绿灯不代表 Touch ID 路径已验（§4.1）。
+1. **同源脚本可解密**（Web 与桌面都成立）：XSS / 恶意扩展 = 全量明文。桌面端靠 CSP 的 `script-src` 收窄，不是密码学解决。
+2. **同一用户下的恶意进程**能读凭据、能读 `vault.bin`。钥匙串不是沙箱。
+3. **根密钥丢失 = 密钥全丢**（删凭据 / 换用户配置文件）。恢复仍靠 passkey + 恢复短语。
+4. **本地数据库是明文**，备份的安全等级等于存放位置。
+5. **恢复短语是单点**，且没有重新生成流程。
+6. **服务端元数据可见**（设备数、频率、数据量）。
+7. **撤销只断未来**，已下载数据收不回。
+8. **桌面端未签名**，SmartScreen 会拦。
 
 ## 10. 下一步（按优先级）
 
-1. **桌面外壳（Tauri）**：把 `SecretVault` 接到系统钥匙串，风险 1 才真正关掉。ADR-0016 的方向已定。
-2. **推送式同步**：SSE 或长轮询，替掉 5s 轮询（当前最坏延迟 5s，切换设备时能感觉到）。
-3. **账户脱离 / 切换**：现在接上就出不去，卸载数据得靠清站点数据——这是产品的缺口。
-4. **附件分块上传** + 摘要进元数据 op。
-5. **正文冲突副本**：把败方版本落成 `conflict copy` Node。
-6. **服务端运维补齐**：限流、配额、指标。
-7. **真机 passkey 抽检**：手动在 macOS / Windows 各跑一次，补 §4.1 的空白。
+1. **在交互式桌面会话上跑 `npm run desktop:smoke`**，确认前端链路与 SQLite 落盘——当前唯一的大空白。
+2. **代码签名** + NSIS 打包（需要证书与 GitHub 网络）。
+3. **原生 SQLite 驱动**（ADR-0019 的验收条款已写好）。
+4. **账户脱离 / 切换**：桌面端尤其需要，数据在本地文件里，用户会想「退出这台机器」。
+5. **推送式同步**（SSE / 长轮询），替掉 5 秒轮询。
+6. **macOS / Linux 外壳**：平台接缝已就绪，主要工作在窗口与打包。

@@ -39,6 +39,7 @@ packages/db           SQLite 持久层，实现 core 的端口
 packages/feeds        Feed 解析（无网络、无数据库）
 packages/connectors   连接器接口与注册表
 apps/web              React 应用，组合以上模块
+apps/desktop          Tauri 2 外壳（窗口 + 文件 + 钥匙串），Rust 侧不得出现业务规则
 apps/sync-server      同步中继（认证 + 名册 + 密文存取），不引用 crypto/identity/sync
 ```
 
@@ -130,6 +131,8 @@ prettier --check → eslint → tsc --noEmit → vitest run → build
 - **数据库不建业务唯一索引。** 只保留技术约束（如 `ops(device_id, seq)`）。任何「两台设备各自独立创建同一个值」都可能是合法且可合并的情况，UNIQUE 会让整个 `applyRemote` 事务回滚、同步彻底卡死；去重归应用层的读路径与合并逻辑。判断标准见 ADR-0017。
 - **AI 不得静默改写用户数据。** 任何 AI 建议都要用户确认后才能落库。
 - **第三方库不得出现在领域模型里。** `packages/core` 的公开类型不得暴露 ORM、编辑器或同步库的类型。
+- **Rust 层不写业务规则。** 桌面端允许出现的东西只有：窗口、文件读写、系统钥匙串、原生对话框。笔记、空间、op、时钟、同步语义一律留在 TypeScript，靠 `AppPlatform` 接缝注入平台差异。判断标准：这段 Rust 如果搬到 Web 端还有意义吗？有，就说明它放错了位置。
+- **平台差异只能出现在 `apps/web/src/platform/` 一处。** 其它地方出现 `isDesktop()` 分支（除了给用户看不同文案）视为设计错误。
 
 ## 8. 文档即代码
 
@@ -143,6 +146,7 @@ prettier --check → eslint → tsc --noEmit → vitest run → build
 | 密钥/认证/威胁模型 | `docs/SECURITY.md` + ADR                                                      |
 | 服务端接口/运维    | `docs/SYNC_SERVICE.md`                                                        |
 | 同步管理界面/文案  | `docs/WEB_SYNC.md`（含几条「必须原样保留」的安全说明，改文案等于改承诺）      |
+| 桌面外壳/数据布局  | `docs/DESKTOP.md`（构建步骤、文件位置、CSP、哪些验证还没做）                  |
 | 新依赖             | `docs/OPEN_SOURCE.md` + ADR（同步相关另记 `docs/SYNC_OPEN_SOURCE_REVIEW.md`） |
 | 阶段目标           | `docs/ROADMAP.md` + `docs/PROJECT_STATUS.md`                                  |
 | 测试策略/覆盖      | `docs/TESTING.md`（新场景先登记，再写测试）                                   |
