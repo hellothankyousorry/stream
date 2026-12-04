@@ -10,6 +10,7 @@ import {
 } from 'react';
 import type { SqlStore } from '@stream/db';
 import { openAppDatabase } from './db';
+import { isDesktop } from '../platform';
 import { getSyncController } from './sync';
 
 interface StoreContextValue {
@@ -93,7 +94,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       <div className="boot boot--error">
         <h1>无法打开本地数据库</h1>
         <p>{error}</p>
-        <p className="muted">数据保存在这台设备的浏览器存储里，请检查是否禁用了 IndexedDB。</p>
+        {/* The advice has to match where the data actually is: telling a desktop
+            user to check IndexedDB sends them nowhere they can look. */}
+        <p className="muted">
+          {isDesktop()
+            ? '数据保存在本机的应用数据目录。若反复出现，请查看该目录下的 stream.log。'
+            : '数据保存在这台设备的浏览器存储里，请检查是否禁用了 IndexedDB。'}
+        </p>
       </div>
     );
   }
