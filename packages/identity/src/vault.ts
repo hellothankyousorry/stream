@@ -25,6 +25,10 @@ export class MemoryVault implements SecretVault {
   }
 
   async save(key: string, value: string): Promise<void> {
+    // Matches the real backends: an empty secret is refused rather than stored.
+    // A double that is more permissive than the thing it stands in for hides
+    // bugs in tests that use it.
+    if (value.length === 0) throw new Error('refusing to store an empty secret');
     this.values.set(key, value);
   }
 

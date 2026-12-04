@@ -137,6 +137,12 @@ export class EncryptedVault implements SecretVault {
   }
 
   async save(key: string, value: string): Promise<void> {
+    // Same rule as the desktop vault: an empty secret is always a bug upstream,
+    // and letting one in means every backend disagrees about what "absent" looks
+    // like. Caught by the cross-backend contract suite.
+    if (value.length === 0) {
+      throw new VaultError('bad-format', 'refusing to store an empty secret');
+    }
     const wrappingKey = await this.wrappingKey();
     const iv = bytes(this.randomBytes(IV_BYTES));
     const ciphertext = await this.subtle.encrypt(
