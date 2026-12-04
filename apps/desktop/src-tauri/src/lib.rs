@@ -5,7 +5,9 @@
 //! "Stream" is in the web view, shared verbatim with the browser build.
 
 mod commands;
+mod diagnostics;
 mod storage;
+mod vault;
 
 use tauri::Manager;
 
@@ -14,7 +16,10 @@ pub fn run() {
     tauri::Builder::default()
         // A second launch must never start a second writer on the same SQLite
         // file. It focuses the existing window instead, which is also what a
-        // user double-clicking the icon twice expects to happen.
+        // user who double-clicks the icon twice expects to happen.
+        //
+        // Registered first because the plugin requires it: anything registered
+        // before it would run during a launch that is about to be discarded.
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.unminimize();
@@ -22,6 +27,12 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            // Answers "did the shell get as far as running" for a GUI binary
+            // that has no console. See diagnostics.rs for what is never logged.
+            diagnostics::log(app.handle(), "shell started");
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             commands::data_dir,
             commands::db_load,

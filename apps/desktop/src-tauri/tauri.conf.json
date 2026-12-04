@@ -23,7 +23,6 @@
       }
     ],
     "security": {
-      "comment": "connect-src allows the self-hosted relay on loopback only. A remote relay requires adding its origin here — see docs/DESKTOP.md. script-src has no 'unsafe-inline' and no remote origins, which is the half of this policy that matters against XSS, given that same-origin script can read the vault (docs/SECURITY.md §5.2).",
       "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*"
     }
   },

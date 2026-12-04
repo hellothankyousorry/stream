@@ -15,41 +15,57 @@ use base64::Engine as _;
 use tauri::AppHandle;
 use tauri_plugin_dialog::DialogExt;
 
+use crate::diagnostics;
 use crate::storage::{self, CmdError};
+use crate::vault::Vault;
+
+/// The one vault this installation uses.
+///
+/// Built on demand from the data directory rather than held in state: it is two
+/// fields, and rebuilding it keeps the path resolution in one place.
+fn vault(app: &AppHandle) -> Result<Vault, CmdError> {
+    Ok(Vault::new(storage::vault_path(app)?, "vault-key"))
+}
 
 #[tauri::command]
 pub fn data_dir(app: AppHandle) -> Result<String, CmdError> {
+    diagnostics::log(&app, "cmd data_dir");
     Ok(storage::data_dir(&app)?.to_string_lossy().into_owned())
 }
 
 /// Returns the database as base64, or `null` on first launch.
 #[tauri::command]
 pub fn db_load(app: AppHandle) -> Result<Option<String>, CmdError> {
-    Ok(storage::read_db(&app)?.map(|bytes| STANDARD.encode(bytes)))
+    diagnostics::log(&app, "cmd db_load");
+    let path = storage::db_path(&app)?;
+    Ok(storage::read_database(&path)?.map(|bytes| STANDARD.encode(bytes)))
 }
 
 /// Replaces the database atomically. See `storage::write_atomic`.
 #[tauri::command]
 pub fn db_save(app: AppHandle, data: String) -> Result<(), CmdError> {
+    diagnostics::log(&app, &format!("cmd db_save {} chars base64", data.len()));
     let bytes = STANDARD
         .decode(data)
         .map_err(|error| CmdError::new("corrupt", format!("数据库数据无法解码：{error}")))?;
-    storage::write_db(&app, &bytes)
+    let path = storage::db_path(&app)?;
+    storage::write_atomic(&path, &bytes)
 }
 
 #[tauri::command]
-pub fn keychain_get(name: String) -> Result<Option<String>, CmdError> {
-    storage::keychain_get(&name)
+pub fn keychain_get(app: AppHandle, name: String) -> Result<Option<String>, CmdError> {
+    vault(&app)?.get(&name)
 }
 
 #[tauri::command]
-pub fn keychain_set(name: String, secret: String) -> Result<(), CmdError> {
-    storage::keychain_set(&name, &secret)
+pub fn keychain_set(app: AppHandle, name: String, secret: String) -> Result<(), CmdError> {
+    diagnostics::log(&app, "cmd keychain_set");
+    vault(&app)?.set(&name, &secret)
 }
 
 #[tauri::command]
-pub fn keychain_delete(name: String) -> Result<(), CmdError> {
-    storage::keychain_delete(&name)
+pub fn keychain_delete(app: AppHandle, name: String) -> Result<(), CmdError> {
+    vault(&app)?.delete(&name)
 }
 
 /// Native "save a copy" for backups.
