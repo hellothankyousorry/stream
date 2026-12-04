@@ -23,12 +23,15 @@
 | [0015](./0015-local-backup.md)                  | 本地备份 = SQLite 字节，不含密钥               | 已接受 |
 | [0016](./0016-web-key-storage.md)               | Web 密钥存储：AES-GCM 包裹 + 不可导出密钥      | 已接受 |
 | [0017](./0017-association-uniqueness.md)        | 业务唯一性归应用层，不归数据库约束             | 已接受 |
+| [0018](./0018-desktop-shell-tauri.md)           | 桌面外壳选 Tauri 2（对比 Electron / 原生）     | 已接受 |
+| [0019](./0019-desktop-database.md)              | 桌面数据库：先复用 WASM 驱动 + 原子写文件      | 已接受 |
+| [0020](./0020-desktop-keychain.md)              | 桌面密钥存系统钥匙串（Credential Manager）     | 已接受 |
+| [0021](./0021-desktop-vault.md)                 | 桌面密钥库：根密钥进钥匙串，密文放文件         | 已接受 |
 
 ## 待决策
 
-- ADR-0018：桌面外壳（Tauri vs Electron vs 原生）
-- ADR-0019：正文协同层（Yjs vs Automerge vs Loro）
-- ADR-0020：搜索（SQLite FTS5 vs 前端索引）
-- ADR-0021：Notes 编辑表面（CodeMirror vs ProseMirror 系）
+- ADR-0022：正文协同层（Yjs vs Automerge vs Loro）
+- ADR-0023：搜索（SQLite FTS5 vs 前端索引）
+- ADR-0024：Notes 编辑表面（CodeMirror vs ProseMirror 系）
 
 > ADR 编号即决策顺序，不预留空号：新增决策取当前最大编号 + 1，并在上表追加一行。
