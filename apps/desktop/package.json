@@ -6,7 +6,9 @@
   "scripts": {
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build",
-    "desktop:icons": "node icons/generate-icons.mjs"
+    "desktop:icons": "node icons/generate-icons.mjs",
+    "desktop:smoke": "node scripts/smoke.mjs",
+    "desktop:test:rust": "cargo test --manifest-path src-tauri/Cargo.toml"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.0.0"

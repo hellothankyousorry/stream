@@ -12,6 +12,10 @@ export default tseslint.config(
       '**/.vite/**',
       '**/*.d.ts',
       'package-lock.json',
+      // Rust build output: tauri's codegen emits JS that we neither wrote nor can
+      // meaningfully lint.
+      '**/src-tauri/target/**',
+      '**/src-tauri/gen/**',
     ],
   },
   js.configs.recommended,
