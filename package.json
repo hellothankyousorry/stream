@@ -31,7 +31,11 @@
     "desktop:build": "npm run desktop:build --workspace @stream/desktop",
     "desktop:smoke": "npm run desktop:smoke --workspace @stream/desktop",
     "desktop:test": "npm run desktop:test:rust --workspace @stream/desktop",
-    "desktop:probe": "npm run desktop:probe --workspace @stream/desktop"
+    "desktop:probe": "npm run desktop:probe --workspace @stream/desktop",
+    "desktop:package": "npm run desktop:package --workspace @stream/desktop",
+    "desktop:package:check": "npm run desktop:package:check --workspace @stream/desktop",
+    "desktop:package:version": "node apps/desktop/scripts/package.mjs",
+    "desktop:lifecycle": "npm run desktop:lifecycle --workspace @stream/desktop"
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",

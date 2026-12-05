@@ -8,8 +8,11 @@
     "desktop:build": "tauri build",
     "desktop:icons": "node icons/generate-icons.mjs",
     "desktop:smoke": "node scripts/smoke.mjs",
-    "desktop:test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
-    "desktop:probe": "node scripts/sandbox-probe.mjs"
+    "desktop:test:rust": "cargo test --lib --manifest-path src-tauri/Cargo.toml",
+    "desktop:probe": "node scripts/sandbox-probe.mjs",
+    "desktop:package": "node scripts/package.mjs",
+    "desktop:package:check": "node scripts/package.mjs --check",
+    "desktop:lifecycle": "node --experimental-sqlite scripts/lifecycle.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.0.0"
