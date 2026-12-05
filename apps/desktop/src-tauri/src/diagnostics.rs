@@ -26,9 +26,41 @@ use crate::storage;
 const LOG_FILE: &str = "stream.log";
 const MAX_BYTES: u64 = 512 * 1024;
 
+/// A breadcrumb that does not depend on Tauri resolving any path.
+///
+/// This exists because "the app opened a window but nothing worked" has two very
+/// different causes that look identical from outside: the shell never reached
+/// its `setup` hook, or it did and the data directory could not be resolved. The
+/// first is an environment problem, the second is a bug — and without a marker
+/// written before the first path is resolved, they are indistinguishable. It goes
+/// to the temp directory precisely so that it survives a broken data directory.
+pub fn boot(message: &str) {
+    let path = std::env::temp_dir().join("stream-boot.log");
+    // Bounded like the real log: this file survives across launches and must not
+    // grow without limit in a directory we do not own.
+    if let Ok(meta) = std::fs::metadata(&path) {
+        if meta.len() > 64 * 1024 {
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&path) {
+        let _ = writeln!(file, "{stamp} {message}");
+    }
+}
+
 pub fn log(app: &AppHandle, message: &str) {
-    let Ok(dir) = storage::data_dir(app) else {
-        return;
+    let dir = match storage::data_dir(app) {
+        Ok(dir) => dir,
+        Err(error) => {
+            // Not silent: this is the difference between "no log because nothing
+            // ran" and "no log because the data directory is unavailable".
+            boot(&format!("data_dir failed: {} ({message})", error.message));
+            return;
+        }
     };
     let path = dir.join(LOG_FILE);
 

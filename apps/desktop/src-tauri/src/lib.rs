@@ -13,6 +13,11 @@ use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Written before anything that can fail, so "the process started" and "the
+    // shell got as far as its setup hook" can be told apart from outside. See
+    // diagnostics.rs — this is the marker that survives a broken data directory.
+    diagnostics::boot("run() entered");
+
     tauri::Builder::default()
         // A second launch must never start a second writer on the same SQLite
         // file. It focuses the existing window instead, which is also what a
@@ -28,6 +33,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            diagnostics::boot("setup entered");
             // Answers "did the shell get as far as running" for a GUI binary
             // that has no console. See diagnostics.rs for what is never logged.
             diagnostics::log(app.handle(), "shell started");
