@@ -135,14 +135,31 @@ Notes 第一阶段的已知缺口（**未完成，不得视为已交付**）：
 | BD  | 三栏 UI       | 完成 | 订阅源 / 文章列表（all/unread/saved）/ 阅读器；添加、刷新、重命名、删除、已读、收藏                          |
 | BE  | 跨设备同步    | 完成 | `tests/sync-world.test.ts` 6 个用例：订阅同步、状态收敛、断网重连、去重、存 Library、移除 tombstone          |
 | BF  | 浏览器 E2E    | 完成 | `tests/browser/world.spec.ts` 2 个场景；顺带修复筛选 tab 不重新查询的真 bug                                  |
-| BG  | Library 连接  | 完成 | `saveArticleToLibrary` 生成 synced note + `savedNodeId` 指针（Saved ≠ Membership）                           |
+| BG  | Library 连接  | 完成 | `saveArticleToLibrary` 存 Article Reference（`type=article`）+ `savedNodeId` 指针（Saved ≠ Membership）      |
 
 World 第一阶段的已知缺口（**未完成，不得视为已交付**）：
 
 - **不做 YouTube / Podcast / Newsletter Connector**：属范围外，留待 Connector 工作包。
 - **不做算法推荐、AI 摘要、知识图谱、自动全文爬虫、云代理**：均为明确非目标（`PRODUCT.md`）。
 - **抓取调度与后台自动刷新未做**：当前只有手动刷新；`fetchIntervalMinutes` 字段已就位，定时循环是下一批。
-- **`saveArticleToLibrary` 只落一条 Markdown 笔记**：正文以 summary + 原文链接拼接，未做「保留 HTML 正文」的富内容入库。
+
+### Library 第一阶段（本工作包，2026-12）
+
+| ID  | 能力             | 状态 | 说明                                                                                               |
+| --- | ---------------- | ---- | -------------------------------------------------------------------------------------------------- |
+| BH  | 领域模型补全     | 完成 | `Node.type = 'article'`（Article Reference，ADR-0027）；`moveSpace` 应用层循环防护                 |
+| BI  | 空间操作         | 完成 | 新建/嵌套/重命名/移动/删除；删除级联子空间与 Membership、不删 Node                                 |
+| BJ  | 多空间归属       | 完成 | 一条内容可加入多个空间（Membership 不复制）；Library inspector 管理归属                            |
+| BK  | Notes/World 集成 | 完成 | Notes 加「书房」、World 加「存到书房」；深度链接 `#/notes/<id>`、`#/world/<ref>`、`#/library/<id>` |
+| BL  | 跨设备同步       | 完成 | `tests/sync-library.test.ts` 7 个用例：空间树、多归属、移动+循环拒绝、删除传播、断网、引用、幂等   |
+| BM  | Design System v1 | 完成 | `docs/DESIGN_SYSTEM.md` + `#/design` 展示页；字号/间距 scale 落地为 CSS token                      |
+| BN  | 浏览器 E2E       | 完成 | `tests/browser/library.spec.ts` 2 个场景                                                           |
+
+Library 第一阶段的已知缺口（**未完成，不得视为已交付**）：
+
+- **完整知识图谱可视化未做**：`Relation` 已可 CRUD，但无图谱视图（见下一批 §5）。
+- **拖拽画布、自动分类、AI 整理未做**：均为明确非目标（`PRODUCT.md`）。
+- **Notes / World 全面重设计未做**：Design System v1 已建立，Notes/World 后续按规范逐项对齐。
 
 ## 历史缺口（逐项状态）
 
@@ -196,6 +213,7 @@ World 第一阶段的已知缺口（**未完成，不得视为已交付**）：
 - 白板：Excalidraw 嵌入原型（ADR 待写）。
 - 模板与字段：`Template` / `FieldDefinition` / `FieldValue` 的编辑 UI。
 - 图谱视图：`Relation` 的可视化与导航。
+- Notes / World 按 Design System v1 逐项对齐（工具栏、footer、字号、empty 引导）。
 - 验证：白板数据存取往返；一条内容在三种视图下同一份数据。
 
 ### 6. AI 能力层

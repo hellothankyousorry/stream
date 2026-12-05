@@ -5,19 +5,19 @@
 
 ## 1. 六层测试
 
-| 层             | 位置                                                                                                                          | 真实的东西                                                                                                                        | 替身                         | 用途                                                    |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- | ------------------------------------------------------- |
-| 单元           | `packages/*/src/*.test.ts`、`apps/web/src/platform/*.test.ts`、`apps/web/src/notes/*.test.ts`、`apps/web/src/world/*.test.ts` | 纯函数、密码学原语、合并规则、SQL 映射、WebCrypto 包裹、路径解析、链接/附件/简写展开规则、SSRF 校验、feed 抓取编排、HTML sanitize | `invoke`（平台层）           | 语义与边界，毫秒级                                      |
-| 服务/集成      | `apps/sync-server/src/server.test.ts`                                                                                         | Hono 应用、真实 SQLite、真实 WebAuthn 验签、CORS                                                                                  | 认证器（软件实现）           | 权限分离、输入校验、协议形状                            |
-| 进程级端到端   | `tests/sync-e2ee.test.ts`、`tests/sync-two-devices.test.ts`、`tests/sync-world.test.ts`                                       | 真实 socket、真实服务**进程**、两个设备目录、真实 SQLite 文件、真实 AEAD                                                          | 认证器（软件实现）           | 多设备生命周期、失败恢复、安全边界、World 状态同步      |
-| 浏览器端到端   | `tests/browser/sync.spec.ts`、`tests/browser/world.spec.ts`（Playwright）                                                     | 真实 Chromium、真实 DOM、真实跨源 HTTP + CORS、真实 WebAuthn 验签                                                                 | 虚拟认证器（Chromium）       | 用户流程、界面与服务端状态一致、密钥存储、World 三栏 UI |
-| 桌面原生       | `apps/desktop/src-tauri/src/storage.rs`（`cargo test`）                                                                       | 真实 Windows 文件系统、**真实凭据管理器**、真实原子写、真实附件文件                                                               | 无                           | 落盘语义、钥匙串契约、崩溃恢复                          |
-| 安装包生命周期 | `apps/desktop/scripts/lifecycle.mjs`（真实安装/升级/卸载/重装）                                                               | 真实 NSIS 安装器、真实 `%LOCALAPPDATA%` 安装、真实 Explorer 启动、真实注册表/快捷方式/凭据管理器                                  | 无（断言全部落在系统状态上） | 能不能装、能不能升、卸了删什么、重装还认不认旧数据      |
+| 层             | 位置                                                                                                                          | 真实的东西                                                                                                                        | 替身                         | 用途                                                                     |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------ |
+| 单元           | `packages/*/src/*.test.ts`、`apps/web/src/platform/*.test.ts`、`apps/web/src/notes/*.test.ts`、`apps/web/src/world/*.test.ts` | 纯函数、密码学原语、合并规则、SQL 映射、WebCrypto 包裹、路径解析、链接/附件/简写展开规则、SSRF 校验、feed 抓取编排、HTML sanitize | `invoke`（平台层）           | 语义与边界，毫秒级                                                       |
+| 服务/集成      | `apps/sync-server/src/server.test.ts`                                                                                         | Hono 应用、真实 SQLite、真实 WebAuthn 验签、CORS                                                                                  | 认证器（软件实现）           | 权限分离、输入校验、协议形状                                             |
+| 进程级端到端   | `tests/sync-e2ee.test.ts`、`tests/sync-two-devices.test.ts`、`tests/sync-world.test.ts`                                       | 真实 socket、真实服务**进程**、两个设备目录、真实 SQLite 文件、真实 AEAD                                                          | 认证器（软件实现）           | 多设备生命周期、失败恢复、安全边界、World 状态同步                       |
+| 浏览器端到端   | `tests/browser/sync.spec.ts`、`tests/browser/world.spec.ts`、`tests/browser/library.spec.ts`（Playwright）                    | 真实 Chromium、真实 DOM、真实跨源 HTTP + CORS、真实 WebAuthn 验签                                                                 | 虚拟认证器（Chromium）       | 用户流程、界面与服务端状态一致、密钥存储、World 三栏 UI、Library 三栏 UI |
+| 桌面原生       | `apps/desktop/src-tauri/src/storage.rs`（`cargo test`）                                                                       | 真实 Windows 文件系统、**真实凭据管理器**、真实原子写、真实附件文件                                                               | 无                           | 落盘语义、钥匙串契约、崩溃恢复                                           |
+| 安装包生命周期 | `apps/desktop/scripts/lifecycle.mjs`（真实安装/升级/卸载/重装）                                                               | 真实 NSIS 安装器、真实 `%LOCALAPPDATA%` 安装、真实 Explorer 启动、真实注册表/快捷方式/凭据管理器                                  | 无（断言全部落在系统状态上） | 能不能装、能不能升、卸了删什么、重装还认不认旧数据                       |
 
 ```bash
 npm run test          # 全部单元 + 集成 + 进程级端到端（368 个 / 32 个文件）
 npm run test:sync     # 只跑同步相关（crypto / identity / sync / 服务 / e2e 文件，163 个）
-npm run test:e2e      # 浏览器端到端（Playwright + Chromium，7 个场景）
+npm run test:e2e      # 浏览器端到端（Playwright + Chromium，9 个场景）
 npm run desktop:test  # 桌面原生：cargo test（文件原子写 + 真实凭据管理器 + 附件往返 + SSRF，29 个）
 npm run desktop:smoke # 启动正式构建产物，验证整条数据链路
 npx vitest run tests/sync-two-devices.test.ts   # 单独跑两设备端到端
@@ -238,6 +238,19 @@ CI 里四层都跑：`.github/workflows/ci.yml` 的 `verify` job（Node 22 与 2
 
 **World E2E 顺带修复的真 bug**：筛选 tab（未读/已收藏）切换不重新查询——`filter` 没有放进
 `useQuery` 的依赖数组。`world.spec.ts` 的 `已收藏` 断言会稳定触发它，已修复并在 §2 记录。
+
+### 3.10 Library 需求 → 测试映射
+
+| 需求                                          | 测试                                                                                                                                                                                        |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Space 创建、嵌套、移动、删除                  | `packages/db/src/store.test.ts`：`creates and reads spaces…`、`moves a space…`、`rejects moving…`、`deletes a space with its descendants`                                                   |
+| 循环嵌套拒绝（应用层，非 UI）                 | `store.test.ts` `rejects moving a space into itself or its descendant`；`tests/sync-library.test.ts` `moves a space…`                                                                       |
+| Node 多 Space Membership（归属不复制）        | `store.test.ts` `lets one node live in several spaces`；`sync-library.test.ts` `lets the same node be independently attached…`                                                              |
+| Membership 删除不删 Node                      | `store.test.ts` `detaches without deleting the node`；`sync-library.test.ts` `deleting a space tombstones memberships…`                                                                     |
+| Article Reference 不带正文、幂等              | `store.test.ts` `stores sources and turns a feed item into an article reference`、`does not duplicate an article reference…`、`keeps the article reference when the world cache is cleared` |
+| 文章引用跨设备同步、正文不同步                | `sync-library.test.ts` `syncs an article reference without syncing its World body`、`replaying a save is idempotent…`                                                                       |
+| 断网组织 → 重连收敛                           | `sync-library.test.ts` `survives offline organisation and converges on reconnect`                                                                                                           |
+| Library 三栏 UI（嵌套/重命名/移动/删除/归属） | `tests/browser/library.spec.ts`（2 个）：嵌套空间+重命名+移动+删除、多空间归属+打开笔记                                                                                                     |
 
 ## 4. 如何手工复现（不跑测试时）
 

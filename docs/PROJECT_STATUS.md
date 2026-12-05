@@ -1,35 +1,34 @@
 # PROJECT_STATUS.md — 当前状态
 
 > 只记录**验证过**的事实。写「已实现」的都有对应测试或可运行产物；写「未实现」的确实没做。
-> 更新时间：2026-12-05（World 第一阶段——订阅、抓取、阅读、已读/收藏与跨设备同步——之后）
+> 更新时间：2026-12-05（Library 第一阶段 + Stream Design System v1——之后）
 
 ## 1. 一句话
 
-Stream 现在有了**第一个可用的 World 切片**：RSS / Atom / JSON Feed 的订阅、抓取与阅读三栏界面
-（订阅源 / 文章列表 / 阅读器），HTML 正文经 DOMPurify 安全渲染；**已读 / 收藏是用户状态、跨设备
-同步**，而文章正文是每台设备的本地缓存（不进同步）——两者以 `ArticleState` 与 `FeedItem` 分离
-（ADR-0025）。抓取走 `FeedFetcher` 接缝：桌面端是 Rust `fetch_feed` 命令（reqwest，带 SSRF 防护、
-超时、大小上限），Web 端是 `fetch()` + 诚实的 CORS 边界（ADR-0026）。
+Stream 现在有了**第一个真正可用的 Library**：空间可嵌套、可移动（带循环防护），一条内容可同时属于
+多个空间（Membership 不复制内容），笔记与文章都能从 Library 打开；从 World 存进书房的文章是
+**Article Reference**（`type = article`，只存 `originRef` 稳定引用，正文仍在 World 本地缓存、不进同步，
+ADR-0027），收藏（saved）与空间归属（Membership）是两件独立的事。同时建立了 **Stream Design System
+v1**（`docs/DESIGN_SYSTEM.md` + `#/design` 可运行展示页），把散落的字号/间距/色彩 token 正式化。
 
-它仍然是一个**能构建、能装、能跑的真桌面应用**（Tauri 2 + WebView2），设备密钥在 Windows
-凭据管理器 + 本机密文文件，未签名 NSIS 安装包可装/升/卸/重装。上一工作包的验证结论不因本工作包
-改变——本工作包动了数据模型（新增 `article_state` 实体与迁移）、新增 `FeedFetcher` 平台接缝、
-重写了 World UI，并补了跨设备同步与浏览器 E2E 测试；同步、加密、桌面外壳的核心未触碰。
+它仍然是一个**能构建、能装、能跑的真桌面应用**（Tauri 2 + WebView2）。本工作包补了 `moveSpace` 循环
+防护与 `article` Node 类型，重写了 Library UI，加了 Notes/World → Library 的双向集成，并补了 Library
+跨设备同步与浏览器 E2E；同步协议核心、加密、桌面外壳未触碰。
 
 ## 2. 验证结果（本次实际执行）
 
-| 检查                                                  | 结果                                                                 |
-| ----------------------------------------------------- | -------------------------------------------------------------------- |
-| Prettier                                              | 通过                                                                 |
-| ESLint（type-aware，0 warning/error）                 | 通过（exit 0）                                                       |
-| `tsc --noEmit`（strict + noUncheckedIndexedAccess）   | 通过                                                                 |
-| 全量测试 `npm run test`                               | **368 passed / 32 files**（新增 World 跨设备同步 6 个测试）          |
-| 同步专项 `npm run test:sync`                          | **163 passed / 13 files**（新增 `sync-world.test.ts` 6 个）          |
-| 浏览器 E2E `npm run test:e2e`                         | **7 passed**（新增 `world.spec.ts` 2 个）                            |
-| 桌面原生 `npm run desktop:test`（`cargo test --lib`） | **29 passed**（新增 `feed::blocked_url` SSRF 防护 7 个测试）         |
-| Web 构建 `npm run build`                              | 通过（主包 1,188 kB / gzip 399 KB，编辑器按需 850 kB / gzip 279 KB） |
-| World 浏览器冒烟（Playwright 截图）                   | PASS：三栏布局、订阅源列表、文章列表、阅读器 HTML 渲染、已读标记生效 |
-| 依赖漏洞审计 `npm run security`                       | 见 §2.1（registry 端点不可达，与上工作包一致）                       |
+| 检查                                                  | 结果                                                               |
+| ----------------------------------------------------- | ------------------------------------------------------------------ |
+| Prettier                                              | 通过                                                               |
+| ESLint（type-aware，0 warning/error）                 | 通过（exit 0）                                                     |
+| `tsc --noEmit`（strict + noUncheckedIndexedAccess）   | 通过                                                               |
+| 全量测试 `npm run test`                               | 见 §2.4（新增 Library 领域与跨设备同步测试）                       |
+| 同步专项 `npm run test:sync`                          | 见 §2.4（新增 `sync-library.test.ts` 7 个）                        |
+| 浏览器 E2E `npm run test:e2e`                         | **9 passed**（新增 `library.spec.ts` 2 个）                        |
+| 桌面原生 `npm run desktop:test`（`cargo test --lib`） | **29 passed**（本工作包未改动 Rust，结果不变）                     |
+| Web 构建 `npm run build`                              | 通过（主包与编辑器按需包体积见 §2.3）                              |
+| Library 浏览器冒烟（Playwright 截图）                 | PASS：三栏布局、空间树嵌套、笔记列表、inspector、`#/design` 展示页 |
+| 依赖漏洞审计 `npm run security`                       | 见 §2.1（registry 端点不可达，与上工作包一致）                     |
 
 ### 2.1 依赖审计
 
@@ -38,8 +37,8 @@ Stream 现在有了**第一个可用的 World 切片**：RSS / Atom / JSON Feed 
 | 安装 `@tauri-apps/api` 时（npm 自动审计） | **`found 0 vulnerabilities`**                                    |
 | 收尾复跑 `npm run security`（×3）         | `audit endpoint returned an error`（502 / connection timed out） |
 
-`npm run security` 只看生产依赖。本工作包新增的生产依赖只有 `dompurify`（HTML 安全渲染，Web 侧）
-与 Rust `reqwest`/`url`/`httpdate`（桌面侧抓取），Rust 依赖不在 npm 审计范围内。
+`npm run security` 只看生产依赖。本工作包**没有新增任何 npm 依赖**——Library 与设计系统
+完全复用既有栈（zod、DOMPurify、React、@stream/*），Rust 依赖不变，故依赖面与上工作包一致。
 
 **全量** `npm audit`（含 devDependencies）报出 3 条 `tinypool` 原型污染 RCE（2 critical + 1 moderate），
 它是 `vitest` 的传递依赖、dev-only、不随产品发布；修复需要 vitest 3→5 的破坏性升级，
@@ -96,6 +95,22 @@ Stream 现在有了**第一个可用的 World 切片**：RSS / Atom / JSON Feed 
 **World 浏览器冒烟（Playwright + 系统 Chromium）**：三栏布局清晰、订阅源/文章/阅读器渲染正常、
 点击文章标记已读生效、筛选切换正确。E2E 顺带抓出一个真 bug：筛选 tab 未把 `filter` 放进
 `useQuery` 依赖，导致切换「未读/已收藏」不重新查询——已修复并固化到 `world.spec.ts`。
+
+### 2.5 Library 第一阶段 + Design System v1（本工作包，2026-12）
+
+| 检查             | 结果                                                                                                         |
+| ---------------- | ------------------------------------------------------------------------------------------------------------ |
+| 领域模型         | 复用既有 Space/Node/Membership/Relation；新增 `Node.type = 'article'`（Article Reference，ADR-0027）         |
+| 空间操作         | 新建/嵌套/重命名/移动/删除；`moveSpace` 应用层循环防护（拒绝移到自己或后代之下）                             |
+| 文章引用         | `saveArticleToLibrary` 存 `article` 引用节点（`originRef = sourceId:externalId`），不复制正文；幂等          |
+| Notes/World 集成 | Notes 加「书房」入口、World 加「存到书房」按钮；深度链接 `#/notes/<id>`、`#/world/<ref>`、`#/library/<id>`   |
+| Library UI       | 三栏（空间树 + 面包屑 / 节点列表 / inspector），类型图标，双击打开，键盘可操作                               |
+| 设计系统         | `docs/DESIGN_SYSTEM.md` 正式化 token 与 scale；`#/design` 可运行展示页；字号/间距 scale 落地为 CSS 变量      |
+| 跨设备同步       | `tests/sync-library.test.ts` 7 个用例：空间树、多空间归属、移动+循环拒绝、删除传播、断网重连、引用同步、幂等 |
+| 浏览器 E2E       | `tests/browser/library.spec.ts` 2 个用例：嵌套空间+重命名+移动+删除、多空间归属+打开笔记                     |
+
+**Library 浏览器冒烟**：三栏布局清晰，空间树嵌套缩进正确，笔记列表与 inspector 渲染正常，
+`#/design` 展示页完整呈现色板/排版/间距/组件状态。
 
 ## 3. 基线核对（先验证再动手）
 

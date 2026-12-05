@@ -41,15 +41,19 @@ ID 由客户端生成（UUID v7），这样离线也能创建、合并时不需�
 
 一条内容。`Node` 不持有正文——正文在 `Note`、`Canvas`、`Attachment` 等「载荷」实体里，按 `nodeId` 关联。
 
-| 字段                                | 说明                                                                 |
-| ----------------------------------- | -------------------------------------------------------------------- |
-| `type`                              | `note` / `canvas` / `attachment` / `resource` / `collection`         |
-| `title`, `summary`, `icon`, `color` | 呈现                                                                 |
-| `origin`                            | `library` / `notes` / `world` / `capture` / `import`：它从哪个入口来 |
-| `originRef`                         | 来源引用（如 World 条目的 id 或原始 URL）                            |
-| `archivedAt`                        | 归档时间，非删除                                                     |
+| 字段                                | 说明                                                                     |
+| ----------------------------------- | ------------------------------------------------------------------------ |
+| `type`                              | `note` / `article` / `canvas` / `attachment` / `resource` / `collection` |
+| `title`, `summary`, `icon`, `color` | 呈现                                                                     |
+| `origin`                            | `library` / `notes` / `world` / `capture` / `import`：它从哪个入口来     |
+| `originRef`                         | 来源引用（如 World 条目的 `sourceId:externalId` 或原始 URL）             |
+| `archivedAt`                        | 归档时间，非删除                                                         |
 
 `type` 与载荷分离，意味着新增一种内容形态（比如白板）不需要改 `nodes` 表结构，只需要新的载荷实体与渲染器。
+
+**`article` 是「引用」不是「副本」（ADR-0027）**：从 World 把文章存进 Library 时，`type = article`、
+`origin = world`、`originRef = sourceId:externalId`，**没有正文载荷**。正文仍在 `feed_items` 的本地缓存里，
+每台设备各自抓取，不因加入 Library 而进入同步；删除缓存不破坏这条引用。
 
 #### Membership（归属）
 
@@ -92,7 +96,7 @@ Membership 回答「在哪个空间里」，Relation 回答「和谁有关系」
 
 - **Source**：一条订阅。`kind` ∈ `rss|atom|jsonfeed|connector`，`url`、`title`、`siteUrl`、`connectorId`、`enabled`、`fetchIntervalMinutes`、`lastFetchedAt`、`lastSuccessfulFetchAt`、`lastError`。抓取元数据（`etag` / `lastModified`）用于 HTTP 条件请求，`format` 记录实际检测到的方言，`canonicalUrl` 记录重定向/自动发现后的规范地址（用于去重）。
 - **FeedItem**（**本地缓存，不进入同步**）：`sourceId` + `externalId` 唯一。带 `link`、`author`、`summary`、`contentHtml`、`contentType`、`imageUrl`、`publishedAt`、`sourceUpdatedAt`、`firstSeenAt`、`fetchedAt`，以及**冗余的 `sourceTitle` / `sourceUrl`**——即使源被删除，条目仍能说明自己从哪来。每台设备各自抓取并缓存正文，正文不进 op log。
-- **ArticleState**（**进入同步**）：用户对单篇文章的个人状态 `read` / `saved`（及 `readAt` / `savedAt` / `savedNodeId`）。与 `FeedItem` 分离（ADR-0025），id 由 `deterministicId(sourceId:externalId)` 派生，使两台各自读同一篇文章的设备收敛到同一实体，而不是分叉。
+- **ArticleState**（**进入同步**）：用户对单篇文章的个人状态 `read` / `saved`（及 `readAt` / `savedAt` / `savedNodeId`）。与 `FeedItem` 分离（ADR-0025），id 由 `deterministicId(sourceId:externalId)` 派生，使两台各自读同一篇文章的设备收敛到同一实体，而不是分叉。`savedNodeId` 记录 World → Library 的 Article Reference 节点 id；`saved` 与「是否属于某空间（Membership）」是两种独立关系（ADR-0027）。
 - **Connector**：`type`、`name`、`config`（非敏感）、`credentialsRef`（指向钥匙串的引用，**不存凭据本身**）、`enabled`、`lastRunAt`、`lastError`、`scopes`。
 - **Capture**：通用捕获。`url`、`title`、`note`、`raw`、`status`（inbox/triaged/archived）、`capturedAt`。
 
@@ -126,6 +130,8 @@ Connector ──▶ Source
 5. **外部来源可追溯**：`FeedItem.sourceUrl` 与 `Node.originRef` 一旦写入不再被覆盖。
 6. **凭据不进数据库**：`Connector` 只存 `credentialsRef`。
 7. **内容本地、状态同步**：`FeedItem` 是本地缓存（`localUpsert` 直写表，不产 op）；`ArticleState` 是同步实体（走 op log，HLC 字段级收敛）。两者以 `(sourceId, externalId)` 关联。
+8. **Article Reference 不带正文**：`type = article` 的 Node 只存稳定引用（`originRef`），正文仍在 World 本地缓存；清缓存不破坏引用（ADR-0027）。
+9. **Space 移动防循环**：`moveSpace` 在应用层拒绝「移到自己或后代之下」，非法移动抛错，不依赖 UI 阻止（ADR-0027）。
 
 ## 5. 排序：分数索引
 

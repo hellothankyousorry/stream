@@ -45,6 +45,10 @@ apps/sync-server     Hono + node:sqlite（同步服务，只搬运密文）
 
 UI 里没有一句 SQL，也没有一处 `import sql.js`。换掉持久层不需要碰视图。
 
+UI 的视觉语言由 **Design System v1**（`docs/DESIGN_SYSTEM.md`）约束：语义色 token、排版与间距 scale
+都在 `apps/web/src/styles.css` 的 `:root` 里落地，组件不硬编码色值或字号；`#/design` 路由提供可运行的
+token/组件展示页。
+
 ### 端口与适配器
 
 `StreamStore`（`packages/core/src/ports.ts`）是 UI 唯一认识的存储契约：列出空间、创建笔记、加入空间、读订阅、标记已读、读写设置。
