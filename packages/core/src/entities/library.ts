@@ -112,7 +112,14 @@ export function makeSpace(input: SpaceInput, ctx: FactoryContext = {}): Space {
 /* Node                                                               */
 /* ------------------------------------------------------------------ */
 
-export const nodeTypeSchema = z.enum(['note', 'canvas', 'attachment', 'resource', 'collection']);
+export const nodeTypeSchema = z.enum([
+  'note',
+  'article',
+  'canvas',
+  'attachment',
+  'resource',
+  'collection',
+]);
 
 /** Which surface originally produced the node. Used for provenance, never for access control. */
 export const nodeOriginSchema = z.enum(['library', 'notes', 'world', 'capture', 'import']);

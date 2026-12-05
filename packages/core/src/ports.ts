@@ -25,6 +25,17 @@ export interface NoteEntry {
   note: Note;
 }
 
+/**
+ * A World article brought into Library as an `article` Node (ADR-0027). There
+ * is no body payload: the node is a stable reference back to the World local
+ * cache via `originRef` (`sourceId:externalId`). Membership is present when the
+ * save targeted a space, otherwise the article is referenced but not yet placed.
+ */
+export interface ArticleReferenceEntry {
+  node: Node;
+  membership: Membership | null;
+}
+
 /** A feed item joined with the user's per-article state (which may not exist yet). */
 export interface ArticleEntry {
   item: FeedItem;
@@ -68,6 +79,13 @@ export interface StreamStore {
   getSpace(id: string): Promise<Space | null>;
   createSpace(input: CreateSpaceInput): Promise<Space>;
   renameSpace(id: string, name: string): Promise<void>;
+  /**
+   * Re-parents a space. Rejects the move (throws) when the target is the space
+   * itself or one of its descendants — the cycle guard lives here, not in the
+   * UI, so no entry point (sync, a future client, a script) can build an
+   * invalid tree.
+   */
+  moveSpace(id: string, newParentId: string | null): Promise<void>;
   deleteSpace(id: string): Promise<void>;
 
   listNodesInSpace(spaceId: string): Promise<SpaceNodeEntry[]>;
@@ -143,11 +161,18 @@ export interface StreamStore {
   ): Promise<void>;
   markArticleRead(sourceId: string, externalId: string, read: boolean): Promise<void>;
   toggleArticleSaved(sourceId: string, externalId: string, saved: boolean): Promise<void>;
+  /**
+   * Brings a World article into Library as an `article` Node (ADR-0027). The
+   * article body is NOT copied: the node references the World local cache via
+   * `originRef` (`sourceId:externalId`). `spaceId` adds a Membership. Never
+   * changes the article's `saved` state — saving-to-Library and favouriting are
+   * independent.
+   */
   saveArticleToLibrary(
     sourceId: string,
     externalId: string,
     spaceId?: string | null,
-  ): Promise<NoteEntry>;
+  ): Promise<ArticleReferenceEntry>;
 
   listConnectors(): Promise<Connector[]>;
   addConnector(input: {
