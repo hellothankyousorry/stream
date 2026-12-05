@@ -127,7 +127,8 @@ async function writeNote(page: Page, title: string, body: string): Promise<void>
   await page.goto('/#/notes');
   await page.locator('.icon-btn').first().click();
   await page.locator('.editor__title').fill(title);
-  await page.locator('.editor__body').fill(body);
+  // The editor is CodeMirror 6 now; its contenteditable surface is `.cm-content`.
+  await page.locator('.cm-content').fill(body);
   // The editor debounces autosave by 600 ms.
   await page.waitForTimeout(1200);
 }
