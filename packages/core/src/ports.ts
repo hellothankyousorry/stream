@@ -1,4 +1,5 @@
 import type {
+  ArticleState,
   Attachment,
   Capture,
   Connector,
@@ -22,6 +23,12 @@ export interface SpaceNodeEntry {
 export interface NoteEntry {
   node: Node;
   note: Note;
+}
+
+/** A feed item joined with the user's per-article state (which may not exist yet). */
+export interface ArticleEntry {
+  item: FeedItem;
+  state: ArticleState | null;
 }
 
 export interface StoreStats {
@@ -87,10 +94,60 @@ export interface StreamStore {
 
   listSources(): Promise<Source[]>;
   addSource(input: { url: string; kind?: Source['kind']; title?: string }): Promise<Source>;
+  /**
+   * Updates source metadata after a fetch (title, format, canonical URL, HTTP
+   * validators) or after a rename. Never rewrites the user's feed URL.
+   */
+  updateSource(
+    id: string,
+    patch: Partial<
+      Pick<
+        Source,
+        | 'title'
+        | 'format'
+        | 'canonicalUrl'
+        | 'siteUrl'
+        | 'description'
+        | 'iconUrl'
+        | 'etag'
+        | 'lastModified'
+        | 'lastFetchedAt'
+        | 'lastSuccessfulFetchAt'
+        | 'lastError'
+      >
+    >,
+  ): Promise<void>;
   removeSource(id: string): Promise<void>;
-  listFeedItems(options?: { limit?: number }): Promise<FeedItem[]>;
-  markFeedItemRead(id: string, read: boolean): Promise<void>;
-  saveFeedItemToLibrary(id: string, spaceId?: string | null): Promise<NoteEntry>;
+
+  /** Feed items (article content) joined with the user's per-article state. */
+  listFeedItems(options?: {
+    limit?: number;
+    filter?: 'all' | 'unread' | 'saved';
+  }): Promise<ArticleEntry[]>;
+  /** Upserts an article's content into the local cache; no-op if already present. */
+  ingestFeedItems(
+    sourceId: string,
+    source: { title: string; url: string },
+    items: Array<{
+      externalId: string;
+      title: string;
+      link?: string | null;
+      author?: string | null;
+      summary?: string | null;
+      contentHtml?: string | null;
+      contentType?: string | null;
+      imageUrl?: string | null;
+      publishedAt?: number | null;
+      sourceUpdatedAt?: number | null;
+    }>,
+  ): Promise<void>;
+  markArticleRead(sourceId: string, externalId: string, read: boolean): Promise<void>;
+  toggleArticleSaved(sourceId: string, externalId: string, saved: boolean): Promise<void>;
+  saveArticleToLibrary(
+    sourceId: string,
+    externalId: string,
+    spaceId?: string | null,
+  ): Promise<NoteEntry>;
 
   listConnectors(): Promise<Connector[]>;
   addConnector(input: {

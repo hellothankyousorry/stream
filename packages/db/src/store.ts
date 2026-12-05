@@ -4,6 +4,7 @@ import {
   makeCapture,
   makeConnector,
   makeFeedItem,
+  makeArticleState,
   makeMembership,
   makeNode,
   makeAttachment,
@@ -11,7 +12,10 @@ import {
   makeRelation,
   makeSource,
   makeSpace,
+  articleStateId,
   SETTINGS_ID,
+  type ArticleEntry,
+  type ArticleState,
   type Attachment,
   type Capture,
   type Connector,
@@ -19,7 +23,6 @@ import {
   type CreateAttachmentInput,
   type CreateNoteInput,
   type CreateSpaceInput,
-  type FeedItem,
   type Membership,
   type Node,
   type NoteEntry,
@@ -31,6 +34,7 @@ import {
   type StoreStats,
   type StreamStore,
   type VectorClock,
+  articleStateSchema,
   attachmentSchema,
   nodeSchema,
   noteSchema,
@@ -58,7 +62,7 @@ import {
 import type { ZodType } from 'zod';
 import { applyOp } from './apply.js';
 import type { SqlDriver, SqlParam } from './driver/types.js';
-import { rowToRecord } from './mapping.js';
+import { recordToRow, rowToRecord, upsertSql } from './mapping.js';
 import { migrate } from './migrate.js';
 import { tableSpec } from './schema.js';
 
@@ -495,7 +499,7 @@ export class SqlStore implements StreamStore, SyncStore {
     // Same reasoning as memberships: keep both rows, show one feed per url+kind.
     const seen = new Set<string>();
     return sources.filter((source) => {
-      const key = `${source.url}|${source.kind}`;
+      const key = `${source.canonicalUrl ?? source.url}|${source.kind}`;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
@@ -525,42 +529,150 @@ export class SqlStore implements StreamStore, SyncStore {
     return source;
   }
 
-  async removeSource(id: string): Promise<void> {
-    const items = this.driver.all<{ id: string }>(
-      'SELECT id FROM feed_items WHERE source_id = ? AND deleted_at IS NULL',
-      [id],
-    );
-    this.commit([
-      this.factory.delete('source', id),
-      ...items.map((item) => this.factory.delete('feed_item', item.id)),
-    ]);
+  async updateSource(
+    id: string,
+    patch: Partial<
+      Pick<
+        Source,
+        | 'title'
+        | 'format'
+        | 'canonicalUrl'
+        | 'siteUrl'
+        | 'description'
+        | 'iconUrl'
+        | 'etag'
+        | 'lastModified'
+        | 'lastFetchedAt'
+        | 'lastSuccessfulFetchAt'
+        | 'lastError'
+      >
+    >,
+  ): Promise<void> {
+    this.commit(this.factory.create('source', id, { ...patch, updatedAt: this.now() }));
   }
 
-  async listFeedItems(options: { limit?: number } = {}): Promise<FeedItem[]> {
-    return this.readMany(
+  async removeSource(id: string): Promise<void> {
+    const items = this.driver.all<{ id: string; source_id: string; external_id: string }>(
+      'SELECT id, source_id, external_id FROM feed_items WHERE source_id = ? AND deleted_at IS NULL',
+      [id],
+    );
+    // Article bodies are a local cache: drop the rows directly (no tombstone to
+    // propagate). The per-article state is synced, so it is tombstoned so every
+    // device drops it too.
+    const stateOps = items.map((item) => {
+      const stateId = this.stateId(item.source_id, item.external_id);
+      return this.factory.delete('article_state', stateId);
+    });
+    this.commit([this.factory.delete('source', id), ...stateOps]);
+    this.driver.run('DELETE FROM feed_items WHERE source_id = ?', [id]);
+  }
+
+  async listFeedItems(
+    options: { limit?: number; filter?: 'all' | 'unread' | 'saved' } = {},
+  ): Promise<ArticleEntry[]> {
+    const limit = options.limit ?? 100;
+    const items = this.readMany(
       'feed_item',
       `SELECT * FROM feed_items WHERE deleted_at IS NULL
        ORDER BY COALESCE(published_at, fetched_at) DESC, id DESC LIMIT ?`,
-      [options.limit ?? 100],
+      [limit],
       feedItemSchema,
     );
+    const states = new Map<string, ArticleState>();
+    for (const state of this.readMany(
+      'article_state',
+      'SELECT * FROM article_states WHERE deleted_at IS NULL',
+      [],
+      articleStateSchema,
+    )) {
+      states.set(`${state.sourceId}|${state.externalId}`, state);
+    }
+
+    const entries: ArticleEntry[] = items.map((item) => ({
+      item,
+      state: states.get(`${item.sourceId}|${item.externalId}`) ?? null,
+    }));
+
+    if (options.filter === 'unread') return entries.filter((e) => !(e.state?.read ?? false));
+    if (options.filter === 'saved') return entries.filter((e) => e.state?.saved ?? false);
+    return entries;
   }
 
-  async markFeedItemRead(id: string, read: boolean): Promise<void> {
+  async ingestFeedItems(
+    sourceId: string,
+    source: { title: string; url: string },
+    items: Array<{
+      externalId: string;
+      title: string;
+      link?: string | null;
+      author?: string | null;
+      summary?: string | null;
+      contentHtml?: string | null;
+      contentType?: string | null;
+      imageUrl?: string | null;
+      publishedAt?: number | null;
+      sourceUpdatedAt?: number | null;
+    }>,
+  ): Promise<void> {
+    for (const input of items) {
+      // Idempotent by (sourceId, externalId): reuse the existing row's id so a
+      // re-fetch updates in place instead of duplicating the article.
+      const existing = this.driver.get<{ id: string }>(
+        'SELECT id FROM feed_items WHERE source_id = ? AND external_id = ?',
+        [sourceId, input.externalId],
+      );
+      const existingId = existing?.id;
+      const item = makeFeedItem({
+        sourceId,
+        externalId: input.externalId,
+        title: input.title,
+        link: input.link ?? null,
+        author: input.author ?? null,
+        summary: input.summary ?? null,
+        contentHtml: input.contentHtml ?? null,
+        contentType: input.contentType ?? null,
+        imageUrl: input.imageUrl ?? null,
+        publishedAt: input.publishedAt ?? null,
+        sourceUpdatedAt: input.sourceUpdatedAt ?? null,
+        sourceTitle: source.title,
+        sourceUrl: source.url,
+      });
+      // Article bodies are a local cache and are not synced: write directly to
+      // the table instead of producing ops (ADR-0025). `recordToRow` reads only
+      // the mapped columns, so the `id` on the record is ignored in favour of
+      // the explicit entity id above.
+      this.localUpsert('feed_item', existingId ?? item.id, stripUndefined(item));
+    }
+  }
+
+  async markArticleRead(sourceId: string, externalId: string, read: boolean): Promise<void> {
     this.commit(
-      this.factory.create('feed_item', id, {
+      this.upsertArticleState(sourceId, externalId, {
+        read,
         readAt: read ? this.now() : null,
-        updatedAt: this.now(),
       }),
     );
   }
 
-  async saveFeedItemToLibrary(id: string, spaceId?: string | null): Promise<NoteEntry> {
-    const item = this.driver.get<Record<string, unknown>>(
-      'SELECT * FROM feed_items WHERE id = ? AND deleted_at IS NULL',
-      [id],
+  async toggleArticleSaved(sourceId: string, externalId: string, saved: boolean): Promise<void> {
+    this.commit(
+      this.upsertArticleState(sourceId, externalId, {
+        saved,
+        savedAt: saved ? this.now() : null,
+      }),
     );
-    if (!item) throw new Error(`feed item ${id} not found`);
+  }
+
+  async saveArticleToLibrary(
+    sourceId: string,
+    externalId: string,
+    spaceId?: string | null,
+  ): Promise<NoteEntry> {
+    const item = this.driver.get<Record<string, unknown>>(
+      'SELECT * FROM feed_items WHERE source_id = ? AND external_id = ? AND deleted_at IS NULL',
+      [sourceId, externalId],
+    );
+    if (!item) throw new Error(`feed item ${externalId} not found`);
     const feedItem = feedItemSchema.parse(rowToRecord(tableSpec('feed_item')!, item));
 
     const text = [feedItem.summary ?? '', feedItem.link ? `[原文链接](${feedItem.link})` : '']
@@ -573,46 +685,52 @@ export class SqlStore implements StreamStore, SyncStore {
     });
 
     this.commit(
-      this.factory.create('feed_item', id, { savedNodeId: entry.node.id, updatedAt: this.now() }),
+      this.upsertArticleState(sourceId, externalId, {
+        saved: true,
+        savedAt: this.now(),
+        savedNodeId: entry.node.id,
+      }),
     );
     return entry;
   }
 
-  async addFeedItem(input: {
-    sourceId: string;
-    externalId: string;
-    title: string;
-    link?: string | null;
-    summary?: string | null;
-    publishedAt?: number | null;
-    sourceTitle?: string;
-    sourceUrl?: string;
-  }): Promise<FeedItem> {
-    const existing = this.driver.get<{ id: string }>(
-      'SELECT id FROM feed_items WHERE source_id = ? AND external_id = ?',
-      [input.sourceId, input.externalId],
+  /**
+   * Ops for a per-article state row. Reads the current state (if any), merges
+   * the patch, and writes a *complete* record — a state row must satisfy its
+   * schema on first write, so the identity columns, read/saved flags and meta
+   * timestamps are all present from the start.
+   */
+  private upsertArticleState(
+    sourceId: string,
+    externalId: string,
+    patch: Partial<Pick<ArticleState, 'read' | 'saved' | 'readAt' | 'savedAt' | 'savedNodeId'>>,
+  ): Op[] {
+    const stateId = this.stateId(sourceId, externalId);
+    const row = this.driver.get<Record<string, unknown>>(
+      'SELECT * FROM article_states WHERE id = ? AND deleted_at IS NULL',
+      [stateId],
     );
-    if (existing) {
-      const row = this.driver.get<Record<string, unknown>>(
-        'SELECT * FROM feed_items WHERE id = ?',
-        [existing.id],
-      );
-      if (row) return feedItemSchema.parse(rowToRecord(tableSpec('feed_item')!, row));
-    }
+    const existing = row
+      ? articleStateSchema.safeParse(rowToRecord(tableSpec('article_state')!, row))
+      : null;
+    const prev = existing?.success ? existing.data : null;
 
-    const item = makeFeedItem({
-      sourceId: input.sourceId,
-      externalId: input.externalId,
-      title: input.title,
-      link: input.link ?? null,
-      summary: input.summary ?? null,
-      publishedAt: input.publishedAt ?? null,
-      fetchedAt: this.now(),
-      sourceTitle: input.sourceTitle ?? '',
-      sourceUrl: input.sourceUrl ?? '',
+    const state = makeArticleState({
+      sourceId,
+      externalId,
+      read: patch.read ?? prev?.read ?? false,
+      saved: patch.saved ?? prev?.saved ?? false,
+      readAt: patch.readAt !== undefined ? patch.readAt : (prev?.readAt ?? null),
+      savedAt: patch.savedAt !== undefined ? patch.savedAt : (prev?.savedAt ?? null),
+      savedNodeId:
+        patch.savedNodeId !== undefined ? patch.savedNodeId : (prev?.savedNodeId ?? null),
     });
-    this.commit(this.entityOps('feed_item', item));
-    return item;
+    return this.entityOps('article_state', state);
+  }
+
+  /** Deterministic cross-device id for a per-article state row (ADR-0025). */
+  private stateId(sourceId: string, externalId: string): string {
+    return articleStateId(sourceId, externalId);
   }
 
   /* ---------------------------------------------------------------- */
@@ -748,6 +866,20 @@ export class SqlStore implements StreamStore, SyncStore {
     const entityId = String(data[spec.idField]);
     delete data[spec.idField];
     return this.factory.create(entity, entityId, stripUndefined(data));
+  }
+
+  /**
+   * Writes a row directly to its table without producing an op.
+   *
+   * Used only for entities that are deliberately *local* (article bodies, which
+   * every device fetches itself — see ADR-0025). It bypasses the op log and the
+   * HLC clock entirely, so callers must never use it for synced entities.
+   */
+  private localUpsert(entity: EntityName, entityId: string, record: Record<string, unknown>): void {
+    const spec = tableSpec(entity);
+    if (!spec) throw new Error(`unknown entity: ${entity}`);
+    const { columns, params } = recordToRow(spec, entityId, record, {});
+    this.driver.run(upsertSql(spec, columns), params);
   }
 
   private commit(ops: Op[]): void {

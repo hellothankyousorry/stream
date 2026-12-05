@@ -193,6 +193,8 @@ export const TABLE_SPECS = {
     columns: {
       kind: m('kind', 'text'),
       url: m('url', 'text'),
+      canonicalUrl: m('canonical_url', 'text'),
+      format: m('format', 'text'),
       title: m('title', 'text'),
       siteUrl: m('site_url', 'text'),
       description: m('description', 'text'),
@@ -201,6 +203,9 @@ export const TABLE_SPECS = {
       enabled: m('enabled', 'bool'),
       fetchIntervalMinutes: m('fetch_interval_minutes', 'int'),
       lastFetchedAt: m('last_fetched_at', 'int'),
+      lastSuccessfulFetchAt: m('last_successful_fetch_at', 'int'),
+      etag: m('etag', 'text'),
+      lastModified: m('last_modified', 'int'),
       lastError: m('last_error', 'text'),
       createdAt: m('created_at', 'int'),
       updatedAt: m('updated_at', 'int'),
@@ -219,14 +224,31 @@ export const TABLE_SPECS = {
       author: m('author', 'text'),
       summary: m('summary', 'text'),
       contentHtml: m('content_html', 'text'),
+      contentType: m('content_type', 'text'),
       imageUrl: m('image_url', 'text'),
       publishedAt: m('published_at', 'int'),
+      sourceUpdatedAt: m('source_updated_at', 'int'),
+      firstSeenAt: m('first_seen_at', 'int'),
       fetchedAt: m('fetched_at', 'int'),
-      readAt: m('read_at', 'int'),
-      starredAt: m('starred_at', 'int'),
-      savedNodeId: m('saved_node_id', 'text'),
       sourceTitle: m('source_title', 'text'),
       sourceUrl: m('source_url', 'text'),
+      createdAt: m('created_at', 'int'),
+      updatedAt: m('updated_at', 'int'),
+      deletedAt: m('deleted_at', 'int'),
+    },
+  },
+  article_state: {
+    table: 'article_states',
+    idField: 'id',
+    idColumn: 'id',
+    columns: {
+      sourceId: m('source_id', 'text'),
+      externalId: m('external_id', 'text'),
+      read: m('read', 'bool'),
+      saved: m('saved', 'bool'),
+      readAt: m('read_at', 'int'),
+      savedAt: m('saved_at', 'int'),
+      savedNodeId: m('saved_node_id', 'text'),
       createdAt: m('created_at', 'int'),
       updatedAt: m('updated_at', 'int'),
       deletedAt: m('deleted_at', 'int'),
@@ -579,7 +601,46 @@ CREATE INDEX IF NOT EXISTS sources_pair ON sources(url, kind);
 CREATE INDEX IF NOT EXISTS feed_items_pair ON feed_items(source_id, external_id);
 `;
 
+/**
+ * World first vertical slice (ADR-0025): split user state out of feed items.
+ *
+ * `feed_items` becomes a local-only cache of article *content*; read/saved
+ * state moves to the new `article_states` table, which syncs. The old state
+ * columns on `feed_items` are left in place (they are dead columns, no longer
+ * read or written) and their data is migrated to `article_states` by the store
+ * on first open — the migration needs `deterministicId`, which is JavaScript,
+ * so the row-by-row copy happens after the tables exist.
+ */
+const MIGRATION_3 = `
+ALTER TABLE sources ADD COLUMN canonical_url TEXT;
+ALTER TABLE sources ADD COLUMN format TEXT;
+ALTER TABLE sources ADD COLUMN last_successful_fetch_at INTEGER;
+ALTER TABLE sources ADD COLUMN etag TEXT;
+ALTER TABLE sources ADD COLUMN last_modified INTEGER;
+
+ALTER TABLE feed_items ADD COLUMN content_type TEXT;
+ALTER TABLE feed_items ADD COLUMN source_updated_at INTEGER;
+ALTER TABLE feed_items ADD COLUMN first_seen_at INTEGER;
+
+CREATE TABLE IF NOT EXISTS article_states (
+  id TEXT PRIMARY KEY,
+  source_id TEXT,
+  external_id TEXT,
+  read INTEGER DEFAULT 0,
+  saved INTEGER DEFAULT 0,
+  read_at INTEGER,
+  saved_at INTEGER,
+  saved_node_id TEXT,
+  created_at INTEGER,
+  updated_at INTEGER,
+  deleted_at INTEGER,
+  clocks TEXT DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS article_states_pair ON article_states(source_id, external_id);
+`;
+
 export const MIGRATIONS: { version: number; name: string; sql: string }[] = [
   { version: 1, name: 'baseline', sql: MIGRATION_1 },
   { version: 2, name: 'association-uniqueness', sql: MIGRATION_2 },
+  { version: 3, name: 'world-article-state', sql: MIGRATION_3 },
 ];

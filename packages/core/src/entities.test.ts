@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   countWords,
+  makeArticleState,
   makeCapture,
   makeFeedItem,
   makeMembership,
@@ -78,10 +79,24 @@ describe('membership vs relation', () => {
 });
 
 describe('world', () => {
-  it('requires a fetch timestamp on feed items', () => {
-    const item = makeFeedItem({ externalId: 'guid-1', fetchedAt: 10 });
-    expect(item.fetchedAt).toBe(10);
-    expect(item.savedNodeId).toBeNull();
+  it('stamps first-seen and fetched timestamps on feed items', () => {
+    const item = makeFeedItem({ externalId: 'guid-1' });
+    expect(item.firstSeenAt).toBeGreaterThan(0);
+    expect(item.fetchedAt).toBeGreaterThan(0);
+  });
+
+  it('derives a deterministic id for article state from source and guid', () => {
+    const sourceA = makeSource({ kind: 'rss', url: 'https://example.com/a' });
+    const sourceB = makeSource({ kind: 'rss', url: 'https://example.com/b' });
+    const a = makeArticleState({ sourceId: sourceA.id, externalId: 'g' });
+    const b = makeArticleState({ sourceId: sourceA.id, externalId: 'g' });
+    const c = makeArticleState({ sourceId: sourceA.id, externalId: 'h' });
+    const d = makeArticleState({ sourceId: sourceB.id, externalId: 'g' });
+    expect(a.id).toBe(b.id);
+    expect(a.id).not.toBe(c.id);
+    expect(a.id).not.toBe(d.id);
+    expect(a.read).toBe(false);
+    expect(a.saved).toBe(false);
   });
 
   it('rejects unknown feed kinds', () => {

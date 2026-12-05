@@ -41,6 +41,7 @@ export const entityNameSchema = z.enum([
   'field_value',
   'source',
   'feed_item',
+  'article_state',
   'connector',
   'capture',
   'setting',

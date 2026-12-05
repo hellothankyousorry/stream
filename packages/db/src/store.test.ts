@@ -50,8 +50,12 @@ describe.each(FACTORIES)('storage on $name', ({ open }) => {
     expect(schemaVersion(driver)).toBe(0);
     const first = migrate(driver);
     expect(first.from).toBe(0);
-    expect(first.to).toBe(2);
-    expect(first.applied).toEqual(['1_baseline', '2_association-uniqueness']);
+    expect(first.to).toBe(3);
+    expect(first.applied).toEqual([
+      '1_baseline',
+      '2_association-uniqueness',
+      '3_world-article-state',
+    ]);
 
     const second = migrate(driver);
     expect(second.applied).toEqual([]);
@@ -399,26 +403,29 @@ describe.each(FACTORIES)('storage on $name', ({ open }) => {
       kind: 'rss',
       title: 'Example',
     });
-    await store.addFeedItem({
-      sourceId: source.id,
-      externalId: 'post-1',
-      title: 'A post',
-      link: 'https://example.com/post-1',
-      summary: 'Interesting',
-      publishedAt: 1000,
-      sourceTitle: 'Example',
-      sourceUrl: 'https://example.com/feed.xml',
-    });
+    await store.ingestFeedItems(
+      source.id,
+      { title: 'Example', url: 'https://example.com/feed.xml' },
+      [
+        {
+          externalId: 'post-1',
+          title: 'A post',
+          link: 'https://example.com/post-1',
+          summary: 'Interesting',
+          publishedAt: 1000,
+        },
+      ],
+    );
 
     const items = await store.listFeedItems();
     expect(items).toHaveLength(1);
 
-    const entry = await store.saveFeedItemToLibrary(items[0]!.id, space.id);
+    const entry = await store.saveArticleToLibrary(source.id, 'post-1', space.id);
     expect(entry.note.text).toContain('example.com/post-1');
     expect(entry.note.text).toContain('来源：Example');
 
     const saved = await store.listFeedItems();
-    expect(saved[0]?.savedNodeId).toBe(entry.node.id);
+    expect(saved[0]?.state?.savedNodeId).toBe(entry.node.id);
     expect(await store.listNodesInSpace(space.id)).toHaveLength(1);
   });
 

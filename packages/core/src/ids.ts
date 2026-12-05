@@ -55,3 +55,39 @@ export function __resetIdState(): void {
   lastTimestamp = -1;
   sequence = 0;
 }
+
+/**
+ * A deterministic, name-based UUID (UUIDv5 layout) derived from a stable seed.
+ *
+ * Unlike `newId`, the same seed always yields the same id — on any device, at
+ * any time. This is what lets an entity whose identity is defined by its
+ * *content* (not by which device happened to create it) converge during sync:
+ * two devices that independently create "the read state of article X" produce
+ * the same id and therefore the same sync entity (see ADR-0025).
+ *
+ * Uses FNV-1a 128-bit rather than SHA-1 (RFC 4122 §4.3) so it stays synchronous
+ * and dependency-free; it is a content-addressing helper, not a security hash.
+ */
+export function deterministicId(seed: string): string {
+  // Two 64-bit FNV-1a lanes for 128 bits of output.
+  let lo = 0xcbf29ce484222325n;
+  let hi = 0x84222325cbf29ce4n;
+  for (let i = 0; i < seed.length; i += 1) {
+    const code = BigInt(seed.charCodeAt(i));
+    lo = (lo ^ code) * 0x100000001b3n;
+    hi = (hi ^ code) * 0x100000001b3n;
+    // Keep each lane within 64 bits.
+    lo &= 0xffffffffffffffffn;
+    hi &= 0xffffffffffffffffn;
+  }
+  const a = hi.toString(16).padStart(16, '0');
+  const b = lo.toString(16).padStart(16, '0');
+  const timeLow = a.slice(0, 8);
+  const timeMid = a.slice(8, 12);
+  const timeHi = (Number.parseInt(a.slice(12, 15), 16) & 0x0fff) | 0x5000;
+  const clockSeq = (Number.parseInt(b.slice(0, 3), 16) & 0x3fff) | 0x8000;
+  const node = b.slice(4, 16);
+  return `${timeLow}-${timeMid}-${timeHi.toString(16).padStart(4, '0')}-${clockSeq
+    .toString(16)
+    .padStart(4, '0')}-${node}`;
+}
