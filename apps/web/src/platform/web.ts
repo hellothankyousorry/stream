@@ -15,9 +15,9 @@ import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
 import { createSqlJsDriver } from '@stream/db/driver/sqljs';
 import type { SqlDriver } from '@stream/db';
 import type { SecretVault } from '@stream/identity';
-import { loadSnapshot, saveSnapshot } from '../lib/idb';
+import { ATTACHMENTS, idbDelete, idbGet, idbPut, loadSnapshot, saveSnapshot } from '../lib/idb';
 import { createBrowserVault } from '../lib/vault';
-import type { AppPlatform, DatabaseBackend } from './types';
+import type { AppPlatform, AttachmentStore, DatabaseBackend } from './types';
 
 const database: DatabaseBackend = {
   describe: () => '浏览器存储（IndexedDB 快照）',
@@ -43,7 +43,15 @@ const database: DatabaseBackend = {
  * caller honest about not knowing the absolute path.
  */
 async function saveBackup(bytes: Uint8Array, suggestedName: string): Promise<string | null> {
-  const blob = new Blob([new Uint8Array(bytes)], { type: 'application/vnd.sqlite3' });
+  return saveFile(bytes, suggestedName, 'application/vnd.sqlite3');
+}
+
+async function saveFile(
+  bytes: Uint8Array,
+  suggestedName: string,
+  mime: string,
+): Promise<string | null> {
+  const blob = new Blob([new Uint8Array(bytes)], { type: mime });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
@@ -55,12 +63,47 @@ async function saveBackup(bytes: Uint8Array, suggestedName: string): Promise<str
   return suggestedName;
 }
 
+/**
+ * Attachment bytes in IndexedDB, rendered through object URLs.
+ *
+ * `url` is deliberately async: the store cannot know whether the bytes exist
+ * without looking, and a synchronous value would have to mean "assume present".
+ */
+const attachments: AttachmentStore = {
+  describe: () => '浏览器存储（IndexedDB 附件）',
+
+  async put({ id, bytes }): Promise<void> {
+    await idbPut(ATTACHMENTS, id, bytes);
+  },
+
+  async bytes(id: string): Promise<Uint8Array | null> {
+    const value = await idbGet<Uint8Array>(ATTACHMENTS, id);
+    return value instanceof Uint8Array ? value : null;
+  },
+
+  async url(id: string): Promise<string | null> {
+    const bytes = await attachments.bytes(id);
+    if (!bytes) return null;
+    return URL.createObjectURL(new Blob([new Uint8Array(bytes)]));
+  },
+
+  async remove(id: string): Promise<void> {
+    await idbDelete(ATTACHMENTS, id);
+  },
+
+  release(url: string): void {
+    URL.revokeObjectURL(url);
+  },
+};
+
 export function createWebPlatform(): AppPlatform {
   return {
     kind: 'web',
     label: '浏览器',
     createVault: async (): Promise<SecretVault> => createBrowserVault(),
     database,
+    attachments,
     saveBackup,
+    saveFile,
   };
 }

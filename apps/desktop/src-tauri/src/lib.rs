@@ -47,6 +47,10 @@ pub fn run() {
             commands::keychain_set,
             commands::keychain_delete,
             commands::save_backup,
+            commands::save_file,
+            commands::attachment_save,
+            commands::attachment_read,
+            commands::attachment_delete,
         ])
         .run(tauri::generate_context!())
         .expect("failed to start Stream");

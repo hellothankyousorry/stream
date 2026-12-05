@@ -209,6 +209,7 @@ mod tests {
 
     #[test]
     fn round_trips_a_secret() {
+        let _guard = crate::storage::keychain_test_guard();
         let vault = test_vault("roundtrip");
         vault.set("device", "{\"id\":\"dev-1\"}").expect("set");
         assert_eq!(
@@ -219,12 +220,14 @@ mod tests {
 
     #[test]
     fn reports_a_name_that_was_never_written() {
+        let _guard = crate::storage::keychain_test_guard();
         let vault = test_vault("absent");
         assert_eq!(vault.get("device").expect("get"), None);
     }
 
     #[test]
     fn keeps_names_independent_and_overwrites_in_place() {
+        let _guard = crate::storage::keychain_test_guard();
         let vault = test_vault("names");
         vault.set("device", "one").expect("set device");
         vault.set("state", "two").expect("set state");
@@ -235,6 +238,7 @@ mod tests {
 
     #[test]
     fn deletes_and_treats_a_second_delete_as_success() {
+        let _guard = crate::storage::keychain_test_guard();
         let vault = test_vault("delete");
         vault.set("device", "x").expect("set");
         vault.delete("device").expect("delete");
@@ -245,6 +249,7 @@ mod tests {
     /// The whole reason this file exists instead of raw credentials.
     #[test]
     fn stores_far_more_than_a_credential_could_hold() {
+        let _guard = crate::storage::keychain_test_guard();
         let vault = test_vault("large");
         // ~40 KB: a key ring after many rotations, with room to spare.
         let big = "k".repeat(40_000);
@@ -254,6 +259,7 @@ mod tests {
 
     #[test]
     fn the_file_contains_no_plaintext() {
+        let _guard = crate::storage::keychain_test_guard();
         let vault = test_vault("ciphertext");
         let secret = "{\"secretKey\":\"THIS-MUST-NOT-APPEAR\"}";
         vault.set("device", secret).expect("set");
@@ -272,6 +278,7 @@ mod tests {
 
     #[test]
     fn a_tampered_file_is_refused_rather_than_decrypted() {
+        let _guard = crate::storage::keychain_test_guard();
         let vault = test_vault("tamper");
         vault.set("device", "original").expect("set");
 
@@ -303,6 +310,7 @@ mod tests {
 
     #[test]
     fn a_future_version_is_refused() {
+        let _guard = crate::storage::keychain_test_guard();
         let vault = test_vault("version");
         vault.set("device", "x").expect("set");
         let mut bytes = fs::read(vault.path()).expect("read");
@@ -314,6 +322,7 @@ mod tests {
 
     #[test]
     fn refuses_an_empty_secret() {
+        let _guard = crate::storage::keychain_test_guard();
         let vault = test_vault("empty");
         assert_eq!(vault.set("device", "").expect_err("refuse").code, "corrupt");
     }

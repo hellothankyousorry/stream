@@ -129,6 +129,52 @@ describe.each(FACTORIES)('storage on $name', ({ open }) => {
     expect(entry.node.title).toBe('final');
   });
 
+  it('creates, lists and deletes attachment metadata without touching bytes', async () => {
+    await setup();
+    const { node } = await store.createNote({ title: 'with attachments' });
+    const hash = 'a'.repeat(64);
+
+    const attachment = await store.createAttachment({
+      nodeId: node.id,
+      fileName: 'photo.png',
+      mimeType: 'image/png',
+      byteSize: 2048,
+      sha256: hash,
+      blobKey: hash,
+    });
+
+    const listed = await store.listAttachments(node.id);
+    expect(listed).toHaveLength(1);
+    expect(listed[0]).toMatchObject({ id: attachment.id, fileName: 'photo.png', nodeId: node.id });
+
+    // A second note has no attachment rows — the query is scoped by node.
+    const other = await store.createNote({ title: 'empty' });
+    expect(await store.listAttachments(other.node.id)).toHaveLength(0);
+
+    await store.deleteAttachment(attachment.id);
+    expect(await store.listAttachments(node.id)).toHaveLength(0);
+  });
+
+  it('keeps attachment metadata syncable as an op', async () => {
+    await setup();
+    const { node } = await store.createNote({ title: 'n' });
+    const hash = 'b'.repeat(64);
+    const attachment = await store.createAttachment({
+      nodeId: node.id,
+      fileName: 'doc.pdf',
+      mimeType: 'application/pdf',
+      byteSize: 10,
+      sha256: hash,
+      blobKey: hash,
+    });
+    // The row travels as an op, so another device can learn about the bytes
+    // before it has them — the UI must tolerate that (see AppPlatform.attachments).
+    const ops = store.opsSince({});
+    expect(ops.some((op) => op.entity === 'attachment' && op.entityId === attachment.id)).toBe(
+      true,
+    );
+  });
+
   it('cascades deletion to note bodies and memberships', async () => {
     await setup();
     const space = await store.createSpace({ name: 'A' });

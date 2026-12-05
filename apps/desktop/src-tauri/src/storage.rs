@@ -86,6 +86,67 @@ pub fn vault_path(app: &AppHandle) -> Result<PathBuf, CmdError> {
     Ok(data_dir(app)?.join("vault.bin"))
 }
 
+/// Attachment bytes live beside the database, not inside it.
+const ATTACHMENTS_DIR: &str = "attachments";
+
+/// Rejects ids that are not UUID-shaped before they ever reach a path.
+///
+/// The id comes from the web view and is used as a file name. Without this check
+/// a crafted id such as `../../stream.sqlite` would let a renderer overwrite the
+/// database — the renderer runs the same code that can already write it, so this
+/// is not a privilege boundary, but it is the difference between a bug and a
+/// footgun.
+fn valid_attachment_id(id: &str) -> bool {
+    id.len() == 36
+        && id
+            .chars()
+            .all(|c| c.is_ascii_hexdigit() || c == '-')
+        && id.as_bytes()[8] == b'-'
+        && id.as_bytes()[13] == b'-'
+        && id.as_bytes()[18] == b'-'
+        && id.as_bytes()[23] == b'-'
+}
+
+fn attachment_path(dir: &Path, id: &str) -> Result<PathBuf, CmdError> {
+    if !valid_attachment_id(id) {
+        return Err(CmdError::new("corrupt", "附件标识格式不正确"));
+    }
+    Ok(dir.join(ATTACHMENTS_DIR).join(format!("{id}.bin")))
+}
+
+/// Writes attachment bytes atomically, creating the directory on first use.
+pub fn write_attachment(dir: &Path, id: &str, bytes: &[u8]) -> Result<(), CmdError> {
+    write_atomic(&attachment_path(dir, id)?, bytes)
+}
+
+/// Reads attachment bytes, or `None` when this device does not have them.
+///
+/// A synced attachment row whose bytes were never downloaded is a legitimate
+/// state; reporting it as an error would turn "not here yet" into "broken".
+pub fn read_attachment(dir: &Path, id: &str) -> Result<Option<Vec<u8>>, CmdError> {
+    let path = attachment_path(dir, id)?;
+    match File::open(&path) {
+        Ok(mut file) => {
+            let mut bytes = Vec::new();
+            file.read_to_end(&mut bytes)
+                .map_err(|error| CmdError::io(format!("无法读取附件：{error}")))?;
+            Ok(Some(bytes))
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(CmdError::io(format!("无法打开附件：{error}"))),
+    }
+}
+
+/// Deletes attachment bytes. A missing file is the desired end state.
+pub fn delete_attachment(dir: &Path, id: &str) -> Result<(), CmdError> {
+    let path = attachment_path(dir, id)?;
+    match fs::remove_file(&path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(CmdError::io(format!("无法删除附件：{error}"))),
+    }
+}
+
 /// Whole file as bytes, or `None` when the file does not exist yet.
 pub fn read_database(path: &Path) -> Result<Option<Vec<u8>>, CmdError> {
     match File::open(path) {
@@ -213,6 +274,17 @@ fn classify(error: keyring::Error) -> CmdError {
 }
 
 #[cfg(test)]
+/// Serialises tests that touch the real Windows credential store.
+///
+/// CredWrite/CredDelete are not documented as thread-safe for concurrent writers
+/// in one process, and running the whole suite in parallel made one deletion test
+/// fail roughly every other run. The store is a single shared resource; making the
+/// tests take turns is honesty about that, not a workaround for a product bug.
+pub(crate) fn keychain_test_guard() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 mod tests {
     use super::*;
 
@@ -294,6 +366,7 @@ mod tests {
 
     #[test]
     fn keychain_round_trips_a_secret() {
+        let _guard = super::keychain_test_guard();
         let name = "roundtrip";
         keychain_delete_in(TEST_SERVICE, name).expect("clean before");
         assert_eq!(keychain_get_in(TEST_SERVICE, name).expect("get"), None);
@@ -310,6 +383,7 @@ mod tests {
 
     #[test]
     fn keychain_treats_absent_and_repeated_delete_as_success() {
+        let _guard = super::keychain_test_guard();
         let name = "absent";
         assert_eq!(keychain_get_in(TEST_SERVICE, name).expect("get"), None);
         keychain_delete_in(TEST_SERVICE, name).expect("delete missing");
@@ -318,6 +392,7 @@ mod tests {
 
     #[test]
     fn keychain_refuses_secrets_over_the_credential_limit() {
+        let _guard = super::keychain_test_guard();
         let name = "too-large";
         let oversized = "x".repeat(MAX_SECRET_UNITS + 1);
         let error = keychain_set_in(TEST_SERVICE, name, &oversized).expect_err("should refuse");
@@ -327,9 +402,44 @@ mod tests {
 
     #[test]
     fn keychain_refuses_an_empty_secret() {
+        let _guard = super::keychain_test_guard();
         let name = "empty";
         let error = keychain_set_in(TEST_SERVICE, name, "").expect_err("should refuse");
         assert_eq!(error.code, "corrupt");
+    }
+
+    /// Attachment round trip against the real filesystem.
+    #[test]
+    fn attachments_round_trip_and_delete_idempotently() {
+        let dir = temp_dir("attachments");
+        let id = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
+        assert_eq!(read_attachment(&dir, id).expect("read absent"), None);
+        write_attachment(&dir, id, b"PNG-ish bytes").expect("write");
+        assert_eq!(
+            read_attachment(&dir, id).expect("read"),
+            Some(b"PNG-ish bytes".to_vec())
+        );
+        // No temporary file is left behind, same guarantee as the database.
+        let leftovers: Vec<_> = fs::read_dir(dir.join(ATTACHMENTS_DIR))
+            .expect("dir")
+            .filter_map(|entry| entry.ok())
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .filter(|name| name.contains("tmp"))
+            .collect();
+        assert!(leftovers.is_empty(), "temporary files left: {leftovers:?}");
+        delete_attachment(&dir, id).expect("delete");
+        delete_attachment(&dir, id).expect("delete again");
+        assert_eq!(read_attachment(&dir, id).expect("read after delete"), None);
+    }
+
+    /// The id becomes a file name, so it must not be able to escape the folder.
+    #[test]
+    fn attachment_ids_cannot_escape_the_attachments_directory() {
+        let dir = temp_dir("attachments-escape");
+        for bad in ["../../stream.sqlite", "..", "a/b", "", "0190a1b2c3d47e5f8a9b0c1d2e3f4a5b"] {
+            let error = write_attachment(&dir, bad, b"x").expect_err("must refuse");
+            assert_eq!(error.code, "corrupt", "id {bad:?} was accepted");
+        }
     }
 
     /// Platform limit, recorded as a test rather than as a comment.

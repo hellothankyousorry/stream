@@ -17,10 +17,18 @@
  */
 
 const DB_NAME = 'stream';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const SNAPSHOTS = 'snapshots';
 export const VAULT_ENTRIES = 'vault';
 export const VAULT_KEYS = 'keys';
+/**
+ * Attachment bytes, keyed by the id stored in the database row.
+ *
+ * Separate from `snapshots` because they have a different lifetime: a snapshot
+ * is replaced wholesale on every write, attachments are written once and read
+ * many times.
+ */
+export const ATTACHMENTS = 'attachments';
 const DB_KEY = 'main';
 
 export function openDb(): Promise<IDBDatabase> {
@@ -31,6 +39,7 @@ export function openDb(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(SNAPSHOTS)) db.createObjectStore(SNAPSHOTS);
       if (!db.objectStoreNames.contains(VAULT_ENTRIES)) db.createObjectStore(VAULT_ENTRIES);
       if (!db.objectStoreNames.contains(VAULT_KEYS)) db.createObjectStore(VAULT_KEYS);
+      if (!db.objectStoreNames.contains(ATTACHMENTS)) db.createObjectStore(ATTACHMENTS);
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error ?? new Error('indexedDB open failed'));

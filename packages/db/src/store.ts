@@ -6,14 +6,17 @@ import {
   makeFeedItem,
   makeMembership,
   makeNode,
+  makeAttachment,
   makeNote,
   makeRelation,
   makeSource,
   makeSpace,
   SETTINGS_ID,
+  type Attachment,
   type Capture,
   type Connector,
   type EntityName,
+  type CreateAttachmentInput,
   type CreateNoteInput,
   type CreateSpaceInput,
   type FeedItem,
@@ -28,6 +31,7 @@ import {
   type StoreStats,
   type StreamStore,
   type VectorClock,
+  attachmentSchema,
   nodeSchema,
   noteSchema,
   relationSchema,
@@ -425,6 +429,29 @@ export class SqlStore implements StreamStore, SyncStore {
       );
     }
     if (ops.length > 0) this.commit(ops);
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Attachments                                                       */
+  /* ---------------------------------------------------------------- */
+
+  async createAttachment(input: CreateAttachmentInput): Promise<Attachment> {
+    const attachment = makeAttachment(input);
+    this.commit(this.entityOps('attachment', attachment));
+    return attachment;
+  }
+
+  async listAttachments(nodeId: string): Promise<Attachment[]> {
+    return this.readMany(
+      'attachment',
+      'SELECT * FROM attachments WHERE node_id = ? AND deleted_at IS NULL ORDER BY created_at',
+      [nodeId],
+      attachmentSchema,
+    );
+  }
+
+  async deleteAttachment(id: string): Promise<void> {
+    this.commit([this.factory.delete('attachment', id)]);
   }
 
   /* ---------------------------------------------------------------- */

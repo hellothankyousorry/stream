@@ -19,7 +19,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { createSqlJsDriver } from '@stream/db/driver/sqljs';
 import type { SqlDriver } from '@stream/db';
 import { KeychainError, KeychainVault, type KeychainPort } from '@stream/identity';
-import type { AppPlatform, DatabaseBackend } from './types';
+import type { AppPlatform, AttachmentStore, DatabaseBackend } from './types';
 
 /** Shape of the errors the Rust commands return. Never carries a secret. */
 interface CommandError {
@@ -120,12 +120,49 @@ const database: DatabaseBackend = {
   },
 };
 
+/**
+ * Attachment bytes under `<data dir>/attachments`, rendered through an object URL.
+ *
+ * The bytes cross IPC as base64 because that is the contract the database path
+ * already uses; a 2 MB photo becomes ~2.7 MB of text, which is acceptable for an
+ * insert that happens once. Streaming a file handle over IPC would need a second
+ * protocol for one feature (and is what the native SQLite driver will make
+ * unnecessary — ADR-0019).
+ */
+const attachments: AttachmentStore = {
+  describe: () => '应用数据目录（attachments/）',
+
+  async put({ id, bytes }): Promise<void> {
+    await invoke('attachment_save', { id, data: toBase64(bytes) });
+  },
+
+  async bytes(id: string): Promise<Uint8Array | null> {
+    const stored = await invoke<string | null>('attachment_read', { id });
+    return stored ? fromBase64(stored) : null;
+  },
+
+  async url(id: string): Promise<string | null> {
+    const bytes = await attachments.bytes(id);
+    if (!bytes) return null;
+    return URL.createObjectURL(new Blob([new Uint8Array(bytes)]));
+  },
+
+  async remove(id: string): Promise<void> {
+    await invoke('attachment_delete', { id });
+  },
+
+  release(url: string): void {
+    URL.revokeObjectURL(url);
+  },
+};
+
 export function createDesktopPlatform(): AppPlatform {
   return {
     kind: 'desktop',
     label: '桌面',
     createVault: async () => new KeychainVault({ port: keychainPort, namespace: 'stream.desktop' }),
     database,
+    attachments,
     /**
      * Native save dialog, so the user picks a real path. `null` means the
      * dialog was dismissed, which the caller must not report as a failure.
@@ -135,6 +172,19 @@ export function createDesktopPlatform(): AppPlatform {
       return invoke<string | null>('save_backup', {
         suggestedName,
         data: toBase64(bytes),
+      });
+    },
+    saveFile: async (bytes: Uint8Array, suggestedName: string, mime: string) => {
+      await resolveDataDir();
+      // The dialog needs an extension, not a MIME type; both come from the one
+      // call site that knows what is being exported.
+      const extension = mime === 'text/markdown' ? 'md' : (suggestedName.split('.').pop() ?? 'txt');
+      const filterName = mime === 'text/markdown' ? 'Markdown 文档' : '文件';
+      return invoke<string | null>('save_file', {
+        suggestedName,
+        data: toBase64(bytes),
+        extension,
+        filterName,
       });
     },
   };

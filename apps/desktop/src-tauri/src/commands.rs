@@ -1,6 +1,6 @@
 //! The entire Rust surface of Stream Desktop.
 //!
-//! Seven commands, no domain logic. Every rule about notes, spaces, ops, clocks
+//! Eleven commands, no domain logic. Every rule about notes, spaces, ops, clocks
 //! and sync lives in TypeScript and is shared with the web build, so the desktop
 //! shell cannot drift from the product.
 //!
@@ -50,6 +50,64 @@ pub fn db_save(app: AppHandle, data: String) -> Result<(), CmdError> {
         .map_err(|error| CmdError::new("corrupt", format!("数据库数据无法解码：{error}")))?;
     let path = storage::db_path(&app)?;
     storage::write_atomic(&path, &bytes)
+}
+
+/// Writes one attachment's bytes beside the database, atomically.
+///
+/// A missing file is not an error on delete or read: synced rows can outlive the
+/// bytes on a device that never downloaded them.
+#[tauri::command]
+pub fn attachment_save(app: AppHandle, id: String, data: String) -> Result<(), CmdError> {
+    let bytes = STANDARD
+        .decode(data)
+        .map_err(|error| CmdError::new("corrupt", format!("附件数据无法解码：{error}")))?;
+    let dir = storage::data_dir(&app)?;
+    storage::write_attachment(&dir, &id, &bytes)
+}
+
+#[tauri::command]
+pub fn attachment_read(app: AppHandle, id: String) -> Result<Option<String>, CmdError> {
+    let dir = storage::data_dir(&app)?;
+    Ok(storage::read_attachment(&dir, &id)?.map(|bytes| STANDARD.encode(bytes)))
+}
+
+#[tauri::command]
+pub fn attachment_delete(app: AppHandle, id: String) -> Result<(), CmdError> {
+    let dir = storage::data_dir(&app)?;
+    storage::delete_attachment(&dir, &id)
+}
+
+/// Saves an arbitrary file the user names — an exported note, for example.
+///
+/// Kept separate from `save_backup` because the filter differs: a note export
+/// must not offer ".sqlite" in the dialog, and a backup must not offer ".md".
+#[tauri::command]
+pub async fn save_file(
+    app: AppHandle,
+    suggested_name: String,
+    data: String,
+    extension: String,
+    filter_name: String,
+) -> Result<Option<String>, CmdError> {
+    let bytes = STANDARD
+        .decode(data)
+        .map_err(|error| CmdError::new("corrupt", format!("导出数据无法解码：{error}")))?;
+
+    let chosen = app
+        .dialog()
+        .file()
+        .set_file_name(&suggested_name)
+        .add_filter(&filter_name, &[extension.as_str()])
+        .blocking_save_file();
+
+    let Some(file_path) = chosen else {
+        return Ok(None);
+    };
+    let path = file_path
+        .into_path()
+        .map_err(|error| CmdError::io(format!("无法解析所选路径：{error}")))?;
+    storage::write_atomic(&path, &bytes)?;
+    Ok(Some(path.to_string_lossy().into_owned()))
 }
 
 #[tauri::command]

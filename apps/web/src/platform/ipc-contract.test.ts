@@ -39,6 +39,10 @@ const CONTRACT: Record<string, string[]> = {
   keychain_set: ['name', 'secret'],
   keychain_delete: ['name'],
   save_backup: ['suggested_name', 'data'],
+  save_file: ['suggested_name', 'data', 'extension', 'filter_name'],
+  attachment_save: ['id', 'data'],
+  attachment_read: ['id'],
+  attachment_delete: ['id'],
 };
 
 /** Splits on commas that are not inside brackets. */

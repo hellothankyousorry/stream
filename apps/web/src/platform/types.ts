@@ -31,6 +31,38 @@ export interface DatabaseBackend {
   persist(driver: SqlDriver): Promise<void>;
 }
 
+export interface AttachmentRef {
+  id: string;
+  name: string;
+  mime: string;
+  bytes: number;
+}
+
+/**
+ * Where attachment bytes live on this platform.
+ *
+ * The database stores *metadata* only (name, mime, size, hash, blob key), which
+ * is what syncs. Bytes are the platform's business: IndexedDB in the browser, a
+ * file under the app data directory on the desktop. Keeping that split means a
+ * note's Markdown is identical in both builds and neither grows a second copy of
+ * the attachment model.
+ *
+ * `url` returns something an `<img>` can use, or `null` when this device does not
+ * have the bytes — a synced reference without bytes is a real state (the other
+ * device uploaded the metadata first), and the UI must say so rather than show a
+ * broken image with no explanation.
+ */
+export interface AttachmentStore {
+  /** Where the bytes actually are, for diagnostics. */
+  describe(): string;
+  put(input: { id: string; bytes: Uint8Array }): Promise<void>;
+  bytes(id: string): Promise<Uint8Array | null>;
+  url(id: string): Promise<string | null>;
+  remove(id: string): Promise<void>;
+  /** Frees an object URL returned by `url`. No-op where URLs are not created. */
+  release(url: string): void;
+}
+
 export interface AppPlatform {
   readonly kind: PlatformKind;
   /** Human-readable name of the runtime, used in diagnostics. */
@@ -38,6 +70,7 @@ export interface AppPlatform {
   /** Where long-lived device secrets go on this platform. */
   createVault(): Promise<SecretVault>;
   readonly database: DatabaseBackend;
+  readonly attachments: AttachmentStore;
   /**
    * Writes a copy of the database bytes wherever the user says.
    *
@@ -45,4 +78,10 @@ export interface AppPlatform {
    * which is not an error and must not be reported as one.
    */
   saveBackup(bytes: Uint8Array, suggestedName: string): Promise<string | null>;
+  /**
+   * Saves an arbitrary file (an exported note, for example).
+   *
+   * Same contract as `saveBackup`: a cancelled dialog is `null`, not a failure.
+   */
+  saveFile(bytes: Uint8Array, suggestedName: string, mime: string): Promise<string | null>;
 }
