@@ -135,6 +135,8 @@ prettier --check → eslint → tsc --noEmit → vitest run → build
 - **平台差异只能出现在 `apps/web/src/platform/` 一处。** 其它地方出现 `isDesktop()` 分支（除了给用户看不同文案）视为设计错误。
 - **脚本不能把 `cwd` 当仓库根。** npm 跑 workspace 脚本时把 cwd 设成包目录，用 `join(process.cwd(), 'apps', ...)` 就会把前缀拼两次。脚本里的路径一律从 `import.meta.url` 推导（见 `apps/desktop/scripts/paths.mjs`）。回归测试要**跨 cwd 比较结果**，断言固定字符串测不出这类 bug。
 - **跨 IPC 的调用没有类型检查，必须显式测试。** `invoke('db_save', { ... })` 与 Rust 的 `pub fn db_save(app, data: String)` 之间编译器一句话都说不上，参数名或编码写错时两边都能编译通过、第一次运行时才炸。新增或改动命令时同步改 `apps/web/src/platform/ipc-contract.test.ts`（读 Rust 源码对照参数名与 `generate_handler!` 注册集合）。
+- **不为了「让它跑起来」而降低安全配置。** 首例是 Chromium 沙箱：本仓库的自动化上下文里 WebView2 起不来，`--no-sandbox` 能让它通过，但它**不是**产品配置（ADR-0022）。判断方法：先问「换个启动方式还失败吗」（Explorer 启动正常就说明是环境），再决定改环境还是改产品。禁用安全机制的参数只允许出现在诊断脚本里，并由测试守住。
+- **排查启动类问题时分开变量。** 两个参数一起加、然后说「加了就好了」，回答不了「哪个必要」。`apps/desktop/scripts/sandbox-probe.mjs` 就是为此存在的：一次只改一个变量，每组独立清理状态。
 
 ## 8. 文档即代码
 

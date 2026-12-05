@@ -93,22 +93,16 @@ ld.exe: .rsrc merge failure: multiple non-default manifests
     `cmd db_save 371372 chars base64`；
   - 第二次启动被单实例插件拒绝并退出（只剩 1 个进程）。
 
-**但有一个前提必须一起说：本机需要加 `--no-sandbox` 才能跑。**
-
-不加时：进程存活、窗口存在（标题 `Stream`、`Responding = True`），但**一个
-`msedgewebview2.exe` 子进程都没有**，`setup` 从不执行。加
-`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--no-sandbox --disable-gpu"` 后 WebView2 起来
-6 个进程、`setup` 执行、链路全通。**结论：这台机器上 Chromium 的沙箱无法初始化**，
-这是环境限制，与代码无关 —— 正常用户桌面不需要这个参数，所以它**不能**成为默认值；
-`smoke.mjs` 在使用该变量时会额外打印一行提示，避免一次带 `--no-sandbox` 的 PASS
-被当成常规配置下的验证。
+**先说清楚一个容易误读的前提：`--no-sandbox` 只对「本仓库的自动化执行上下文」必要。**
+同一台机器、同一个 exe，由 Explorer 启动（等同用户双击）时**不需要任何浏览器参数**即可
+跑通同一条链路（§2.6 有对照表）。所以这不是产品缺陷，也不能把这个参数写进产品配置。
 
 **仍未执行：**
 
 - `npm run desktop:dev`（开发模式）。
 - NSIS 安装包：打包器要从 GitHub 下载，本机网络不通。`--no-bundle` 只出裸 `.exe`。
 
-**在没有 `--no-sandbox` 的正常桌面上应当复核的三件事**：
+**在正常桌面上应当复核的三件事**：
 
 1. `npm run desktop:smoke` **不加任何环境变量**通过（退出码 0）；
 2. `%APPDATA%\app.stream.desktop\stream.sqlite` 是合法 SQLite，
@@ -123,16 +117,21 @@ ld.exe: .rsrc merge failure: multiple non-default manifests
 与 `explorer.exe` 同属一个 session、窗口标题正常且 `Responding = True`。
 换句话说窗口在、消息循环在跑。
 
-真正的因果链是：
+真正的因果链（2026-12-05 重新实测后修正）：
 
 ```
-Chromium 沙箱初始化失败
-  → WebView2 浏览器进程根本没起来（msedgewebview2.exe 数量 = 0）
+Chromium 子进程被拒绝（ERROR_ACCESS_DENIED = 5）
+  → GPU 进程连续失败 9 次，浏览器进程自行退出
+    FATAL:gpu_data_manager_impl_private.cc:436] GPU process isn't usable. Goodbye.
   → 外壳卡在"创建 web view"这一步，事件循环从未开始
   → RunEvent::Ready 从未发生（它挂在 Event::NewEvents(StartCause::Init)，
     tauri-runtime-wry/src/lib.rs:4313）
   → setup 从未执行
 ```
+
+注：先前写的「`msedgewebview2.exe` 数量 = 0」只是某一刻的采样。按 500 ms 采样看到的是
+**它起来了（4 个进程，8 ms 时出现）然后全部退出**，这比「起不来」更准确，也是后来能用
+Chromium 自身日志定位的原因。
 
 能被区分开，靠的是 `diagnostics::boot()`：它在解析任何 Tauri 路径**之前**把一行
 `run() entered` / `setup entered` 写进 `%TEMP%\stream-boot.log`。数据目录那条路径
@@ -158,6 +157,80 @@ C:\...\stream\apps\desktop\apps\desktop\src-tauri\target\release\stream-desktop.
 回归测试 `scripts/paths.test.mjs` 的重点不是断言某个固定字符串 —— 那个错答案只在 cwd
 不同时出现，固定字符串断言照样通过。它分别在**仓库根、workspace、`packages/`** 各起一个
 node 进程运行解析器，要求三者结果相同。把旧实现塞回去，这三条里只有这一条会红。
+
+### 2.6 WebView2 为什么在自动化上下文里起不来（对照实验）
+
+`npm run desktop:probe -- <label> --args "<参数>"` 每次都会把应用数据目录与 WebView2 配置
+目录移开（不删除，放到 `.sandbox-probe/_previous/`），然后启动一次并记录全过程。
+四组对照（2026-12-05，本机，同一个 exe）：
+
+| 组  | `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` | WebView2 峰值                  | `setup` | SQLite               | 判定     |
+| --- | --------------------------------------- | ------------------------------ | ------- | -------------------- | -------- |
+| A   | _(不设置)_                              | 4（8 ms 就出现，随后全部退出） | 否      | 否                   | FAIL     |
+| B   | `--disable-gpu`                         | 3                              | 否      | 否                   | FAIL     |
+| C   | `--no-sandbox`                          | 6                              | **是**  | **是**，278 528 字节 | **PASS** |
+| D   | `--no-sandbox --disable-gpu`            | 6                              | 是      | 是                   | PASS     |
+| E   | `--disable-gpu-sandbox`                 | 5                              | 否      | 否                   | FAIL     |
+
+结论：**`--no-sandbox` 是唯一的必要条件，也是充分条件；`--disable-gpu` 与结果无关。**
+之前把两个参数一起加，是没有分离变量的结果 —— 它掩盖了「哪些必要」这个问题。
+
+**同一台机器、同一个 exe，换成用户方式启动就不需要参数：**
+
+| 启动方式                                       | 注入的 `tsbx.dll` | 在 Job Object 内          | WebView2                  | `setup` | SQLite |
+| ---------------------------------------------- | ----------------- | ------------------------- | ------------------------- | ------- | ------ |
+| 本仓库的自动化上下文（bash / PowerShell 工具） | **有**            | 是（`KILL_ON_JOB_CLOSE`） | 起后即退（`exit_code=5`） | 否      | 否     |
+| Explorer 启动（等同双击）                      | 无                | 否                        | 6 个进程正常              | **是**  | **是** |
+
+`node apps/desktop/scripts/sandbox-probe.mjs default --launch explorer` 复现后者，结果为
+`verdict: PASS`。
+
+**崩溃现场**（由 `--enable-logging --v=1 --log-file=…` 取得，原始日志见
+`.sandbox-probe/F/chrome.log`）：
+
+```
+[Browser Side: New Process Found] pid: 19384, type: kUtilityProcess
+[Child Process Crashed]
+ERROR:content\browser\gpu\gpu_process_host.cc:1114] GPU process exited unexpectedly: exit_code=5
+WARNING:content\browser\gpu\gpu_process_host.cc:1576] The GPU process has crashed 9 time(s)
+FATAL:content\browser\gpu\gpu_data_manager_impl_private.cc:436] GPU process isn't usable. Goodbye.
+```
+
+`exit_code=5` 是 Win32 的 `ERROR_ACCESS_DENIED`。子进程**确实被创建了**（有 pid），随后在
+自身初始化阶段被拒绝并退出；Chromium 修不好 GPU 进程时会主动结束浏览器进程，于是窗口还在、
+`setup` 永远等不到。
+
+`--disable-gpu-sandbox` 单独使用时 GPU 不再死，但 network service 与 utility 进程继续崩
+（`Network service crashed or was terminated, restarting service.`），说明**失败点在「创建
+任何沙箱化子进程」**，与 GPU 无关。
+
+**这是环境限制，不是产品问题**，由三点确认：同一二进制在 Explorer 下无需参数即可通过；
+Playwright 自带的 Chromium 在同一上下文里 `chromiumSandbox: true` 也崩溃（`Target crashed`），
+`false` 正常 —— 换一个完全不同的 Chromium 宿主同样复现。
+
+**仍未被证明的一环**：上下文里到底是 Job 成员身份还是被注入的 `tsbx.dll`
+（`WorkBuddy\...\sandbox\5.12.11\tsbx.dll`）导致拒绝，没有分离成功 —— 带
+`CREATE_BREAKAWAY_FROM_JOB` 启动后实测子进程**仍在 Job 内**（`IsProcessInJob=True`），
+所以没法用「脱离 Job」做隔离实验。两者都属开发环境，不影响发布判断，但也**不算查清**。
+
+### 2.7 关于 `--no-sandbox` 的硬规则
+
+它**不是**产品配置的一部分，也不作为发布方案（ADR-0022）：
+
+- `tauri.conf.json` 没有 `additionalBrowserArgs`，Rust 侧不拼这类字符串；
+- 只有诊断脚本 `sandbox-probe.mjs` 会设置它，且运行时会打印「这一轮不是常规配置」；
+- `no-sandbox-guard.test.mjs` 扫描配置、Rust 源码与脚本，固化参数即失败；
+- `smoke.mjs` 的退出码语义：**1 = 产品有问题，2 = 当前上下文跑不了 WebView2，
+  3 = 磁盘上已有数据库且本次没写（什么都没验证到，不是产品失败也不是环境失败）**。
+
+**一个差点被自己的脚本骗过的例子**：修完 `--no-sandbox` 后，`npm run desktop:smoke` 在
+**不加任何参数**的自动化上下文里报了 PASS —— 因为上一轮实验留下的 `stream.sqlite` 还在，
+而旧脚本只检查「磁盘上存在合法 SQLite」。那是一次假绿：它声称写盘路径在沙箱开启时能工作，
+而那条路径当时一次都没执行过。现在脚本要求文件的修改时间晚于本次启动，否则以退出码 3 拒绝
+给出结论。
+
+确实需要在受限上下文里做完整验证时，正确姿势是**显式**设置变量并在结论里标注降级，
+或改用 `--launch explorer` 在真实桌面启动 —— 而不是把它写进默认值。
 
 ## 3. Rust 侧只有七个命令
 

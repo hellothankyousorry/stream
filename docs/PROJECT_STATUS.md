@@ -6,30 +6,36 @@
 ## 1. 一句话
 
 Stream Desktop 现在是一个**能构建、也能跑起来的真桌面应用**（Tauri 2 + WebView2，6.9 MB 单文件 exe）：
-`npm run desktop:smoke` 已跑通整条数据链路（前端启动 → `invoke` → 原子写 → 磁盘上出现合法 SQLite），
-设备密钥交给 **Windows 凭据管理器 + 本机密文文件**保护，业务代码与 Web 版**是同一份**。
-钥匙串、加密密钥库、文件原子写在**真实 Windows API 上**有 20 个测试通过。
-唯一的前提：**本机需要给 WebView2 加 `--no-sandbox`**，因为这台机器上 Chromium 沙箱无法初始化
-（见 §4.2）；正常用户桌面不需要它，所以它不是默认值。
+**默认配置**下（用户双击启动）已跑通整条数据链路（前端启动 → `invoke` → 原子写 → 磁盘上出现
+合法 SQLite），设备密钥交给 **Windows 凭据管理器 + 本机密文文件**保护，业务代码与 Web 版
+**是同一份**。钥匙串、加密密钥库、文件原子写在**真实 Windows API 上**有 20 个测试通过。
+
+`--no-sandbox` **不是产品配置**：它只在本仓库的自动化执行上下文（Job Object + 注入的
+`tsbx.dll`）里必要，那里 Chromium 的子进程被拒绝（`ERROR_ACCESS_DENIED`），浏览器自毁。
+同一 exe 由 Explorer 启动无需任何参数。对照实验与未解之地见 §4.2、`DESKTOP.md` §2.6 与
+ADR-0022。
 
 2026-12-05 还修掉了两个只有跑到那一步才会发作的 bug：冒烟脚本的路径重复拼接、
 `invoke` 的参数名与编码不匹配（见 §4.3）。
 
 ## 2. 验证结果（本次实际执行）
 
-| 检查                                                | 结果                                                           |
-| --------------------------------------------------- | -------------------------------------------------------------- |
-| Prettier                                            | 通过（`All matched files use Prettier code style!`）           |
-| ESLint（type-aware，0 warning/error）               | 通过（exit 0）                                                 |
-| `tsc --noEmit`（strict + noUncheckedIndexedAccess） | 通过                                                           |
-| 全量测试 `npm run test`                             | **265 passed / 21 files**（本次修复 +20）                      |
-| 同步专项 `npm run test:sync`                        | **157 passed / 12 files**                                      |
-| 浏览器 E2E `npm run test:e2e`                       | **5 passed**（串行）                                           |
-| 桌面原生 `npm run desktop:test`（`cargo test`）     | **20 passed**（真实凭据管理器 + 真实文件）                     |
-| 桌面构建 `npx tauri build --no-bundle`              | **成功**：`stream-desktop.exe` 6.9 MB                          |
-| 桌面冒烟 `npm run desktop:smoke`                    | **通过（退出码 0）**：需给 WebView2 加 `--no-sandbox`，见 §4.2 |
-| Web 构建 `npm run build`                            | 通过（js 1.09 MB / gzip 约 379 KB，wasm 688 KB）               |
-| 依赖漏洞审计 `npm run security`                     | **本次未能执行**：registry 审计端点 502/timeout，见 §2.1       |
+| 检查                                                | 结果                                                             |
+| --------------------------------------------------- | ---------------------------------------------------------------- |
+| Prettier                                            | 通过（`All matched files use Prettier code style!`）             |
+| ESLint（type-aware，0 warning/error）               | 通过（exit 0）                                                   |
+| `tsc --noEmit`（strict + noUncheckedIndexedAccess） | 通过                                                             |
+| 全量测试 `npm run test`                             | **269 passed / 22 files**（+24：路径 7、IPC 13、沙箱守卫 4）     |
+| 同步专项 `npm run test:sync`                        | **157 passed / 12 files**                                        |
+| 浏览器 E2E `npm run test:e2e`                       | **5 passed**（串行）                                             |
+| 桌面原生 `npm run desktop:test`（`cargo test`）     | **20 passed**（真实凭据管理器 + 真实文件）                       |
+| 桌面构建 `npx tauri build --no-bundle`              | **成功**：`stream-desktop.exe` 6.9 MB                            |
+| 桌面启动（默认配置，用户方式）                      | **PASS**：WebView2 6 进程、`setup` 是、SQLite 278 528 字节，§4.2 |
+| 沙箱参数对照 A–E                                    | 结论：`--no-sandbox` 必要且充分，`--disable-gpu` 无关，§4.2      |
+| 桌面冒烟 `npm run desktop:smoke`（本仓库上下文）    | **退出码 2**（干净状态）；**退出码 3**（陈旧状态，拒绝给结论）   |
+| 沙箱守卫 `no-sandbox-guard.test.mjs`                | **4 passed**：固化 `--no-sandbox` 即失败（已注回验证）           |
+| Web 构建 `npm run build`                            | 通过（js 1.09 MB / gzip 约 379 KB，wasm 688 KB）                 |
+| 依赖漏洞审计 `npm run security`                     | **本次未能执行**：registry 审计端点 502/timeout，见 §2.1         |
 
 ### 2.1 依赖审计
 
@@ -80,37 +86,55 @@ Stream Desktop 现在是一个**能构建、也能跑起来的真桌面应用**�
    **模拟「临时文件写一半就崩」后旧库仍可读**、自动创建目标目录。
 5. **进程启动**：exe 启动后存活，创建窗口（`MainWindowHandle` 非 0），拉起 WebView2 子进程。
 
-### 4.2 前端数据链路：已验证，但本机需要 `--no-sandbox`
+### 4.2 WebView2 启动失败：四组对照实验的结论
 
-**验证结果**（`npm run desktop:smoke` + `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--no-sandbox --disable-gpu"`）：
+**默认配置（不加任何参数）在用户方式启动下是正常的。** 用
+`node apps/desktop/scripts/sandbox-probe.mjs default --launch explorer` 复现：
 
 ```
-ok  build artifact present: 6.9 MB
-ok  process alive after 5000 ms
-ok  database written: 272 KB, valid SQLite header
-ok  second launch refused and exited (single instance)
-PASS  desktop smoke: build artifact, window process, atomic write, single instance
+webview2 peak    : 6
+setup reached    : yes
+sqlite           : yes, 278528 bytes, valid header
+probe            : run() entered -> setup entered
+verdict          : PASS
 ```
 
-磁盘上：`stream.sqlite` 278,528 字节（文件头 `SQLite format 3`）、`vault.bin` 321 字节；
-`stream.log`：`shell started` → `cmd db_load` → `cmd keychain_set` → `cmd db_save 371372 chars base64`。
-也就是说：共享前端包在 WebView2 里跑起来了、平台探测生效、`invoke` 到达 Rust、原子写落盘。
+四组对照（同一个 exe，本仓库的自动化上下文，每组独立清理状态）：
 
-**前提与边界**：不加这个环境变量时，进程活着、窗口在（标题 `Stream`、`Responding = True`），
-但 `msedgewebview2.exe` 子进程数为 0，`setup` 不执行。加上它就有 6 个 WebView2 进程且链路全通。
-所以本机的阻塞是 **Chromium 沙箱无法初始化**，不是 Tauri 事件循环、也不是代码。
-`--no-sandbox` 会关闭渲染进程沙箱，**不能**作为产品默认值，`smoke.mjs` 在检测到它时会额外
-打印一行提示。正常用户桌面上应当不加任何变量直接通过。
+| 组  | 参数                         | WebView2 峰值                | `setup` | SQLite | 判定     |
+| --- | ---------------------------- | ---------------------------- | ------- | ------ | -------- |
+| A   | _(不设置)_                   | 4（8 ms 出现，随后全部退出） | 否      | 否     | FAIL     |
+| B   | `--disable-gpu`              | 3                            | 否      | 否     | FAIL     |
+| C   | `--no-sandbox`               | 6                            | 是      | 是     | **PASS** |
+| D   | `--no-sandbox --disable-gpu` | 6                            | 是      | 是     | PASS     |
+| E   | `--disable-gpu-sandbox`      | 5                            | 否      | 否     | FAIL     |
 
-**一次被推翻的诊断**：先前写的是「从非交互窗口站启动，收不到 `Ready`」。这是错的 ——
-`[Environment]::UserInteractive = True`、与 `explorer.exe` 同 session、窗口正常响应。
-真正因果链是「沙箱失败 → WebView2 未启动 → 外壳卡在创建 web view → 事件循环未开始 →
-`Ready` 未触发 → `setup` 未执行」。区分它靠的是新增的 `diagnostics::boot()`：在解析任何
-Tauri 路径之前写一行到 `%TEMP%\stream-boot.log`；只靠「数据目录不存在」区分不了
-「`setup` 没跑」与「`setup` 跑了但数据目录解析失败」。细节见 `DESKTOP.md` §2.4.1。
+**`--no-sandbox` 是唯一必要且充分的参数；`--disable-gpu` 与结果无关。** 之前两个参数一起加
+掩盖了这个问题。
+
+**失败现场**（Chromium 自身日志，`--enable-logging --v=1`）：
+
+```
+[Child Process Crashed]
+ERROR:gpu_process_host.cc:1114] GPU process exited unexpectedly: exit_code=5
+WARNING:gpu_process_host.cc:1576] The GPU process has crashed 9 time(s)
+FATAL:gpu_data_manager_impl_private.cc:436] GPU process isn't usable. Goodbye.
+```
+
+`exit_code=5` = `ERROR_ACCESS_DENIED`。子进程被创建后在自己初始化时被拒绝；Chromium 在 GPU
+进程连败后主动结束浏览器进程，于是窗口还在而 `setup` 等不到。`--disable-gpu-sandbox` 单独用时
+GPU 不死，但 network service / utility 继续崩，说明失败点是**创建任何沙箱化子进程**。
+
+**为什么是环境而不是产品**：同一二进制由 Explorer 启动无需参数即通过；Playwright 自带
+Chromium 在同一上下文里 `chromiumSandbox: true` 同样崩溃、`false` 正常（不同宿主、同样复现）。
+该上下文把进程放进 `KILL_ON_JOB_CLOSE` 的 Job Object 并注入
+`tsbx.dll`（`WorkBuddy\...\sandbox\5.12.11\tsbx.dll`），Explorer 启动的实例两者都没有。
+
+**未解决**：Job 成员身份与注入 DLL 这两个候选原因没能分离 —— 带
+`CREATE_BREAKAWAY_FROM_JOB` 启动后实测子进程**仍在 Job 内**（`IsProcessInJob=True`），
+无法做「脱离 Job」的隔离实验。两者都属开发环境，不影响发布判断，但**不算查清**。
 
 **仍未执行**：`npm run desktop:dev`、NSIS 安装包（打包器要从 GitHub 下载，本机网络不通）。
-`--no-sandbox` 下的 PASS 也**不能**说明「沙箱开启时同样通过」—— 沙箱本身没有被验证过。
 
 ### 4.3 2026-12-05 修掉的两个问题（都会在这一步真实发作）
 
