@@ -16,6 +16,8 @@ apps/*/dist/
 # Playwright
 .playwright/
 test-results/
+# Raw evidence from apps/desktop/scripts/sandbox-probe.mjs (diagnostics, not source).
+.sandbox-probe/
 playwright-report/
 blob-report/
 

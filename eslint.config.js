@@ -16,6 +16,9 @@ export default tseslint.config(
       // meaningfully lint.
       '**/src-tauri/target/**',
       '**/src-tauri/gen/**',
+      // Raw evidence written by apps/desktop/scripts/sandbox-probe.mjs, including
+      // throwaway scripts used during an investigation. Gitignored, not source.
+      '**/.sandbox-probe/**',
     ],
   },
   js.configs.recommended,
