@@ -1,4 +1,5 @@
 import type {
+  Attachment,
   Capture,
   Connector,
   FeedItem,
@@ -9,6 +10,7 @@ import type {
   Settings,
   Space,
   Source,
+  CreateAttachmentInput,
 } from './entities/index.js';
 import type { VectorClock } from './sync-types.js';
 
@@ -71,6 +73,14 @@ export interface StreamStore {
   createNote(input: CreateNoteInput): Promise<NoteEntry>;
   listNotes(): Promise<NoteEntry[]>;
   updateNote(nodeId: string, patch: { title?: string; text?: string }): Promise<void>;
+
+  /**
+   * Attachment *metadata*. Bytes live on the platform (see AppPlatform), so a
+   * row can arrive from sync before its bytes do — the UI must tolerate that.
+   */
+  createAttachment(input: CreateAttachmentInput): Promise<Attachment>;
+  listAttachments(nodeId: string): Promise<Attachment[]>;
+  deleteAttachment(id: string): Promise<void>;
 
   listRelations(nodeId: string): Promise<Relation[]>;
   createRelation(input: { fromNodeId: string; toNodeId: string; kind?: string }): Promise<Relation>;

@@ -276,6 +276,8 @@ export function makeAttachment(input: AttachmentInput, ctx: FactoryContext = {})
   return attachmentSchema.parse({ ...metaFor(ctx), ...input });
 }
 
+export type CreateAttachmentInput = AttachmentInput;
+
 /* ------------------------------------------------------------------ */
 /* Templates & fields                                                 */
 /* ------------------------------------------------------------------ */
