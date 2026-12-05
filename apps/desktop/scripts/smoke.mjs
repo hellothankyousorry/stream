@@ -29,25 +29,19 @@
  *              there. The build is fine; this machine cannot run it.
  *
  * Usage: node apps/desktop/scripts/smoke.mjs
+ *        npm run desktop:smoke            (from the repo root)
+ *
+ * Both work. Paths come from `paths.mjs`, which derives them from this file's
+ * location — NOT from `process.cwd()`. npm runs workspace scripts with cwd set to
+ * the workspace (`apps/desktop`), so a cwd-relative prefix was applied twice and
+ * the script looked for `apps/desktop/apps/desktop/src-tauri/...`.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { dataDir, executablePath, REPO_ROOT } from './paths.mjs';
 
-const EXE = join(
-  process.cwd(),
-  'apps',
-  'desktop',
-  'src-tauri',
-  'target',
-  'release',
-  'stream-desktop.exe',
-);
-// Tauri resolves the data directory through the Win32 known-folder API, which
-// ignores an APPDATA override, so this is the real location the app uses.
-const DATA_DIR = join(process.env.APPDATA ?? '', 'app.stream.desktop');
-const DB = join(DATA_DIR, 'stream.sqlite');
-const LOG = join(DATA_DIR, 'stream.log');
+const EXE = executablePath();
 const SQLITE_HEADER = 'SQLite format 3\0';
 
 function fail(message, code = 1) {
@@ -61,12 +55,39 @@ function ok(message) {
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-if (!existsSync(EXE)) fail(`no build artifact at ${EXE}\n      run: npm run desktop:build`);
+const DATA_DIR = dataDir();
+if (!DATA_DIR) fail('APPDATA is not set, so the app data directory cannot be located');
+const DB = join(DATA_DIR, 'stream.sqlite');
+const LOG = join(DATA_DIR, 'stream.log');
+
+if (!existsSync(EXE)) {
+  // Printing where it looked, and where the repo is, turns "no artifact" into
+  // something diagnosable: the first question is always whether the path was
+  // wrong or the build was never run.
+  fail(
+    [
+      `no build artifact at ${EXE}`,
+      `      repo root: ${REPO_ROOT}`,
+      '      run: npm run desktop:build',
+      '      (if you build with CARGO_TARGET_DIR, point this script at it too)',
+    ].join('\n'),
+  );
+}
 const size = statSync(EXE).size;
 if (size < 1_000_000) fail(`executable is suspiciously small (${size} bytes)`);
 ok(`build artifact present: ${(size / 1024 / 1024).toFixed(1)} MB`);
 
 const hadDatabase = existsSync(DB);
+
+// A pass obtained with the sandbox disabled still proves the data path, but it is
+// not the configuration a user runs. Saying so out loud beats letting the
+// transcript read like an ordinary run.
+if ((process.env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS ?? '').includes('--no-sandbox')) {
+  console.error(
+    'note  WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS disables the Chromium sandbox.\n' +
+      '      The data path is real, but this is not a normal end-user configuration.',
+  );
+}
 
 // `windowsHide` is off on purpose: the app has to create a real window, and
 // hiding it is exactly the difference between "launched" and "launched a window".
@@ -76,6 +97,20 @@ let exited = null;
 child.on('exit', (code, signal) => {
   exited = { code, signal };
 });
+
+// The shell has to stay alive for the single-instance assertion at the end, so it
+// is stopped on every exit path rather than at one point in the middle.
+let stopped = false;
+const stop = () => {
+  if (stopped) return;
+  stopped = true;
+  try {
+    child.kill();
+  } catch {
+    // Already gone.
+  }
+};
+process.on('exit', stop);
 
 const BOOT_GRACE_MS = 5_000;
 await wait(BOOT_GRACE_MS);
@@ -100,18 +135,21 @@ while (Date.now() - started < DEADLINE_MS) {
   await wait(500);
 }
 
-child.kill();
-
 if (header !== SQLITE_HEADER) {
   if (!existsSync(LOG)) {
     fail(
       [
-        'the shell never reached its setup hook, so nothing could be persisted.',
+        'the shell started but never reached its setup hook, so nothing was persisted.',
         `      process stayed alive for ${DEADLINE_MS} ms but wrote no ${LOG}.`,
-        '      cause: this session cannot drive a Tauri event loop. Tauri calls',
-        '      `setup` only when the event loop reports Ready, and a process started',
-        '      in a non-interactive window station never reports it. The build is',
-        '      fine — run this script from an interactive desktop session instead.',
+        '      cause: the shell never got past creating its web view, so the event',
+        '      loop never began — and Tauri calls `setup` on the first event-loop',
+        '      tick (`RunEvent::Ready`), not before. Common reasons:',
+        '        - the WebView2 runtime is missing or will not start',
+        '        - Chromium cannot initialise its sandbox here (containers, some CI).',
+        '      While the app runs, `msedgewebview2.exe` processes should exist; if',
+        '      there are none, WebView2 is the problem, not this build. In a',
+        '      sandbox-hostile container, try:',
+        '        WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--no-sandbox --disable-gpu"',
       ].join('\n'),
       2,
     );
@@ -129,18 +167,33 @@ const bytes = statSync(DB).size;
 if (bytes < 4096) fail(`database is only ${bytes} bytes, expected a seeded database`);
 ok(`database written: ${(bytes / 1024).toFixed(0)} KB, valid SQLite header`);
 
-// A second launch must not open a second window on the same file: the
-// single-instance plugin focuses the first one instead.
+// A second launch must be refused, not joined: two processes writing one SQLite
+// file is the single thing this storage design must never allow.
+//
+// The first instance therefore has to still be running here. It used to be killed
+// just above, which meant the "second launch" was really the only launch and this
+// assertion could never do anything but report that the test had cleaned up.
 const second = spawn(EXE, [], { stdio: 'ignore', windowsHide: false });
-await wait(4_000);
+await wait(6_000);
 const secondExited = second.exitCode !== null;
 if (!secondExited) second.kill();
-ok(`second launch ${secondExited ? 'refused and exited' : 'was terminated by the test'}`);
+if (!secondExited) {
+  fail(
+    [
+      'a second launch stayed alive while the first was running.',
+      '      two processes on one SQLite file is the state the single-instance',
+      '      plugin exists to prevent; check that it is registered first.',
+    ].join('\n'),
+  );
+}
+ok('second launch refused and exited (single instance)');
 
 if (!hadDatabase) {
   console.error(`note  the database was created by this run and left in place for inspection`);
   console.error(`      delete ${DATA_DIR} for a clean first-run state`);
 }
+
+stop();
 
 console.error(
   '\nPASS  desktop smoke: build artifact, window process, atomic write, single instance',

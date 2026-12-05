@@ -39,7 +39,16 @@ export default defineConfig({
     ],
   },
   test: {
-    include: ['packages/**/*.test.ts', 'apps/**/*.test.ts', 'tests/**/*.test.ts'],
+    // `.test.mjs` is included for the plain-Node desktop scripts: they are not
+    // part of the TypeScript project (they run under bare `node`), so a `.ts` test
+    // could not import them without pulling `allowJs` into the compiler config for
+    // the whole repo.
+    include: [
+      'packages/**/*.test.ts',
+      'apps/**/*.test.ts',
+      'apps/**/*.test.mjs',
+      'tests/**/*.test.ts',
+    ],
     environment: 'node',
     reporters: ['default'],
     // Integration suites start a real HTTP server and a real SQLite file, so the
