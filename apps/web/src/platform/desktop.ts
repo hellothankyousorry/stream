@@ -79,20 +79,44 @@ async function resolveDataDir(): Promise<string> {
   return dataDir;
 }
 
+/**
+ * Base64, because the Rust side takes base64 and not a JSON array of numbers.
+ *
+ * A 4 MB database becomes a ~21 MB JSON array — megabytes of text to parse on
+ * every save — while base64 costs 33%. Chunked because
+ * `String.fromCharCode(...bytes)` overflows the argument limit somewhere around
+ * 100k entries, which is smaller than a real database.
+ */
+function toBase64(bytes: Uint8Array): string {
+  const CHUNK = 0x8000;
+  let binary = '';
+  for (let index = 0; index < bytes.length; index += CHUNK) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + CHUNK));
+  }
+  return btoa(binary);
+}
+
+function fromBase64(text: string): Uint8Array {
+  const binary = atob(text);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return bytes;
+}
+
 const database: DatabaseBackend = {
   describe(): string {
     return dataDir === null ? '本地数据目录' : dataDir;
   },
 
   async open(): Promise<SqlDriver> {
-    const stored = await invoke<number[] | null>('db_load');
-    const data = stored ? new Uint8Array(stored) : undefined;
+    const stored = await invoke<string | null>('db_load');
+    const data = stored ? fromBase64(stored) : undefined;
     return createSqlJsDriver({ data, locateFile: () => wasmUrl });
   },
 
   async persist(driver: SqlDriver): Promise<void> {
     const bytes = driver.export?.();
-    if (bytes) await invoke('db_save', { bytes: Array.from(bytes) });
+    if (bytes) await invoke('db_save', { data: toBase64(bytes) });
   },
 };
 
@@ -110,7 +134,7 @@ export function createDesktopPlatform(): AppPlatform {
       await resolveDataDir();
       return invoke<string | null>('save_backup', {
         suggestedName,
-        bytes: Array.from(bytes),
+        data: toBase64(bytes),
       });
     },
   };
