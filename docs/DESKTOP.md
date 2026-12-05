@@ -20,20 +20,25 @@
 
 ### 2.1 前置
 
-| 依赖                             | 说明                                                     |
-| -------------------------------- | -------------------------------------------------------- |
-| Rust（`x86_64-pc-windows-msvc`） | 通过 [rustup.rs](https://rustup.rs) 安装，默认工具链即可 |
-| Visual Studio Build Tools        | 勾选「使用 C++ 的桌面开发」（含 MSVC 与 Windows SDK）    |
-| WebView2 运行时                  | Windows 11 自带；本机已装 153.0.4234.32                  |
-| 磁盘                             | `target/` + 工具链约需 6–8 GB                            |
+| 依赖                                       | 说明                                                                                                             |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| Rust stable（`x86_64-pc-windows-gnu`）     | 本机没有 Visual Studio，因此不走 MSVC 目标；见 §2.3 的两样 binutils                                              |
+| MinGW-w64 binutils（`windres`、`dlltool`） | 不在 `rust-mingw` 里，必须能按名字在 PATH 上找到（§2.3）                                                         |
+| `cargo` / `rustc`                          | 通过 [rustup.rs](https://rustup.rs) 安装；npm 脚本不继承 rustup 的 shell 配置，必要时把 `~/.cargo/bin` 加进 PATH |
+| WebView2 运行时                            | Windows 11 自带；本机已装 153.0.4234.32                                                                          |
+| NSIS 3.13                                  | **不需要预装**：Tauri bundler 自己下载并校验（§3.1）                                                             |
+| 磁盘                                       | `target/` + 工具链约需 6–8 GB                                                                                    |
 
 ### 2.2 命令
 
 ```bash
 npm install
-npm run desktop:dev      # 开发：Vite 5173 + 原生窗口，热更新
-npm run desktop:build    # 正式构建
-npm run desktop:icons    # 从代码重新生成图标
+npm run desktop:dev              # 开发：Vite 5173 + 原生窗口，热更新
+npm run desktop:build            # 正式构建（含 bundle）
+npm run desktop:package          # 构建 + 校验安装包（缺工具链时第 0 秒报错，见 §3.1）
+npm run desktop:package:check    # 只校验现有安装包，不编译
+npm run desktop:lifecycle        # 真装、真升级、真卸载、真重装（§3.9）
+npm run desktop:icons            # 从代码重新生成图标
 ```
 
 产物：
@@ -71,6 +76,22 @@ linker = "C:\\path\\to\\mingw64\\bin\\gcc.exe"
 会让 release 链接阶段停住不动（实测：66 分钟只用了 6 分钟 CPU）。让 `dlltool`
 和 `windres` 通过 **PATH** 被按名字找到，是 rustc 与 tauri-winres 期望的方式。
 
+还有一个 GNU 特有的失败，只在 **debug** 构建里发作：
+
+```
+ld.exe: error: export ordinal too large: 95885
+```
+
+`crate-type` 含 `cdylib`（为将来的移动端准备），debug 下不裁剪符号时，MinGW 的导出序号上限
+（65535）会被撞穿；release 有 thin LTO 与 strip，没这个问题。因此桌面的 Rust 测试只跑库内单测：
+
+```bash
+cargo test --lib --manifest-path apps/desktop/src-tauri/Cargo.toml   # 20 个，真实凭据管理器
+```
+
+仓库里没有 `tests/` 集成目录，`--lib` 就是全部。将来若加集成测试，需要先给 GNU debug 构建
+处理导出序号（例如只在非测试构建启用 `cdylib`）。
+
 另一个 GNU 特有的警告，**可以忽略但不该忽视**：
 
 ```
@@ -83,15 +104,19 @@ ld.exe: .rsrc merge failure: multiple non-default manifests
 
 **已真实执行（2026-12-05）：**
 
-- `npx tauri build --no-bundle` 成功，产出 `stream-desktop.exe`（6.9 MB）；
+- `npm run desktop:package` 成功，产出 `bundle/nsis/Stream_0.1.0_x64-setup.exe`
+  （3,103,963 字节，SHA-256 `12767bd960d6abf75b9429591e1eda6f857d598b5f625dbfdadf14b2eab0a6ae`）；
+- `npx tauri build --no-bundle` 亦可用，只产出 `stream-desktop.exe`（6.9 MB，无安装能力）；
 - `cargo test` 覆盖文件原子写与**真实 Windows 凭据管理器**（见 §7）；
-- `npm run desktop:smoke` **通过（退出码 0）**，跑通了整条数据链路：
+- 以用户方式启动（`sandbox-probe.mjs default --launch explorer`）**跑通整条数据链路**：
   - 进程启动、窗口出现（标题 `Stream`）、`setup` 执行；
   - WebView2 加载共享前端包 → 打开数据库 → 播种 → `invoke`；
   - 磁盘上得到 `stream.sqlite`（272 KB，文件头 `SQLite format 3`）与 `vault.bin`；
   - `stream.log` 记录到 `shell started` → `cmd db_load` → `cmd keychain_set` →
     `cmd db_save 371372 chars base64`；
   - 第二次启动被单实例插件拒绝并退出（只剩 1 个进程）。
+- 同一份产物在**本仓库的自动化上下文**里直接启动时，`npm run desktop:smoke` 以退出码 **2** 结束
+  （环境起不了 WebView2，不是产品缺陷），加了 `--no-sandbox` 才是退出码 0 —— 那是降级配置。
 
 **先说清楚一个容易误读的前提：`--no-sandbox` 只对「本仓库的自动化执行上下文」必要。**
 同一台机器、同一个 exe，由 Explorer 启动（等同用户双击）时**不需要任何浏览器参数**即可
@@ -100,15 +125,16 @@ ld.exe: .rsrc merge failure: multiple non-default manifests
 **仍未执行：**
 
 - `npm run desktop:dev`（开发模式）。
-- NSIS 安装包：打包器要从 GitHub 下载，本机网络不通。`--no-bundle` 只出裸 `.exe`。
+- x86 / arm64 安装包（只做了 x64）。
+- 签名后的安装包（没有证书，见 §3.7）。
 
 **在正常桌面上应当复核的三件事**：
 
 1. `npm run desktop:smoke` **不加任何环境变量**通过（退出码 0）；
 2. `%APPDATA%\app.stream.desktop\stream.sqlite` 是合法 SQLite，
    `stream.log` 里有 `shell started` 与 `cmd db_load` / `cmd db_save`；
-3. 用「凭据管理器 → Windows 凭据」看到 `stream.desktop`，删掉它之后应用报
-   `foreign-profile` 而不是重新生成设备身份。
+3. 用「凭据管理器 → Windows 凭据」看到 `vault-key.stream.desktop`（条目名是
+   `{名字}.{服务}`，见 §5），删掉它之后应用报 `foreign-profile` 而不是重新生成设备身份。
 
 ### 2.4.1 一次被推翻的诊断（留作教训）
 
@@ -232,7 +258,175 @@ Playwright 自带的 Chromium 在同一上下文里 `chromiumSandbox: true` 也�
 确实需要在受限上下文里做完整验证时，正确姿势是**显式**设置变量并在结论里标注降级，
 或改用 `--launch explorer` 在真实桌面启动 —— 而不是把它写进默认值。
 
-## 3. Rust 侧只有七个命令
+## 3. 安装包与生命周期（Windows）
+
+这一节只讲**可安装的那份东西**：谁打的包、装到哪、怎么升级、卸载删什么、重装还能不能用。
+可执行文件本身的行为（窗口、IPC、原子写）在第 4 节之后。
+
+### 3.1 工具链从哪来，怎么验的
+
+用官方 bundler，不自己拼 NSIS 脚本：
+
+| 组件                    | 版本   | 来源                                                   | 校验                                                     |
+| ----------------------- | ------ | ------------------------------------------------------ | -------------------------------------------------------- |
+| Tauri CLI               | 2.13.0 | 仓库 devDependency（`@tauri-apps/cli`）                | lockfile                                                 |
+| `tauri-bundler`         | 2.11.0 | 由 CLI 内置；源码从 crates 镜像取来读常量              | crate 校验和                                             |
+| NSIS                    | 3.13   | SourceForge 官方项目 `nsis-3.13.zip`（2,363,925 字节） | SHA-1 `DB14F8AF…9B8E` **等于 bundler 源码里固定的值**    |
+| `makensis` / `NSIS.exe` | 3.13   | 同上 zip 内                                            | `NSIS.exe` SHA-1 `6D45D4E8…ECF2`（bundler 每次启动都验） |
+| `nsis_tauri_utils.dll`  | 0.6.1  | Tauri 官方 release 资产                                | zip SHA-256 `83AEDE92…DB96`；三个目标 DLL 各自 SHA-256   |
+
+为什么是这几个数字：`tauri-bundler` 源码把它们写死（`NSIS_SHA1`、`NSIS_EXE_SHA1`、
+`NSIS_PLUGINS[].sha256`），构建时逐个校验，不匹配就中止。本机验证的是**拿到的文件与这些
+常量逐字节一致**，所以镜像/代理只影响传输，不影响可信度。
+
+本机的两条弯路，值得记下来：
+
+1. GitHub 直连被出网代理 502 阻断。NSIS 改从 SourceForge 官方下载，SHA-1 与固定值一致；
+   Tauri 自己后来也重新下载了一份到 `%LOCALAPPDATA%\tauri\NSIS-3.13`，哈希相同。
+2. 插件包经代理取回后被 Windows Defender 判为“病毒或潜在垃圾软件”，**拒绝读取**。没有
+   添加任何排除项，改为不落盘做流式 SHA-256 校验：与官方固定值一致后，才在内存里解包，
+   逐个 DLL 再校验、再写盘。来源不明的二进制一个都没有执行。
+
+缓存位置（Tauri 自己用的就是这两个）：
+
+```
+%LOCALAPPDATA%\tauri\NSIS-3.13\
+%LOCALAPPDATA%\tauri\NSIS-plugins\nsis_tauri_utils-0.6.1\Plugins\{x86-unicode,x86-ansi,amd64-unicode}\
+```
+
+插件不是可选项：官方安装脚本调用 `nsis_tauri_utils::RunAsUser`（从安装器启动应用）、
+`SemverCompare`（判断升级还是重装）、`StrReplace`（本地化文案）。少了它 `makensis` 直接失败。
+
+许可证：NSIS 主体为 zlib/libpng，LZMA 模块为 CPL 1.0（`COPYING` 随包分发）；插件为
+Apache-2.0 / MIT 双许可。两者都不要求开源本仓库代码，只要求保留声明，见 `OPEN_SOURCE.md`。
+
+### 3.2 安装模式：per-user，不要管理员
+
+```json
+"nsis": { "installMode": "currentUser" }
+```
+
+它编译成 `RequestExecutionLevel user`，因此：
+
+- 装到 `%LOCALAPPDATA%\Stream`，不写 `Program Files`；
+- 卸载信息写 `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Stream`，不写 HKLM；
+- **不弹 UAC**。实测安装进程与验证进程都不是管理员，`/S` 退出码 0，产物齐全。
+
+没有选 `perMachine`（要管理员）也没有选 `both`（多一个模式页，默认值取决于安装器怎么被启动，
+同一个包在不同人手里行为不同）。`bundle-config.mjs` 把 `currentUser` 设为硬性检查，改了就构建失败。
+
+### 3.3 安装包里有什么
+
+- NSIS x64、LZMA 压缩，约 **2.96 MiB**；里面是 Release 前端 `dist/` 与 6.9 MB 的
+  `stream-desktop.exe`（`strip` + thin LTO，见 `release` profile 注释）。
+- **不捆绑 WebView2 运行时**：`downloadBootstrapper` + `silent`。目标机已有运行时（Windows 11、
+  已更新的 Windows 10）时这一步什么都不做；确实没有时才去 Microsoft 下载。
+  为什么不是 `embedBootstrapper`/`offlineInstaller`：两者都要在**构建期**从 Microsoft 取文件，
+  本机出网代理对 `go.microsoft.com` 返回 502，取不到就无法打包；而把 130 MB 运行时塞进安装包
+  对这个阶段没有必要。代价写在这里，不藏着：**离线且没有运行时的机器装不上**。
+- 安装后目录里只有三个文件：`stream-desktop.exe`（7,185,408 字节）、
+  `WebView2Loader.dll`（160,880 字节，Tauri 随包分发的运行时装载体）、`uninstall.exe`（69,854 字节）。
+  **没有**捆绑 WebView2 运行时、没有额外 VC++ 运行库、没有后台服务。
+- 不含任何 `--no-sandbox`、`--disable-gpu` 之类的调试参数。`no-sandbox-guard.test.mjs` 扫配置与
+  Rust 源码，`bundle-config.mjs` 再扫一遍整份配置；两条都失败才算失败。
+
+### 3.4 覆盖升级
+
+同 `identifier`、同 `installMode`，装新版本就是覆盖升级：
+
+- 安装器读 `DisplayVersion` 用 `SemverCompare` 判断方向；
+- `allowDowngrades` 设为 **false**——默认值是 true，而数据库迁移是单向的
+  （`migrate()` 跳过所有 `version <= user_version` 的迁移），旧版本打开新库会静默按不认识的
+  schema 运行。所以低版本安装器直接拒绝，而不是“装上了但可能读坏数据”。
+- 升级不动数据：实测 0.1.0 → 0.1.1 后
+  - `stream.sqlite` 是**同一个文件**（创建时间不变）、大小不变；
+  - `vault.bin` 密文不变；
+  - 笔记条数不变，`PRAGMA user_version` 保持 2；
+  - `%LOCALAPPDATA%\Stream\stream-desktop.exe` 的版本资源变成 0.1.1，ARP 的 `DisplayVersion` 同步。
+
+第二个版本怎么来的：`npm run desktop:package -- --version 0.1.1`，用 `--config` 临时覆盖版本号，
+**不修改仓库里的版本**。仓库始终描述它真正要发布的那个版本。
+
+### 3.5 卸载
+
+卸载器做三件事，然后停手：
+
+1. 删 `%LOCALAPPDATA%\Stream`（exe、DLL、卸载器自身）；
+2. 删开始菜单与桌面快捷方式（先核对 `.lnk` 指向本应用，不是无差别删同名文件）；
+3. 删 `HKCU\…\Uninstall\Stream`。
+
+它**不**删：
+
+- `%APPDATA%\app.stream.desktop`（数据库、`vault.bin`、日志）；
+- 凭据管理器里的 `vault-key.stream.desktop`（根密钥）。
+
+只有显式传 `/DELETEAPPDATA`（或交互模式下勾选“删除应用数据”）才会连数据一起删。
+本仓库的生命周期测试**从不传这个参数**，所以“数据存活”是安装器的默认行为，不是为测试安排的。
+
+推论要写清楚：**卸载应用 ≠ 删除账户，也 ≠ 销毁密钥**。想彻底清除见 §3.6。
+
+### 3.6 重装与“彻底重置”
+
+重新安装同一个包，会直接复用原来的数据目录与根密钥：
+
+- 数据库还是那一个文件（创建时间不变），笔记条数不变；
+- `vault.bin` 密文逐字节不变；
+- 凭据条目集合不变（不会多一份、也不会换一把钥匙）。
+
+也就是说不会出现“重装后变成一台新设备 / 多出一个账户”。这一条是实测的，不是推断：
+`desktop:lifecycle` 的 D 段就是干这个。
+
+如果用户**只删了数据目录、留着凭据**：下次启动是全新库 + 已有根密钥，属于废数据，可接受。
+如果**只删了凭据、留着 `vault.bin`**：应用报 `foreign-profile` 并说明原因，不会静默新建身份
+（`SECURITY.md` §5.3）。
+
+要彻底重置（例如把机器交还给别人）：
+
+```powershell
+# 1. 退出应用
+Get-Process stream-desktop -ErrorAction SilentlyContinue | Stop-Process -Force
+# 2. 删数据与 WebView2 配置
+Remove-Item -Recurse "$env:APPDATA\app.stream.desktop", "$env:LOCALAPPDATA\app.stream.desktop"
+# 3. 删根密钥（名字就是凭据管理器里显示的那个）
+cmdkey /delete:vault-key.stream.desktop
+```
+
+顺序不能反：先删数据再删密钥，中间失败最多留下解不开的密文；反过来则会留下一个“有钥匙没锁”的空身份。
+
+### 3.7 未签名意味着什么
+
+`Get-AuthenticodeSignature` 对安装包和 exe 的结果都是 `NotSigned`。因此：
+
+- SmartScreen 会显示“Windows 已保护你的电脑 / 未知发布者”，首次运行需要“更多信息 → 仍要运行”；
+- 安装包哈希不能证明发布者身份，只能证明“你拿到的和我构建的是同一份”；
+- 企业环境可能直接按策略拦截未签名安装器。
+
+签名需要代码签名证书（EV 或 OV），本阶段**不购买、不假设已有**。方案与前置条件在
+`ROADMAP.md`；在那之前，发布说明里必须带上安装包的 SHA-256，让用户能自行比对。
+
+### 3.8 构建可复现到什么程度
+
+- 同一源码 + 同一工具链，产物大小稳定（exe 6.9 MB、安装包 2.96 MiB）；
+- **未验证字节级可复现**：NSIS 会把构建时间写进安装包，压缩器输出也不保证与输入一一对应。
+  所以本仓库只承诺“同一提交、同一工具链，功能一致”，不承诺哈希一致。要真做可复现构建，
+  需要固定 `SOURCE_DATE_EPOCH` 并验证 NSIS 的时间戳行为，不在本阶段。
+- 构建依赖是显式的：`package.mjs` 先找 binutils 与 cargo，找不到就在第 0 秒退出（退出码 2），
+  而不是编译八分钟后在 `tauri-winres` 里 panic。
+
+### 3.9 怎么验证的（真实 vs 模拟）
+
+`npm run desktop:lifecycle` 会在这台机器上真的装、真的升、真的卸、真的重装，逐项断言。
+它启动应用的方式是 `explorer.exe <安装后的 exe>`——等同于双击，因为从本仓库的自动化上下文
+直接启动会被 Job/注入层挡住（§2.6），那验的是环境而不是安装包。
+
+真实执行到的：安装器退出码、安装目录、快捷方式、ARP 项与版本、exe 版本资源、进程启动、
+`setup` 到达、SQLite 落盘与 `db_load`、6 个 `msedgewebview2.exe` 子进程且命令行**不含**
+`--no-sandbox`、凭据管理器条目、升级后的数据不变、卸载后的文件/数据/密钥三方状态、重装后的复用。
+
+没覆盖的（脚本自己在结尾也会打印）：安装后应用内的真实同步握手（本环境没有中继账户，
+WebView2 也不提供自动化通道）、任何视觉行为、签名后的行为。
+
+## 4. Rust 侧只有七个命令
 
 ```
 data_dir()                       -> String          数据目录绝对路径
@@ -259,17 +453,36 @@ save_backup(suggested_name, data) -> Option<String> 用户取消返回 null
 错误一律是 `{ code, message }`，`code ∈ unavailable | denied | corrupt | foreign-profile | io`。
 `message` 永远不含密钥内容。
 
-## 4. 数据布局
+## 5. 数据布局
+
+三处，互不重叠，卸载只动第一处：
 
 ```
+程序（安装器创建，卸载时删除）
+%LOCALAPPDATA%\Stream\
+  stream-desktop.exe
+  WebView2Loader.dll
+  uninstall.exe
+%APPDATA%\Microsoft\Windows\Start Menu\Programs\Stream.lnk
+%USERPROFILE%\Desktop\Stream.lnk
+HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Stream
+
+用户数据（应用创建，卸载时保留）
 %APPDATA%\app.stream.desktop\
   stream.sqlite        当前数据库（原子替换：先写 stream.tmp，再 rename）
   vault.bin            所有密钥的密文：[版本(1)][nonce(12)][AES-GCM 密文]
   stream.log           启动与命令日志（不含密钥，512 KB 上限后重建）
 
+渲染进程配置（WebView2 自己管理，卸载时保留）
+%LOCALAPPDATA%\app.stream.desktop\
+
 Windows 凭据管理器：
-  stream.desktop / vault-key   32 字节根密钥（base64 后 44 字符）
+  vault-key.stream.desktop   32 字节根密钥（base64 后 44 字符）
 ```
+
+凭据条目名是 `{name}.{service}`：`keyring` 在 Windows 上就是这样拼的，服务名固定为
+`stream.desktop`（`storage.rs` 的 `SERVICE`），根密钥的名字是 `vault-key`。
+自动化测试留下的 `stream.desktop.test.*` 条目是 `cargo test` 的残留，不属于产品。
 
 `vault.bin` 能解开**只因为**凭据管理器里有那把根密钥。把数据目录整个拷到另一台机器，
 得到的是数据库（本来就明文，见 `SECURITY.md` §5.4）和一份解不开的密文；
@@ -279,7 +492,7 @@ Windows 凭据管理器：
 字符），密钥环会在大约 15 次设备撤销后撞上。这个数字是真实测试撞出来的，不是读文档得出的
 （ADR-0021）。
 
-### 4.1 异常退出后怎么恢复
+### 5.1 异常退出后怎么恢复
 
 写入是「临时文件 → `sync_all` → `rename`」。任何一次崩溃只会留下：
 旧数据库完好，或新数据库完好，或一个多余的 `.tmp`（下次写入覆盖）。
@@ -288,13 +501,13 @@ Windows 凭据管理器：
 这也是 ADR-0019 把原生驱动列为下一步的原因。`cargo test` 里有一条测试专门
 模拟「临时文件写了一半就崩」，断言旧库仍可读。
 
-## 5. 单实例
+## 6. 单实例
 
 `tauri-plugin-single-instance` 在启动时抢锁；第二次启动不建窗口，而是把已有窗口
 `unminimize` + `setFocus`。这不是体验优化：**两个进程写同一个 SQLite 文件**
 是存储设计里唯一不能接受的状态。
 
-## 6. CSP
+## 7. CSP
 
 ```
 default-src 'self'; script-src 'self' 'wasm-unsafe-eval';
@@ -311,12 +524,16 @@ connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:* http://localhost
 
 `'wasm-unsafe-eval'` 是 sql.js 必需的；换成原生驱动后可以去掉。
 
-## 7. 已知限制
+## 8. 已知限制
 
-| 项                                            | 影响                                                         |
-| --------------------------------------------- | ------------------------------------------------------------ |
-| 凭据管理器单条上限 2400 字节（系统上限 2560） | 反复撤销设备导致密钥环膨胀到极限时会明确报错，而不是静默截断 |
-| 数据库整库读写                                | 库很大时每次修改都有可观 IO，见 ADR-0019                     |
-| 设备名来自 User-Agent                         | 授权设备列表里显示「Windows · Edge」，不是机器名             |
-| 无托盘 / 无开机自启                           | 产品未决定，故未实现                                         |
-| 未签名                                        | 用户会看到 SmartScreen 提示；签名需要证书，不在本工作包内    |
+| 项                                            | 影响                                                                  |
+| --------------------------------------------- | --------------------------------------------------------------------- |
+| 凭据管理器单条上限 2400 字节（系统上限 2560） | 反复撤销设备导致密钥环膨胀到极限时会明确报错，而不是静默截断          |
+| 数据库整库读写                                | 库很大时每次修改都有可观 IO，见 ADR-0019                              |
+| 设备名来自 User-Agent                         | 授权设备列表里显示「Windows · Edge」，不是机器名                      |
+| 无托盘 / 无开机自启                           | 产品未决定，故未实现                                                  |
+| 未签名                                        | SmartScreen 提示「未知发布者」；签名需要证书，不在本工作包内（§3.7）  |
+| 没有 WebView2 且离线                          | 安装器会尝试下载运行时而失败，安装中止（§3.3）                        |
+| 只有 x64                                      | 未构建 x86/arm64；`installer_target` 默认 x86-unicode，可装 64 位应用 |
+| 安装包不保证逐字节可复现                      | 详见 §3.8                                                             |
+| 安装后应用内的同步握手未被安装包测试覆盖      | WebView2 无自动化通道，见 §3.9 与 `TESTING.md` §2                     |

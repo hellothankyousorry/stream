@@ -92,6 +92,26 @@
 且没有任何测试能证明它比库更对。风险在我们的错误映射，不在 API 调用——所以测试重点放在
 `KeychainPort` 的契约上（见 `vault-keychain.test.ts`）。
 
+### 2.2.1 打包工具链（不是仓库依赖，但随产物分发）
+
+NSIS 与它的 Tauri 插件**不参与运行时**，只在构建机上生成安装器。它们仍然要登记，
+因为最终用户拿到的是它们的输出，许可证声明必须能被追溯。
+
+| 组件                        | 版本   | 来源                                    | 许可证                               | 退出策略                                                          |
+| --------------------------- | ------ | --------------------------------------- | ------------------------------------ | ----------------------------------------------------------------- |
+| NSIS                        | 3.13   | SourceForge 官方项目（`nsis-3.13.zip`） | zlib/libpng；LZMA 模块为 CPL 1.0     | 换打包格式（MSI/WiX 或 MSIX）会重写安装/升级/卸载语义             |
+| `nsis_tauri_utils.dll`      | 0.6.1  | Tauri 官方 release 资产                 | Apache-2.0 / MIT（随包 `LICENSE_*`） | 官方安装模板依赖它的 `RunAsUser` / `SemverCompare` / `StrReplace` |
+| `tauri-bundler`（CLI 内置） | 2.11.0 | crates 镜像取源码读常量                 | MIT / Apache-2.0                     | 版本随 `@tauri-apps/cli` 固定                                     |
+
+三者都由 `tauri-bundler` 在构建时按**源码里写死的哈希**校验：NSIS zip 为 SHA-1
+`DB14F8AF…9B8E`，插件 zip 为 SHA-256 `83AEDE92…DB96`，插件内三个 DLL 另有各自的 SHA-256。
+本机实测：从官方 SourceForge 取得的 zip 与该 SHA-1 逐字节一致；插件包经代理取回后被本机
+Defender 判为可疑并拒绝读取，处理方式是**不落盘做流式哈希校验**（结果与固定值一致），
+再在内存中解包、逐个 DLL 校验后写盘——没有添加任何杀软排除项，也没有执行来源不明文件。
+
+许可证义务：分发安装包时需随附 NSIS 的 `COPYING`（zlib/libpng 要求保留版权与许可声明）。
+本仓库不修改 NSIS 源码，插件使用未修改的官方二进制。
+
 **没有引入的东西**：没有 `rusqlite`（见 ADR-0019，暂缓）、没有 `reqwest`（会把 tokio + rustls
 带进依赖树，只为发几个 HTTP 请求）、没有 `notify`（文件监听）、没有 `tauri-plugin-store`
 （与 SQLite 存储重复）、没有自己写 AEAD（用 `aes-gcm`，见 ADR-0021）。

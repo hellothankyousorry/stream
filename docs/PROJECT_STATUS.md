@@ -1,7 +1,7 @@
 # PROJECT_STATUS.md — 当前状态
 
 > 只记录**验证过**的事实。写「已实现」的都有对应测试或可运行产物；写「未实现」的确实没做。
-> 更新时间：2026-12-05（修复桌面冒烟测试的路径解析与 IPC 参数形状之后）
+> 更新时间：2026-12-05（产出并验证 Windows NSIS 安装包之后）
 
 ## 1. 一句话
 
@@ -9,6 +9,9 @@ Stream Desktop 现在是一个**能构建、也能跑起来的真桌面应用**�
 **默认配置**下（用户双击启动）已跑通整条数据链路（前端启动 → `invoke` → 原子写 → 磁盘上出现
 合法 SQLite），设备密钥交给 **Windows 凭据管理器 + 本机密文文件**保护，业务代码与 Web 版
 **是同一份**。钥匙串、加密密钥库、文件原子写在**真实 Windows API 上**有 20 个测试通过。
+
+它现在也是**可安装**的：未签名 NSIS 安装包，per-user 安装（不弹 UAC），覆盖升级保留数据，
+卸载删程序但保留用户数据与根密钥，重装复用同一数据库与同一设备身份。这条链路由 96 项真实断言覆盖（§2.2）。
 
 `--no-sandbox` **不是产品配置**：它只在本仓库的自动化执行上下文（Job Object + 注入的
 `tsbx.dll`）里必要，那里 Chromium 的子进程被拒绝（`ERROR_ACCESS_DENIED`），浏览器自毁。
@@ -20,22 +23,24 @@ ADR-0022。
 
 ## 2. 验证结果（本次实际执行）
 
-| 检查                                                | 结果                                                             |
-| --------------------------------------------------- | ---------------------------------------------------------------- |
-| Prettier                                            | 通过（`All matched files use Prettier code style!`）             |
-| ESLint（type-aware，0 warning/error）               | 通过（exit 0）                                                   |
-| `tsc --noEmit`（strict + noUncheckedIndexedAccess） | 通过                                                             |
-| 全量测试 `npm run test`                             | **269 passed / 22 files**（+24：路径 7、IPC 13、沙箱守卫 4）     |
-| 同步专项 `npm run test:sync`                        | **157 passed / 12 files**                                        |
-| 浏览器 E2E `npm run test:e2e`                       | **5 passed**（串行）                                             |
-| 桌面原生 `npm run desktop:test`（`cargo test`）     | **20 passed**（真实凭据管理器 + 真实文件）                       |
-| 桌面构建 `npx tauri build --no-bundle`              | **成功**：`stream-desktop.exe` 6.9 MB                            |
-| 桌面启动（默认配置，用户方式）                      | **PASS**：WebView2 6 进程、`setup` 是、SQLite 278 528 字节，§4.2 |
-| 沙箱参数对照 A–E                                    | 结论：`--no-sandbox` 必要且充分，`--disable-gpu` 无关，§4.2      |
-| 桌面冒烟 `npm run desktop:smoke`（本仓库上下文）    | **退出码 2**（干净状态）；**退出码 3**（陈旧状态，拒绝给结论）   |
-| 沙箱守卫 `no-sandbox-guard.test.mjs`                | **4 passed**：固化 `--no-sandbox` 即失败（已注回验证）           |
-| Web 构建 `npm run build`                            | 通过（js 1.09 MB / gzip 约 379 KB，wasm 688 KB）                 |
-| 依赖漏洞审计 `npm run security`                     | **本次未能执行**：registry 审计端点 502/timeout，见 §2.1         |
+| 检查                                                  | 结果                                                                           |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Prettier                                              | 通过（`All matched files use Prettier code style!`）                           |
+| ESLint（type-aware，0 warning/error）                 | 通过（exit 0）                                                                 |
+| `tsc --noEmit`（strict + noUncheckedIndexedAccess）   | 通过                                                                           |
+| 全量测试 `npm run test`                               | **299 passed / 25 files**（新增安装包 30：配置 14、产物 8、工具链 8）          |
+| 同步专项 `npm run test:sync`                          | **157 passed / 12 files**                                                      |
+| 浏览器 E2E `npm run test:e2e`                         | **5 passed**（串行）                                                           |
+| 桌面原生 `npm run desktop:test`（`cargo test --lib`） | **20 passed**（真实凭据管理器 + 真实文件；`--lib` 的原因见 `DESKTOP.md` §2.3） |
+| 桌面构建 `npx tauri build --no-bundle`                | **成功**：`stream-desktop.exe` 6.9 MB                                          |
+| 桌面启动（默认配置，用户方式）                        | **PASS**：WebView2 6 进程、`setup` 是、SQLite 278 528 字节，§4.2               |
+| 沙箱参数对照 A–E                                      | 结论：`--no-sandbox` 必要且充分，`--disable-gpu` 无关，§4.2                    |
+| 桌面冒烟 `npm run desktop:smoke`（本仓库上下文）      | **退出码 2**（干净状态）；**退出码 3**（陈旧状态，拒绝给结论）                 |
+| 沙箱守卫 `no-sandbox-guard.test.mjs`                  | **4 passed**：固化 `--no-sandbox` 即失败（已注回验证）                         |
+| 安装包构建 `npm run desktop:package`                  | **成功**：`Stream_0.1.0_x64-setup.exe` 3,103,963 字节（§2.2）                  |
+| 安装包生命周期 `desktop:lifecycle`                    | **96 项断言全部通过**：装/升/卸/重装，详见 §2.2                                |
+| Web 构建 `npm run build`                              | 通过（js 1.09 MB / gzip 约 379 KB，wasm 688 KB）                               |
+| 依赖漏洞审计 `npm run security`                       | **本次未能执行**：registry 审计端点 502/timeout，见 §2.1                       |
 
 ### 2.1 依赖审计
 
@@ -51,11 +56,28 @@ ADR-0022。
 它是 `vitest` 的传递依赖、dev-only、不随产品发布；修复需要 vitest 3→5 的破坏性升级，
 单独列为任务（`OPEN_SOURCE.md` §2.3 与 §7 第 12 项），不混进本工作包。
 
+### 2.2 安装包（本工作包，2026-12）
+
+| 检查                             | 结果                                                                                                       |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| 打包 `npm run desktop:package`   | **成功**：`bundle/nsis/Stream_0.1.0_x64-setup.exe`，3,103,963 字节，SHA-256 `12767bd9…a6ae`                |
+| 产物是真安装器                   | PE 头 + `NullsoftInst` 归档标记（`bundle-artifact.mjs`；`--no-bundle` 的产物会被判失败）                   |
+| 配置校验 `desktop:package:check` | **通过**：`currentUser`、`allowDowngrades=false`、`.ico`、semver、无任何 WebView2 调试开关                 |
+| 无管理员安装                     | **PASS**：脚本自身非管理员，安装器 `/S` 退出码 0，装到 `%LOCALAPPDATA%\Stream`，ARP 在 HKCU                |
+| 安装后启动                       | **PASS**：Explorer 启动，`setup` 到达，`db_load` 出现，6 个 `msedgewebview2.exe` 子进程                    |
+| 沙箱默认开启                     | **PASS**：子进程命令行不含 `--no-sandbox`                                                                  |
+| 数据目录 / SQLite / 钥匙串       | **PASS**：目录被创建、`SQLite format 3`、日志含 `cmd keychain_set`、`cmdkey` 见 `vault-key.stream.desktop` |
+| 覆盖升级 0.1.0 → 0.1.1           | **PASS**：同一 DB 文件（创建时间不变）、字节数不变、`vault.bin` 不变、笔记数 1→1、`user_version` 2→2       |
+| 降级拒绝                         | **PASS**：装 0.1.1 后跑 0.1.0 → 退出码 2，提示已安装较新版本，ARP 保持 0.1.1                               |
+| 卸载                             | **PASS**：程序/快捷方式/ARP 全消失；数据三文件逐字节不变；凭据条目仍在（before=1 after=1）                 |
+| 重装                             | **PASS**：同一 DB 文件、笔记数 1→1、vault 不变、凭据集合不变（无重复身份）                                 |
+| 生命周期断言总数                 | **96 项，0 失败**（`desktop:lifecycle --fresh-data`，报告落在 `.desktop-lifecycle/report.json`，不进仓库） |
+
 ## 3. 基线核对（先验证再动手）
 
 | 声明                                        | 实际                                              | 结论 |
 | ------------------------------------------- | ------------------------------------------------- | ---- |
-| HEAD `d915bfd`                              | 一致，工作区干净                                  | ✅   |
+| HEAD `48ddb09`                              | 一致，工作区干净（开工前核实）                    | ✅   |
 | 普通测试 209                                | 一致                                              | ✅   |
 | 同步测试 121                                | 一致                                              | ✅   |
 | 浏览器 E2E 5                                | 一致                                              | ✅   |
@@ -179,22 +201,30 @@ Chromium 在同一上下文里 `chromiumSandbox: true` 同样崩溃、`false` �
 | `apps/desktop/src-tauri/`（新）                         | Tauri 2 外壳：7 个命令、单实例、原子写、诊断日志、图标生成脚本                                                                         |
 | `apps/desktop/src-tauri/src/vault.rs`（新）             | 根密钥 + AES-GCM-256 密钥库，含 10 个真实测试                                                                                          |
 | `apps/desktop/scripts/smoke.mjs`（新）                  | 启动正式产物验证数据链路；区分「环境不行」与「代码坏了」                                                                               |
+| `apps/desktop/src-tauri/tauri.conf.json`                | `nsis.installMode=currentUser`、`allowDowngrades=false`、WebView2 引导、发布者/版权/图标                                               |
+| `apps/desktop/scripts/bundle-config.mjs`（新）          | 安装配置的机器可执行断言（模式/标识/版本/图标/无调试开关），14 个测试                                                                  |
+| `apps/desktop/scripts/bundle-artifact.mjs`（新）        | 产物结构校验：PE 头 + `NullsoftInst` 标记，拒绝裸 exe                                                                                  |
+| `apps/desktop/scripts/toolchain.mjs`（新）              | 找 cargo 与 binutils；找不到就在第 0 秒报错，而不是编译到一半 panic                                                                    |
+| `apps/desktop/scripts/package.mjs`（新）                | 构建 + 校验一条命令；`--version` 产出第二版本用于升级测试                                                                              |
+| `apps/desktop/scripts/lifecycle.mjs`（新）              | 真装/真升/真卸/真重装，96 项断言，`--fresh-data` 显式重置用户态                                                                        |
 
 ## 7. 明确的未完成项
 
-| 项                           | 状态             | 影响                                                       |
-| ---------------------------- | ---------------- | ---------------------------------------------------------- |
-| 前端数据链路真机验证         | 未完成（环境）   | 无法确认窗口里真的显示了界面。复核步骤见 `DESKTOP.md` §2.4 |
-| 开发模式 `desktop:dev`       | 未验证           | 热更新是否可用未知                                         |
-| NSIS 安装包                  | 未产出           | 只出裸 exe；打包器需 GitHub 网络                           |
-| 代码签名                     | 未做             | 用户会看到 SmartScreen 警告                                |
-| 原生 SQLite 驱动             | 未做（ADR-0019） | 每次持久化写整库；库大时变慢                               |
-| macOS / Linux 外壳           | 未开始           | 平台接缝已就绪，`keyring` 已跨平台；未验证                 |
-| 托盘 / 开机自启 / 全局快捷键 | 未实现           | 产品未决定，故意不做                                       |
-| 附件字节的桌面存储           | 未实现           | 备份仍只覆盖数据库                                         |
-| 账户脱离 / 切换              | 未实现           | 接上就出不去                                               |
-| 推送式同步                   | 未实现           | 5 秒轮询，最坏 5 秒延迟                                    |
-| `tinypool` dev 依赖公告      | 未修             | dev-only；需 vitest 3→5                                    |
+| 项                           | 状态             | 影响                                                      |
+| ---------------------------- | ---------------- | --------------------------------------------------------- |
+| 开发模式 `desktop:dev`       | 未验证           | 热更新是否可用未知                                        |
+| 代码签名                     | 未做             | 用户会看到 SmartScreen「未知发布者」；只有 SHA-256 可核对 |
+| 自动更新（updater）          | 未接入           | 升级靠用户重跑安装包                                      |
+| x86 / arm64 安装包           | 未做             | 只出 x64                                                  |
+| 安装包逐字节可复现           | 未验证           | 只保证同源码同工具链功能一致                              |
+| 安装后应用内同步握手         | 未覆盖           | 无中继账户 + WebView2 无自动化通道；同步由其它层覆盖      |
+| 原生 SQLite 驱动             | 未做（ADR-0019） | 每次持久化写整库；库大时变慢                              |
+| macOS / Linux 外壳           | 未开始           | 平台接缝已就绪，`keyring` 已跨平台；未验证                |
+| 托盘 / 开机自启 / 全局快捷键 | 未实现           | 产品未决定，故意不做                                      |
+| 附件字节的桌面存储           | 未实现           | 备份仍只覆盖数据库                                        |
+| 账户脱离 / 切换              | 未实现           | 接上就出不去                                              |
+| 推送式同步                   | 未实现           | 5 秒轮询，最坏 5 秒延迟                                   |
+| `tinypool` dev 依赖公告      | 未修             | dev-only；需 vitest 3→5                                   |
 
 ## 8. 关键取舍
 
@@ -206,6 +236,7 @@ Chromium 在同一上下文里 `chromiumSandbox: true` 同样崩溃、`false` �
 | 密钥库改为「根密钥进钥匙串 + 密文放文件」                 | 0021 |
 | Web 密钥：AES-GCM 包裹 + 不可导出密钥，明确不防同源脚本   | 0016 |
 | 业务唯一性归应用层                                        | 0017 |
+| Windows 安装包用 NSIS per-user，打包交给官方 bundler      | 0023 |
 
 ## 9. 已知风险
 
@@ -216,13 +247,14 @@ Chromium 在同一上下文里 `chromiumSandbox: true` 同样崩溃、`false` �
 5. **恢复短语是单点**，且没有重新生成流程。
 6. **服务端元数据可见**（设备数、频率、数据量）。
 7. **撤销只断未来**，已下载数据收不回。
-8. **桌面端未签名**，SmartScreen 会拦。
+8. **桌面端未签名**：SmartScreen 会拦，安装包哈希只证明“与构建一致”，不证明发布者。
 
 ## 10. 下一步（按优先级）
 
-1. **在交互式桌面会话上跑 `npm run desktop:smoke`**，确认前端链路与 SQLite 落盘——当前唯一的大空白。
-2. **代码签名** + NSIS 打包（需要证书与 GitHub 网络）。
-3. **原生 SQLite 驱动**（ADR-0019 的验收条款已写好）。
-4. **账户脱离 / 切换**：桌面端尤其需要，数据在本地文件里，用户会想「退出这台机器」。
-5. **推送式同步**（SSE / 长轮询），替掉 5 秒轮询。
-6. **macOS / Linux 外壳**：平台接缝已就绪，主要工作在窗口与打包。
+1. ~~交互式会话跑通前端链路~~ **已完成**：Explorer 启动默认配置即可；自动化上下文仍以退出码 2 表示环境限制。
+2. **代码签名**：需要 OV/EV 证书（付费，未购买）；签名后 SmartScreen 才不拦。
+3. **自动更新**（Tauri updater）：签名密钥 + 更新端点，未接入。
+4. **原生 SQLite 驱动**（ADR-0019 的验收条款已写好）。
+5. **账户脱离 / 切换**：桌面端尤其需要，数据在本地文件里，用户会想「退出这台机器」。
+6. **推送式同步**（SSE / 长轮询），替掉 5 秒轮询。
+7. **macOS / Linux 外壳**：平台接缝已就绪，主要工作在窗口与打包。

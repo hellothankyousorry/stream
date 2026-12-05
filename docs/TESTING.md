@@ -3,15 +3,16 @@
 > 这份文档存在的唯一理由：让"通过了测试"这句话可核对。
 > 每条断言属于哪一层、哪些组件是真实的、哪些是替身，都在这里写清楚。
 
-## 1. 五层测试
+## 1. 六层测试
 
-| 层           | 位置                                                          | 真实的东西                                                               | 替身                   | 用途                                     |
-| ------------ | ------------------------------------------------------------- | ------------------------------------------------------------------------ | ---------------------- | ---------------------------------------- |
-| 单元         | `packages/*/src/*.test.ts`、`apps/web/src/platform/*.test.ts` | 纯函数、密码学原语、合并规则、SQL 映射、WebCrypto 包裹、路径解析         | `invoke`（平台层）     | 语义与边界，毫秒级                       |
-| 服务/集成    | `apps/sync-server/src/server.test.ts`                         | Hono 应用、真实 SQLite、真实 WebAuthn 验签、CORS                         | 认证器（软件实现）     | 权限分离、输入校验、协议形状             |
-| 进程级端到端 | `tests/sync-e2ee.test.ts`、`tests/sync-two-devices.test.ts`   | 真实 socket、真实服务**进程**、两个设备目录、真实 SQLite 文件、真实 AEAD | 认证器（软件实现）     | 多设备生命周期、失败恢复、安全边界       |
-| 浏览器端到端 | `tests/browser/sync.spec.ts`（Playwright）                    | 真实 Chromium、真实 DOM、真实跨源 HTTP + CORS、真实 WebAuthn 验签        | 虚拟认证器（Chromium） | 用户流程、界面与服务端状态一致、密钥存储 |
-| 桌面原生     | `apps/desktop/src-tauri/src/storage.rs`（`cargo test`）       | 真实 Windows 文件系统、**真实凭据管理器**、真实原子写                    | 无                     | 落盘语义、钥匙串契约、崩溃恢复           |
+| 层             | 位置                                                            | 真实的东西                                                                                       | 替身                         | 用途                                               |
+| -------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ---------------------------- | -------------------------------------------------- |
+| 单元           | `packages/*/src/*.test.ts`、`apps/web/src/platform/*.test.ts`   | 纯函数、密码学原语、合并规则、SQL 映射、WebCrypto 包裹、路径解析                                 | `invoke`（平台层）           | 语义与边界，毫秒级                                 |
+| 服务/集成      | `apps/sync-server/src/server.test.ts`                           | Hono 应用、真实 SQLite、真实 WebAuthn 验签、CORS                                                 | 认证器（软件实现）           | 权限分离、输入校验、协议形状                       |
+| 进程级端到端   | `tests/sync-e2ee.test.ts`、`tests/sync-two-devices.test.ts`     | 真实 socket、真实服务**进程**、两个设备目录、真实 SQLite 文件、真实 AEAD                         | 认证器（软件实现）           | 多设备生命周期、失败恢复、安全边界                 |
+| 浏览器端到端   | `tests/browser/sync.spec.ts`（Playwright）                      | 真实 Chromium、真实 DOM、真实跨源 HTTP + CORS、真实 WebAuthn 验签                                | 虚拟认证器（Chromium）       | 用户流程、界面与服务端状态一致、密钥存储           |
+| 桌面原生       | `apps/desktop/src-tauri/src/storage.rs`（`cargo test`）         | 真实 Windows 文件系统、**真实凭据管理器**、真实原子写                                            | 无                           | 落盘语义、钥匙串契约、崩溃恢复                     |
+| 安装包生命周期 | `apps/desktop/scripts/lifecycle.mjs`（真实安装/升级/卸载/重装） | 真实 NSIS 安装器、真实 `%LOCALAPPDATA%` 安装、真实 Explorer 启动、真实注册表/快捷方式/凭据管理器 | 无（断言全部落在系统状态上） | 能不能装、能不能升、卸了删什么、重装还认不认旧数据 |
 
 ```bash
 npm run test          # 全部单元 + 集成 + 进程级端到端（269 个 / 22 个文件）
@@ -20,6 +21,9 @@ npm run test:e2e      # 浏览器端到端（Playwright + Chromium，5 个场景
 npm run desktop:test  # 桌面原生：cargo test（文件原子写 + 真实凭据管理器，20 个）
 npm run desktop:smoke # 启动正式构建产物，验证整条数据链路
 npx vitest run tests/sync-two-devices.test.ts   # 单独跑两设备端到端
+npm run desktop:package        # 构建 NSIS 安装包并校验（缺 binutils 时退出码 2）
+npm run desktop:package:check  # 只校验现有安装包结构，不编译
+npm run desktop:lifecycle -- --fresh-data   # 真装、真升、真卸、真重装（会把旧数据目录挪走）
 ```
 
 `npm run desktop:smoke` 与其它脚本一样**可以从任意目录运行**：路径从脚本自身位置推导，不读 `cwd`。它用三个退出码区分三种完全不同的结果 —— **1** = shell 起来了但数据没落盘（产品 bug），**2** = shell 没进 `setup`（当前上下文起不了 WebView2），**3** = 磁盘上已有数据库而本次没写（什么都没验证到）。把它们合并成一条错误信息，就会让人去追一个不存在的问题。
@@ -66,7 +70,17 @@ CI 里四层都跑：`.github/workflows/ci.yml` 的 `verify` job（Node 22 与 2
 - ❌ 不能说："从本仓库的自动化上下文启动时也已经通过。" 那一侧不加 `--no-sandbox` 会失败（退出码 2），加了的 PASS 属于降级配置。
 - ❌ 不能说："界面渲染正确。" 冒烟测试不截图、不检查 DOM，只断言进程活着与数据落盘。
 - ❌ 不能说："`tauri dev` 的使用体验已验证。" 未在本机跑过开发模式。
-- ❌ 不能说："安装包已验证。" 打包器（NSIS）需要从 GitHub 下载，本机网络不通，只产出裸 `.exe`。
+  安装包（第六层）：
+
+- ✅ 能说："NSIS 安装包真的生成了，而且是安装器不是复制的 exe。" 产物带 `NullsoftInst` 归档标记，`bundle-artifact.mjs` 会拒绝 `--no-bundle` 的产物。
+- ✅ 能说："普通用户（非管理员）可以安装。" 安装器 `RequestExecutionLevel user`，装到 `%LOCALAPPDATA%\Stream`，ARP 写 HKCU；测试进程本身不是管理员，安装退出码 0。
+- ✅ 能说："装完能跑，且沙箱是默认开启的。" 由 Explorer 启动安装后的 exe：`setup` 到达、`db_load` 出现、6 个 `msedgewebview2.exe` 子进程，且命令行不含 `--no-sandbox`。
+- ✅ 能说："0.1.0 → 0.1.1 覆盖升级保留数据。" 同一数据库文件（创建时间不变）、大小不变、`vault.bin` 密文不变、笔记数不变、`user_version` 不降、ARP `DisplayVersion` 变 0.1.1。
+- ✅ 能说："卸载删程序、留数据、留根密钥。" 安装目录/快捷方式/ARP 全消失；数据目录三个文件逐字节对比未变；`vault-key.stream.desktop` 仍在。
+- ✅ 能说："重装复用旧数据与旧身份。" 同一数据库文件、笔记数不变、vault 密文不变、凭据集合不变（没有多出一把钥匙）。
+- ❌ 不能说："安装后的应用内完成了同步握手。" 本环境没有中继账户，WebView2 也不提供自动化通道；同步由其它层覆盖（浏览器 E2E + 进程级 E2E），不是在安装包这一层。
+- ❌ 不能说："安装包是签名/可信发布者。" `Get-AuthenticodeSignature` 为 `NotSigned`。
+- ❌ 不能说："离线机器缺 WebView2 也能装。" 未验证；安装器会尝试下载运行时。
 
 ## 3. 需求 → 测试映射
 
@@ -169,6 +183,25 @@ CI 里四层都跑：`.github/workflows/ci.yml` 的 `verify` job（Node 22 与 2
 两组对照见 `docs/DESKTOP.md` §2.6。**两种情形都不能代替另一种的验证结论**，而产品发布看的
 是前者。
 
+### 3.7 安装包与生命周期（本次工作包）
+
+| 要求                       | 落点                                                                                                                                        |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| 用官方 bundler 打包        | `npm run desktop:package`：调用 `@tauri-apps/cli` 的 `build`，不自己拼 NSIS 脚本                                                            |
+| 产物是真安装器不是 exe     | `bundle-artifact.mjs` 要求 PE 头 + `NullsoftInst` 标记；`--no-bundle` 的产物会被拒绝（`bundle-artifact.test.mjs` 有对应用例）               |
+| 配置正确（标识/版本/模式） | `bundle-config.mjs`：`nsis` 目标、`currentUser`、`identifier`、semver、`.ico`、`allowDowngrades=false`、无任何 WebView2 调试开关；14 条测试 |
+| 版本与标识落到产物         | 安装后读 ARP：`DisplayName` / `DisplayVersion` / `Publisher` / `InstallLocation` / `UninstallString`；再读 exe 的 `VersionInfo`             |
+| 无管理员安装               | 脚本自身断言 `IsInRole(Administrators) === false`；安装器 `/S` 退出码 0；安装目录在 `%LOCALAPPDATA%`                                        |
+| 装完能启动                 | Explorer 启动安装后的 exe：进程出现、`setup` 到达、`db_load` 出现、6 个 WebView2 子进程                                                     |
+| 沙箱默认开启               | 直接读 `msedgewebview2.exe` 命令行，断言不含 `--no-sandbox`                                                                                 |
+| 数据目录 / SQLite / 钥匙串 | 全新安装后：数据目录被创建、合法 SQLite 头、日志里有 `cmd keychain_set`、`cmdkey` 能看到 `vault-key.stream.desktop`                         |
+| 覆盖升级保留数据           | 0.1.0 → 0.1.1：同一数据库文件（创建时间不变）、大小不变、`vault.bin` 不变、笔记数不变、`user_version` 不降、ARP 版本变 0.1.1                |
+| 卸载删程序留数据           | 安装目录/快捷方式/ARP 消失；数据文件逐字节不变；凭据条目仍在                                                                                |
+| 重装复用旧数据             | 同一数据库文件、笔记数不变、vault 不变、凭据集合不变（不产生重复身份）                                                                      |
+
+脚本的前置条件是显式的：只有 `--fresh-data` 才会把旧数据目录挪走并删除本应用的凭据，
+否则 A 段的“首次运行”断言会被跳过并打印原因——不会拿上一轮的状态冒充首次运行。
+
 ## 4. 如何手工复现（不跑测试时）
 
 ```bash
@@ -182,15 +215,34 @@ curl -s http://127.0.0.1:8787/v1/health
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8787/v1/devices   # 401
 ```
 
+安装包（会真的在这台机器上装一遍）：
+
+```bash
+npm run desktop:package                     # 产物：bundle/nsis/Stream_0.1.0_x64-setup.exe
+npm run desktop:package:check               # 只校验结构，不编译
+
+# 完整 A→D：装 → 启动 → 升 0.1.1 → 卸 → 重装
+node --experimental-sqlite apps/desktop/scripts/lifecycle.mjs --fresh-data
+
+# 装好后按用户方式打开（等同双击快捷方式）
+explorer "%LOCALAPPDATA%\Stream\stream-desktop.exe"
+```
+
+`--fresh-data` 会把 `%APPDATA%\app.stream.desktop` **移动**到 `.desktop-lifecycle/`，
+并删除本应用的凭据条目，然后才跑 A 段。不加这个参数，A 段的首次运行断言会被跳过并说明原因。
+
 ## 5. 这套测试**不**覆盖的东西
 
 - **硬件认证器**：YubiKey、Touch ID/Windows Hello 的真实 PIN 与生物识别路径。虚拟认证器只覆盖协议层。
 - **认证器跨设备同步**：iCloud Keychain / Google Password Manager 的同步机制，我们用复制凭据模拟结果，不验证机制。
-- 移动端 / 桌面外壳（Tauri）中的钥匙串行为。
 - 浏览器扩展或 XSS 实际窃取密钥的攻击链（威胁模型里明确：XSS 全失守，防线在 CSP 与依赖审计，不在测试）。
 - 网络的真实恶意行为：丢包重排、MTU、代理、中间人（TLS 由部署层负责）。
 - 十万级 op 的性能与内存。
 - 多进程并发写同一个客户端数据库（当前假设一台设备一个写者）。
+- 安装后的应用内**真实同步握手**：本环境没有中继账户，WebView2 也没有可用的自动化通道。
+- 离线且缺 WebView2 的机器上的安装行为（安装器会尝试联网下载运行时）。
+- 未签名安装包在 SmartScreen 下的实际交互（只记录了预期提示）。
+- 安装包的逐字节可复现性（未验证，见 `DESKTOP.md` §3.8）。
 - 服务端被入侵后的行为（威胁模型里明确不防：能改密文/删数据，但读不到内容）。
 
 发现新的未覆盖场景时，先在这里加一行，再写测试——顺序反了就会出现"测试通过但没人知道测了什么"。

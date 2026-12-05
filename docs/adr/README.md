@@ -28,11 +28,12 @@
 | [0020](./0020-desktop-keychain.md)              | 桌面密钥存系统钥匙串（Credential Manager）        | 已接受 |
 | [0021](./0021-desktop-vault.md)                 | 桌面密钥库：根密钥进钥匙串，密文放文件            | 已接受 |
 | [0022](./0022-chromium-sandbox.md)              | 从不关闭 Chromium 沙箱（`--no-sandbox` 仅限诊断） | 已接受 |
+| [0023](./0023-windows-installer.md)             | Windows 安装包：NSIS per-user，卸载保留数据       | 已接受 |
 
 ## 待决策
 
-- ADR-0023：正文协同层（Yjs vs Automerge vs Loro）
-- ADR-0024：搜索（SQLite FTS5 vs 前端索引）
-- ADR-0025：Notes 编辑表面（CodeMirror vs ProseMirror 系）
+- ADR-0024：正文协同层（Yjs vs Automerge vs Loro）
+- ADR-0025：搜索（SQLite FTS5 vs 前端索引）
+- ADR-0026：Notes 编辑表面（CodeMirror vs ProseMirror 系）
 
 > ADR 编号即决策顺序，不预留空号：新增决策取当前最大编号 + 1，并在上表追加一行。
