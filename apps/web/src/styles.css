@@ -860,6 +860,7 @@ button.stat:hover {
   padding: 30px 40px 48px;
   overflow-y: auto;
   min-width: 0;
+  position: relative;
 }
 
 .editor__title {
@@ -901,6 +902,219 @@ button.stat:hover {
   place-items: center;
   height: 100%;
   color: var(--ink-faint);
+}
+
+.editor__loading {
+  flex: 1;
+  min-height: 240px;
+}
+
+/* ---------------------------------------------------- editor: toolbar --- */
+
+.editor__toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.editor__toolbar-spacer {
+  flex: 1;
+}
+
+.editor__toolbar .btn--small {
+  padding: 5px 10px;
+  font-size: 0.8rem;
+}
+
+.editor__toolbar .editor__danger {
+  color: var(--danger);
+  border-color: transparent;
+  background: none;
+}
+
+.editor__toolbar .editor__danger:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: var(--line);
+}
+
+/* ----------------------------------------------- editor: CodeMirror --- */
+
+.note-editor {
+  flex: 1;
+  min-height: 320px;
+  width: 100%;
+  font-family: var(--font-serif);
+  font-size: 1.02rem;
+  line-height: 1.78;
+  color: var(--ink-soft);
+}
+
+.note-editor .cm-editor {
+  height: 100%;
+  background: none;
+  outline: none;
+}
+
+.note-editor .cm-scroller {
+  font-family: var(--font-serif);
+  line-height: 1.78;
+  overflow: auto;
+}
+
+.note-editor .cm-content {
+  padding-bottom: 24px;
+  caret-color: var(--accent);
+}
+
+.note-editor .cm-line {
+  padding: 0;
+}
+
+.note-editor .cm-cursor {
+  border-left-color: var(--accent);
+}
+
+.note-editor .cm-activeLine {
+  background: var(--bg-hover);
+}
+
+.note-editor .cm-activeLineGutter {
+  background: var(--bg-hover);
+}
+
+.note-editor .cm-gutters {
+  background: none;
+  border-right: none;
+  color: var(--ink-faint);
+}
+
+.note-editor .cm-gutterElement {
+  padding: 0 12px 0 0;
+}
+
+.note-editor .cm-selectionBackground {
+  background: var(--accent-soft) !important;
+}
+
+.note-editor .cm-focused .cm-selectionBackground {
+  background: var(--accent-soft) !important;
+}
+
+/* Placeholder: shown only while the document is empty. */
+.note-editor:has(.cm-content:empty)::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  color: var(--ink-faint);
+  pointer-events: none;
+}
+
+/* KaTeX inline rendering. */
+.note-editor .math {
+  display: inline-block;
+  font-size: 1.02rem;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+
+.note-editor .math--display {
+  display: block;
+  margin: 0.6em 0;
+  text-align: center;
+}
+
+.note-editor .math .katex {
+  font-size: 1.05em;
+}
+
+/* ----------------------------------------------- editor: footer --- */
+
+.editor__footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.editor__footer-section {
+  min-width: 160px;
+}
+
+.editor__footer-section h3 {
+  margin: 0 0 8px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.backlinks,
+.attachment-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.backlinks__item {
+  border: none;
+  background: none;
+  padding: 3px 0;
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
+  color: var(--accent);
+  cursor: pointer;
+  text-align: left;
+}
+
+.backlinks__item:hover {
+  text-decoration: underline;
+}
+
+.attachment-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+}
+
+.attachment-row__thumb {
+  width: 34px;
+  height: 34px;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+}
+
+.attachment-row__icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-sunken);
+  color: var(--ink-faint);
+}
+
+.attachment-row__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attachment-row__size {
+  color: var(--ink-faint);
+  white-space: nowrap;
 }
 
 /* --------------------------------------------------------------- nodes --- */

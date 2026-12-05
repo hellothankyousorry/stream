@@ -125,3 +125,38 @@ export const TrashIcon = (props: IconProps) => (
     <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />
   </svg>
 );
+
+export const ImageIcon = (props: IconProps) => (
+  <svg {...base(props)}>
+    <rect x="4" y="5" width="16" height="14" rx="2" />
+    <circle cx="9" cy="10" r="1.5" />
+    <path d="m5 17 4.5-4.5 3 3L16 12l3 3" />
+  </svg>
+);
+
+export const PaperclipIcon = (props: IconProps) => (
+  <svg {...base(props)}>
+    <path d="m20 11.5-7.8 7.8a5 5 0 0 1-7.1-7.1L13 4.4a3.5 3.5 0 0 1 5 5L10 17.5" />
+  </svg>
+);
+
+export const DownloadIcon = (props: IconProps) => (
+  <svg {...base(props)}>
+    <path d="M12 4v11M7 11l5 5 5-5" />
+    <path d="M5 20h14" />
+  </svg>
+);
+
+export const UploadIcon = (props: IconProps) => (
+  <svg {...base(props)}>
+    <path d="M12 15V4M7 8l5-5 5 5" />
+    <path d="M5 20h14" />
+  </svg>
+);
+
+export const LinkIcon = (props: IconProps) => (
+  <svg {...base(props)}>
+    <path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1.5 1.5" />
+    <path d="M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1.5-1.5" />
+  </svg>
+);
