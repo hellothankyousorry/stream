@@ -111,24 +111,27 @@ UI 调用 store.createNote()
 
 ### 5.1 平台接缝
 
-平台差异被收敛到一个接口（`apps/web/src/platform/types.ts`），只有三项：
+平台差异被收敛到一个接口（`apps/web/src/platform/types.ts`）：
 
 ```ts
 interface AppPlatform {
   kind: 'web' | 'desktop';
   createVault(): Promise<SecretVault>; // 密钥存哪
   database: DatabaseBackend; // 字节怎么落盘（open / persist / describe）
+  attachments: AttachmentStore; // 附件字节存哪（put / bytes / url / remove）
   saveBackup(bytes, name): Promise<string | null>;
+  saveFile(bytes, name, mime): Promise<string | null>; // 导出任意文件
 }
 ```
 
 - **一个 `dist/` 服务两种形态**：运行时检测 `__TAURI_INTERNALS__` 决定用哪个实现，桌面模块懒加载，浏览器永不下载 IPC 层。
 - **`db.ts` 与 `sync.ts` 都不再知道平台**：前者问平台要驱动与 `persist`，后者问平台要 vault。桌面端因此在结构上**无法**悄悄退回浏览器那份被包裹的密钥。
+- **附件字节与元数据分离**：数据库只存附件元数据（名称、MIME、大小、`sha256`、`blobKey`），字节走 `attachments` 端口——浏览器存 IndexedDB、桌面存数据目录下 `attachments/` 子目录。因此一条同步来的附件行可以先于字节到达，UI 必须容忍"有引用、无字节"的状态。
 - 窗口、托盘、菜单**不进**这个接口：它们没有产品语义，不随实现变化，留在 Rust 与外壳配置里。
 
 代价是 Web 端每写一次要序列化整个数据库（当前数据量下可接受）。桌面端目前复用同一路径，原生驱动是 ADR-0019 记录的下一步。
 
-细节：`docs/DESKTOP.md`，决策：ADR-0018 / 0019 / 0020。
+细节：`docs/DESKTOP.md`，决策：ADR-0018 / 0019 / 0020 / 0024。
 
 ## 6. 身份与多设备
 

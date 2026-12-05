@@ -23,20 +23,23 @@
 
 已在仓库中使用（生产依赖）：
 
-| 依赖                                  | 用途                      | 许可证                | 维护状态                   | 退出策略                                                        |
-| ------------------------------------- | ------------------------- | --------------------- | -------------------------- | --------------------------------------------------------------- |
-| `react` / `react-dom` 19              | UI 运行时                 | MIT                   | 活跃，Meta 主导            | 视图层与状态层分离，端口不变即可换渲染层                        |
-| `zod` 4                               | 运行时校验与类型推导      | MIT                   | 活跃                       | schema 与工厂分离，可换 valibot/arktype，代价为全部 schema 文件 |
-| `sql.js` 1.12                         | 浏览器内 SQLite（WASM）   | MIT                   | 稳定，更新较慢             | 已在 `SqlDriver` 之后；换 OPFS/wa-sqlite 只改一个驱动文件       |
-| `@vitejs/plugin-react` / `vite` 7     | 构建                      | MIT                   | 活跃                       | 纯构建期，无运行时耦合                                          |
-| `vitest` 3                            | 测试                      | MIT                   | 活跃                       | 测试与实现同目录，可迁移                                        |
-| `typescript` 5.6+                     | 类型系统                  | Apache-2.0            | 活跃                       | —                                                               |
-| `node:sqlite`（Node 内置）            | 桌面/服务端 SQLite        | Node 许可证（MIT 类） | 随 Node 发布，实验性 API   | 已封装在驱动后                                                  |
-| `libsodium-wrappers-sumo` 0.8.4       | 认证加密、sealed box、KDF | ISC                   | 活跃（libsodium 官方绑定） | 已隔离在 `packages/crypto/src/sodium.ts` 单文件入口             |
-| `@scure/bip39` 2.4                    | 恢复短语（24 词）编解码   | MIT                   | 活跃，audited              | 只用于短语 ↔ 主密钥，替换需保持 24 词/256 位语义                |
-| `@simplewebauthn/server` 14.1         | WebAuthn 断言校验         | MIT                   | 活跃                       | 只在 `apps/sync-server/src/auth.ts` 出现，换库改一个文件        |
-| `@simplewebauthn/browser` 14.0        | WebAuthn 仪式（浏览器）   | MIT                   | 活跃                       | 只在 `packages/identity/src/passkey-browser.ts` 出现            |
-| `hono` 4.13 + `@hono/node-server` 2.1 | 同步服务 HTTP 层          | MIT                   | 活跃                       | 路由是薄适配，可换 Fastify/Express 甚至 `node:http`             |
+| 依赖                                                                                     | 用途                      | 许可证                | 维护状态                   | 退出策略                                                        |
+| ---------------------------------------------------------------------------------------- | ------------------------- | --------------------- | -------------------------- | --------------------------------------------------------------- |
+| `react` / `react-dom` 19                                                                 | UI 运行时                 | MIT                   | 活跃，Meta 主导            | 视图层与状态层分离，端口不变即可换渲染层                        |
+| `zod` 4                                                                                  | 运行时校验与类型推导      | MIT                   | 活跃                       | schema 与工厂分离，可换 valibot/arktype，代价为全部 schema 文件 |
+| `sql.js` 1.12                                                                            | 浏览器内 SQLite（WASM）   | MIT                   | 稳定，更新较慢             | 已在 `SqlDriver` 之后；换 OPFS/wa-sqlite 只改一个驱动文件       |
+| `@vitejs/plugin-react` / `vite` 7                                                        | 构建                      | MIT                   | 活跃                       | 纯构建期，无运行时耦合                                          |
+| `vitest` 3                                                                               | 测试                      | MIT                   | 活跃                       | 测试与实现同目录，可迁移                                        |
+| `typescript` 5.6+                                                                        | 类型系统                  | Apache-2.0            | 活跃                       | —                                                               |
+| `node:sqlite`（Node 内置）                                                               | 桌面/服务端 SQLite        | Node 许可证（MIT 类） | 随 Node 发布，实验性 API   | 已封装在驱动后                                                  |
+| `libsodium-wrappers-sumo` 0.8.4                                                          | 认证加密、sealed box、KDF | ISC                   | 活跃（libsodium 官方绑定） | 已隔离在 `packages/crypto/src/sodium.ts` 单文件入口             |
+| `@scure/bip39` 2.4                                                                       | 恢复短语（24 词）编解码   | MIT                   | 活跃，audited              | 只用于短语 ↔ 主密钥，替换需保持 24 词/256 位语义                |
+| `@simplewebauthn/server` 14.1                                                            | WebAuthn 断言校验         | MIT                   | 活跃                       | 只在 `apps/sync-server/src/auth.ts` 出现，换库改一个文件        |
+| `@simplewebauthn/browser` 14.0                                                           | WebAuthn 仪式（浏览器）   | MIT                   | 活跃                       | 只在 `packages/identity/src/passkey-browser.ts` 出现            |
+| `hono` 4.13 + `@hono/node-server` 2.1                                                    | 同步服务 HTTP 层          | MIT                   | 活跃                       | 路由是薄适配，可换 Fastify/Express 甚至 `node:http`             |
+| `@codemirror/*`（state/view/language/commands/autocomplete/lang-markdown/language-data） | 笔记编辑内核（见 §2.4）   | MIT                   | 活跃，CodeMirror 团队      | 源码即纯文本，编辑器只是视图，换内核不影响存储（ADR-0024）      |
+| `katex` 0.19                                                                             | 数学公式行内渲染          | MIT                   | 活跃                       | 只做"读得懂"级排版，可换 MathJax，见 ADR-0024                   |
+| `@lezer/highlight`                                                                       | 代码块语法高亮（传递）    | MIT                   | 活跃                       | 随 `lang-markdown` 走                                           |
 
 | `webcrypto`（浏览器内置） | 包裹 Web 端密钥（AES-GCM） | 标准（W3C） | 随浏览器发布 | 只用在 `EncryptedVault`，非安全上下文时明确失败而非降级 |
 | Chromium 虚拟认证器（CDP `WebAuthn`） | 浏览器 passkey E2E | 见 Chromium 许可 | 随 Playwright 安装 | 只用于测试，不参与分发 |
@@ -126,21 +129,51 @@ Defender 判为可疑并拒绝读取，处理方式是**不落盘做流式哈希
   基线变动和桌面端改动混进同一个提交，出问题时无法二分。
 - 记为独立任务（见第 7 节），触发条件：下一次依赖复核，或 vitest 5 稳定后。
 
+### 2.4 笔记编辑器依赖（2026-12，本工作包新增）
+
+Notes 第一阶段把 `textarea` 换成 CodeMirror 6，并接入 KaTeX 做数学公式行内渲染（ADR-0024）。
+这些依赖只进 Web 产物（`apps/web`），不进桌面 Rust 侧，也不改变同步/加密的供应链。
+
+| 依赖                                | 用途                             | 许可证 | 维护状态 | 退出策略                                             |
+| ----------------------------------- | -------------------------------- | ------ | -------- | ---------------------------------------------------- |
+| `@codemirror/state` / `view`        | 编辑器状态与视图内核             | MIT    | 活跃     | 源码即纯文本，换内核只删 `notes/editor.tsx`          |
+| `@codemirror/language` / `commands` | 语法树、bracketMatching、快捷键  | MIT    | 活跃     | 同上                                                 |
+| `@codemirror/lang-markdown`         | Markdown 增量解析与高亮          | MIT    | 活跃     | 同上                                                 |
+| `@codemirror/language-data`         | 代码块按 fence 语言高亮          | MIT    | 活跃     | 语言包是**动态 import**，不进主包，可按需裁剪        |
+| `@codemirror/autocomplete`          | `[[Title]]` 内部链接补全         | MIT    | 活跃     | 补全逻辑在 `notes/links.ts`，纯函数可独立测试        |
+| `@lezer/highlight`                  | 高亮样式（`lang-markdown` 传递） | MIT    | 活跃     | 传递依赖                                             |
+| `katex` 0.19                        | `$…$`/`$$…$$` 行内数学渲染       | MIT    | 活跃     | 只做"读得懂"级排版，可换 MathJax（同步渲染配置更重） |
+
+**为什么是 CodeMirror 6 而不是 ProseMirror/Tiptap/Milkdown**：这些是 WYSIWYG 路线，以**私有
+JSON 文档树**为存储（见 ADR-0024 与 §3.1）。Markdown 作为规范存储要求正文永远是纯文本，
+WYSIWYG 的"所见即所得"要以"存储格式被编辑器锁定"为代价，且导出纯 Markdown 是一次可能有损的
+序列化。CodeMirror 只有一个职责——把文本编辑好——数学、链接、附件引用都是我们可控的扩展点。
+
+**体积代价（如实记录）**：主包从约 1,133 KB 涨到约 1,997 KB（gzip 379 → 664 KB），净增约
+280 KB gzip，来自 CodeMirror 内核 + Markdown + KaTeX。`language-data` 的几十个语言包已由
+Vite 动态拆分（按需加载，不进主包）。后续若体积成为门槛，退出路径是把编辑器 `React.lazy`
+懒加载出主包（只在打开 Notes 时下载），存储格式与领域模型不受影响。
+
+**为什么是 KaTeX 而不是 MathJax**：KaTeX 同步渲染、无异步重排，适合"输入即替换"的行内场景；
+体积与依赖面更小。我们只需"读得懂"级排版，不需要 MathJax 的完整 TeX 语义树。
+
 ## 3. 领域调研
 
 ### 3.1 笔记编辑（Notes）
 
-| 方案                             | 许可证                        | 适配度                                        | 结论                                                           |
-| -------------------------------- | ----------------------------- | --------------------------------------------- | -------------------------------------------------------------- |
-| 纯 `textarea` + Markdown 源文    | —                             | 当前版本够用，零依赖                          | **采用**（现状）                                               |
-| CodeMirror 6                     | MIT                           | 适合 Markdown 源码编辑、增量解析、大文档      | **计划**：替换 `textarea` 的编辑表面，保留 Markdown 为存储格式 |
-| ProseMirror                      | MIT                           | 所见即所得的强基础，但需要自己写 schema 与 UI | **待验证**：若产品确定要块级富文本，优先评估                   |
-| Tiptap                           | MIT（核心）/ 商业（部分扩展） | 基于 ProseMirror 的封装，生态好               | **待验证**：注意扩展的许可证分层，避免核心功能依赖付费扩展     |
-| Milkdown                         | MIT                           | Markdown 原生 + ProseMirror                   | **待验证**：Markdown 保真是关键，需实测往返不丢格式            |
-| Lexical                          | MIT                           | Meta 主导，性能好，生态较新                   | **待验证**                                                     |
-| Yjs / Automerge / Loro（协同层） | MIT（需复核版本）             | 解决「同一段文字并发编辑」                    | **计划**：只在正文层接入，不进入领域模型                       |
+| 方案                             | 许可证                        | 适配度                                        | 结论                                                                |
+| -------------------------------- | ----------------------------- | --------------------------------------------- | ------------------------------------------------------------------- |
+| 纯 `textarea` + Markdown 源文    | —                             | 零依赖，但数学/代码/链接无渲染                | **已替换**：被 CodeMirror 6 取代（本工作包）                        |
+| CodeMirror 6                     | MIT                           | 适合 Markdown 源码编辑、增量解析、大文档      | **采用**：编辑内核，配 KaTeX 行内数学、`[[Title]]` 补全（ADR-0024） |
+| ProseMirror                      | MIT                           | 所见即所得的强基础，但需要自己写 schema 与 UI | **不采用**：WYSIWYG 以私有文档树为存储，与 Markdown 规范存储冲突    |
+| Tiptap                           | MIT（核心）/ 商业（部分扩展） | 基于 ProseMirror 的封装，生态好               | **不采用**：同上，且扩展许可证分层有风险                            |
+| Milkdown                         | MIT                           | Markdown 原生 + ProseMirror                   | **不采用**：双层内核，Markdown 保真取决于插件实现，依赖面翻倍       |
+| Lexical                          | MIT                           | Meta 主导，性能好，生态较新                   | **待验证**：若将来需要块级富文本，可重新评估                        |
+| Yjs / Automerge / Loro（协同层） | MIT（需复核版本）             | 解决「同一段文字并发编辑」                    | **计划**：只在正文层接入，不进入领域模型                            |
 
-**关键判断**：编辑表面可换，**存储格式必须稳**。因此 `Note.text` 保持 Markdown 原文；若接入 ProseMirror 类编辑器，导出时仍落 Markdown（或同时保存结构化文档与 Markdown 快照），避免被编辑器格式锁定。
+**关键判断（已落地）**：编辑表面可换，**存储格式必须稳**。`Note.text` 保持 Markdown 原文，
+CodeMirror 只是"把文本显示得更舒服"的视图；`[[Title]]` 是输入简写，磁盘上是普通 Markdown 链接。
+数学公式在不聚焦时由 KaTeX 渲染，聚焦时是源码，两者从不同时出现。详见 ADR-0024。
 
 ### 3.2 阅读与订阅（World）
 

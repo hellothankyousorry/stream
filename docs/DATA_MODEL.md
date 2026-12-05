@@ -75,6 +75,8 @@ Membership 回答「在哪个空间里」，Relation 回答「和谁有关系」
 
 `nodeId`、`text`（Markdown 原文）、`wordCount`、`updatedAt`。正文以 Markdown 存储：可读、可 diff、可迁移，不锁定在任何编辑器格式里。
 
+**内部链接不单独建表**。正文里的 `[Title](stream://note/<id>)` 就是链接的唯一事实来源，反向链接由扫描正文得出（`packages/core/src/note-links.ts`）。不写 `relations` 行意味着：链接随正文这一个字段同步（ADR-0003），重命名笔记不会悬空引用，undo/paste/跨设备合并都不会产生第二份"链接副本"与正文打架。链接按 node id 寻址而非按标题，所以改名不会悄悄重定向所有引用。
+
 #### Canvas（载荷，白板）
 
 `nodeId`、`document`（JSON，编辑器原始数据）、`revision`。**保存原始可编辑数据**，导出图片只是附加产物。`revision` 是本地计数，用于发现陈旧标签页，不是同步版本。

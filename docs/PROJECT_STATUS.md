@@ -1,46 +1,33 @@
 # PROJECT_STATUS.md — 当前状态
 
 > 只记录**验证过**的事实。写「已实现」的都有对应测试或可运行产物；写「未实现」的确实没做。
-> 更新时间：2026-12-05（产出并验证 Windows NSIS 安装包之后）
+> 更新时间：2026-12-05（Notes 第一阶段——编辑器与附件——之后）
 
 ## 1. 一句话
 
-Stream Desktop 现在是一个**能构建、也能跑起来的真桌面应用**（Tauri 2 + WebView2，6.9 MB 单文件 exe）：
-**默认配置**下（用户双击启动）已跑通整条数据链路（前端启动 → `invoke` → 原子写 → 磁盘上出现
-合法 SQLite），设备密钥交给 **Windows 凭据管理器 + 本机密文文件**保护，业务代码与 Web 版
-**是同一份**。钥匙串、加密密钥库、文件原子写在**真实 Windows API 上**有 20 个测试通过。
+Stream 现在有了一个**真正的笔记编辑器**：CodeMirror 6 取代 `textarea`，数学公式由 KaTeX
+行内渲染（不聚焦渲染、聚焦回源码），`[[Title]]` 输入即展开成可迁移的 Markdown 链接，反向链接
+从正文扫描得出；附件与图片可插入正文，字节走平台端口（浏览器 IndexedDB / 桌面文件），数据库只存
+元数据。正文始终是纯 Markdown（ADR-0024），编辑表面可换、存储格式稳。
 
-它现在也是**可安装**的：未签名 NSIS 安装包，per-user 安装（不弹 UAC），覆盖升级保留数据，
-卸载删程序但保留用户数据与根密钥，重装复用同一数据库与同一设备身份。这条链路由 96 项真实断言覆盖（§2.2）。
-
-`--no-sandbox` **不是产品配置**：它只在本仓库的自动化执行上下文（Job Object + 注入的
-`tsbx.dll`）里必要，那里 Chromium 的子进程被拒绝（`ERROR_ACCESS_DENIED`），浏览器自毁。
-同一 exe 由 Explorer 启动无需任何参数。对照实验与未解之地见 §4.2、`DESKTOP.md` §2.6 与
-ADR-0022。
-
-2026-12-05 还修掉了两个只有跑到那一步才会发作的 bug：冒烟脚本的路径重复拼接、
-`invoke` 的参数名与编码不匹配（见 §4.3）。
+它仍然是一个**能构建、能装、能跑的真桌面应用**（Tauri 2 + WebView2），设备密钥在 Windows
+凭据管理器 + 本机密文文件，未签名 NSIS 安装包可装/升/卸/重装（96 项断言，§2.2）。上一工作包
+的验证结论不因本工作包改变——本工作包只动了前端编辑器与附件接缝，未触碰同步、加密、桌面外壳。
 
 ## 2. 验证结果（本次实际执行）
 
-| 检查                                                  | 结果                                                                           |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Prettier                                              | 通过（`All matched files use Prettier code style!`）                           |
-| ESLint（type-aware，0 warning/error）                 | 通过（exit 0）                                                                 |
-| `tsc --noEmit`（strict + noUncheckedIndexedAccess）   | 通过                                                                           |
-| 全量测试 `npm run test`                               | **299 passed / 25 files**（新增安装包 30：配置 14、产物 8、工具链 8）          |
-| 同步专项 `npm run test:sync`                          | **157 passed / 12 files**                                                      |
-| 浏览器 E2E `npm run test:e2e`                         | **5 passed**（串行）                                                           |
-| 桌面原生 `npm run desktop:test`（`cargo test --lib`） | **20 passed**（真实凭据管理器 + 真实文件；`--lib` 的原因见 `DESKTOP.md` §2.3） |
-| 桌面构建 `npx tauri build --no-bundle`                | **成功**：`stream-desktop.exe` 6.9 MB                                          |
-| 桌面启动（默认配置，用户方式）                        | **PASS**：WebView2 6 进程、`setup` 是、SQLite 278 528 字节，§4.2               |
-| 沙箱参数对照 A–E                                      | 结论：`--no-sandbox` 必要且充分，`--disable-gpu` 无关，§4.2                    |
-| 桌面冒烟 `npm run desktop:smoke`（本仓库上下文）      | **退出码 2**（干净状态）；**退出码 3**（陈旧状态，拒绝给结论）                 |
-| 沙箱守卫 `no-sandbox-guard.test.mjs`                  | **4 passed**：固化 `--no-sandbox` 即失败（已注回验证）                         |
-| 安装包构建 `npm run desktop:package`                  | **成功**：`Stream_0.1.0_x64-setup.exe` 3,103,963 字节（§2.2）                  |
-| 安装包生命周期 `desktop:lifecycle`                    | **96 项断言全部通过**：装/升/卸/重装，详见 §2.2                                |
-| Web 构建 `npm run build`                              | 通过（js 1.09 MB / gzip 约 379 KB，wasm 688 KB）                               |
-| 依赖漏洞审计 `npm run security`                       | **本次未能执行**：registry 审计端点 502/timeout，见 §2.1                       |
+| 检查                                                  | 结果                                                                             |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Prettier                                              | 通过                                                                             |
+| ESLint（type-aware，0 warning/error）                 | 通过（exit 0）                                                                   |
+| `tsc --noEmit`（strict + noUncheckedIndexedAccess）   | 通过                                                                             |
+| 全量测试 `npm run test`                               | **338 passed / 28 files**（新增 Notes 19：links 11、attachments 6、附件 CRUD 2） |
+| 同步专项 `npm run test:sync`                          | **157 passed / 12 files**（未变）                                                |
+| 浏览器 E2E `npm run test:e2e`                         | 5 passed（未变）                                                                 |
+| 桌面原生 `npm run desktop:test`（`cargo test --lib`） | **22 passed**（含附件往返 + UUID 防穿越 2 个新测试）                             |
+| Web 构建 `npm run build`                              | 通过（主包 1,144 kB / gzip 383 KB，编辑器按需 850 kB / gzip 279 KB，§2.3）       |
+| 编辑器浏览器冒烟（Playwright 截图）                   | PASS：CodeMirror 渲染、KaTeX 行内+块级各 1 个、工具栏 5 按钮、无 pageerror       |
+| 依赖漏洞审计 `npm run security`                       | 见 §2.1（registry 端点不可达，与上工作包一致）                                   |
 
 ### 2.1 依赖审计
 
@@ -72,6 +59,24 @@ ADR-0022。
 | 卸载                             | **PASS**：程序/快捷方式/ARP 全消失；数据三文件逐字节不变；凭据条目仍在（before=1 after=1）                 |
 | 重装                             | **PASS**：同一 DB 文件、笔记数 1→1、vault 不变、凭据集合不变（无重复身份）                                 |
 | 生命周期断言总数                 | **96 项，0 失败**（`desktop:lifecycle --fresh-data`，报告落在 `.desktop-lifecycle/report.json`，不进仓库） |
+
+### 2.3 Notes 第一阶段（本工作包，2026-12）
+
+| 检查                | 结果                                                                                              |
+| ------------------- | ------------------------------------------------------------------------------------------------- |
+| 编辑内核            | CodeMirror 6 取代 `textarea`，代码高亮、行号、历史、`[[Title]]` 补全与展开                        |
+| 数学公式            | KaTeX 行内渲染，`$…$`/`$$…$$` 不聚焦渲染、聚焦回源码；浏览器截图验证 inline + display 各渲染 1 个 |
+| 内部链接 / 反向链接 | `[[Title]]` → `stream://note/<id>`；反向链接扫描正文（`note-links.ts`），不建关系表               |
+| 附件 / 图片         | 字节走 `AppPlatform.attachments`（IndexedDB / 桌面文件），元数据入库；插入、列表、删除            |
+| 导入 / 导出         | 单笔记导出 `.md`、Markdown 导入（首行 `#` 作标题）、删除笔记                                      |
+| 单测                | Notes 新增 19 个：`notes/links` 11、`notes/attachments` 6、附件 CRUD 2；`note-links` 已在 core    |
+| Rust 附件           | `storage.rs` 附件往返 + UUID 防路径穿越 2 个测试；`cargo test` 22 passed                          |
+| 构建体积            | 主包 1,133 → 1,144 kB（gzip 379 → 383 KB）；编辑器懒加载 850 kB（gzip 279 KB）；语言包已动态拆分  |
+
+**编辑器冒烟（Playwright + 系统 Chromium）**：打开 `#/notes`，CodeMirror 编辑器渲染 1 个、
+工具栏 5 个按钮、输入 `$E=mc^2$` 与 `$$\int_0^1 x dx$$` 后 KaTeX 渲染 2 个、无 pageerror。
+唯一的 console error 是 `ERR_CONNECTION_REFUSED`（本地未起中继），属预期——本地优先应用，
+同步失败不影响编辑。
 
 ## 3. 基线核对（先验证再动手）
 

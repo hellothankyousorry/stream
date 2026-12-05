@@ -5,20 +5,20 @@
 
 ## 1. 六层测试
 
-| 层             | 位置                                                            | 真实的东西                                                                                       | 替身                         | 用途                                               |
-| -------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ---------------------------- | -------------------------------------------------- |
-| 单元           | `packages/*/src/*.test.ts`、`apps/web/src/platform/*.test.ts`   | 纯函数、密码学原语、合并规则、SQL 映射、WebCrypto 包裹、路径解析                                 | `invoke`（平台层）           | 语义与边界，毫秒级                                 |
-| 服务/集成      | `apps/sync-server/src/server.test.ts`                           | Hono 应用、真实 SQLite、真实 WebAuthn 验签、CORS                                                 | 认证器（软件实现）           | 权限分离、输入校验、协议形状                       |
-| 进程级端到端   | `tests/sync-e2ee.test.ts`、`tests/sync-two-devices.test.ts`     | 真实 socket、真实服务**进程**、两个设备目录、真实 SQLite 文件、真实 AEAD                         | 认证器（软件实现）           | 多设备生命周期、失败恢复、安全边界                 |
-| 浏览器端到端   | `tests/browser/sync.spec.ts`（Playwright）                      | 真实 Chromium、真实 DOM、真实跨源 HTTP + CORS、真实 WebAuthn 验签                                | 虚拟认证器（Chromium）       | 用户流程、界面与服务端状态一致、密钥存储           |
-| 桌面原生       | `apps/desktop/src-tauri/src/storage.rs`（`cargo test`）         | 真实 Windows 文件系统、**真实凭据管理器**、真实原子写                                            | 无                           | 落盘语义、钥匙串契约、崩溃恢复                     |
-| 安装包生命周期 | `apps/desktop/scripts/lifecycle.mjs`（真实安装/升级/卸载/重装） | 真实 NSIS 安装器、真实 `%LOCALAPPDATA%` 安装、真实 Explorer 启动、真实注册表/快捷方式/凭据管理器 | 无（断言全部落在系统状态上） | 能不能装、能不能升、卸了删什么、重装还认不认旧数据 |
+| 层             | 位置                                                                                          | 真实的东西                                                                                       | 替身                         | 用途                                               |
+| -------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ---------------------------- | -------------------------------------------------- |
+| 单元           | `packages/*/src/*.test.ts`、`apps/web/src/platform/*.test.ts`、`apps/web/src/notes/*.test.ts` | 纯函数、密码学原语、合并规则、SQL 映射、WebCrypto 包裹、路径解析、链接/附件/简写展开规则         | `invoke`（平台层）           | 语义与边界，毫秒级                                 |
+| 服务/集成      | `apps/sync-server/src/server.test.ts`                                                         | Hono 应用、真实 SQLite、真实 WebAuthn 验签、CORS                                                 | 认证器（软件实现）           | 权限分离、输入校验、协议形状                       |
+| 进程级端到端   | `tests/sync-e2ee.test.ts`、`tests/sync-two-devices.test.ts`                                   | 真实 socket、真实服务**进程**、两个设备目录、真实 SQLite 文件、真实 AEAD                         | 认证器（软件实现）           | 多设备生命周期、失败恢复、安全边界                 |
+| 浏览器端到端   | `tests/browser/sync.spec.ts`（Playwright）                                                    | 真实 Chromium、真实 DOM、真实跨源 HTTP + CORS、真实 WebAuthn 验签                                | 虚拟认证器（Chromium）       | 用户流程、界面与服务端状态一致、密钥存储           |
+| 桌面原生       | `apps/desktop/src-tauri/src/storage.rs`（`cargo test`）                                       | 真实 Windows 文件系统、**真实凭据管理器**、真实原子写、真实附件文件                              | 无                           | 落盘语义、钥匙串契约、崩溃恢复                     |
+| 安装包生命周期 | `apps/desktop/scripts/lifecycle.mjs`（真实安装/升级/卸载/重装）                               | 真实 NSIS 安装器、真实 `%LOCALAPPDATA%` 安装、真实 Explorer 启动、真实注册表/快捷方式/凭据管理器 | 无（断言全部落在系统状态上） | 能不能装、能不能升、卸了删什么、重装还认不认旧数据 |
 
 ```bash
-npm run test          # 全部单元 + 集成 + 进程级端到端（269 个 / 22 个文件）
+npm run test          # 全部单元 + 集成 + 进程级端到端（334 个 / 28 个文件）
 npm run test:sync     # 只跑同步相关（crypto / identity / sync / 服务 / 两个 e2e 文件，157 个）
 npm run test:e2e      # 浏览器端到端（Playwright + Chromium，5 个场景）
-npm run desktop:test  # 桌面原生：cargo test（文件原子写 + 真实凭据管理器，20 个）
+npm run desktop:test  # 桌面原生：cargo test（文件原子写 + 真实凭据管理器 + 附件往返，20 个）
 npm run desktop:smoke # 启动正式构建产物，验证整条数据链路
 npx vitest run tests/sync-two-devices.test.ts   # 单独跑两设备端到端
 npm run desktop:package        # 构建 NSIS 安装包并校验（缺 binutils 时退出码 2）
@@ -202,6 +202,25 @@ CI 里四层都跑：`.github/workflows/ci.yml` 的 `verify` job（Node 22 与 2
 脚本的前置条件是显式的：只有 `--fresh-data` 才会把旧数据目录挪走并删除本应用的凭据，
 否则 A 段的“首次运行”断言会被跳过并打印原因——不会拿上一轮的状态冒充首次运行。
 
+### 3.8 Notes 编辑器与附件（本工作包）
+
+| 要求                    | 落点                                                                                                                              |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| 内部链接按 node id 寻址 | `packages/core/src/note-links.test.ts`：链接/自动链接/大小写归一/去重/顺序；链接在代码块、inline code、HTML 注释里不算            |
+| 反向链接从正文扫描      | `note-links.test.ts` 的 `linksTo`；`stripCode` 保证 fence 逐行、inline span、注释都不误判                                         |
+| 摘录不进列表            | `noteExcerpt` 丢语法、丢图片/表格、按字符边界截断；`note-links.test.ts`                                                           |
+| `[[Title]]` 是输入简写  | `apps/web/src/notes/links.test.ts`：open/closed 简写识别、空格转义、大小写匹配、精确>前缀>子串排序、展开成可迁移链接、label 转义  |
+| 附件 URL 解析与转义     | `apps/web/src/notes/attachments.test.ts`：`stream://attachment/<id>` 解析、图片/链接 Markdown 生成、label 转义、MIME 判断         |
+| 附件字节防路径穿越      | `storage.rs` `attachment_ids_cannot_escape_the_attachments_directory`：`../../`、`..`、`a/b`、非 UUID 一律拒绝                    |
+| 附件读写幂等            | `storage.rs` `attachments_round_trip_and_delete_idempotently`：写→读→无临时文件残留→删→再删成功→读为 None                         |
+| IPC 命令契约            | `ipc-contract.test.ts` 的 `CONTRACT` 新增 `save_file`/`attachment_save`/`attachment_read`/`attachment_delete`，含参数名与注册集合 |
+| 编辑器渲染              | Playwright 截图冒烟（本工作包手工执行，未进 CI）：CodeMirror 渲染、KaTeX inline + display 各 1、工具栏 5 按钮、无 pageerror       |
+
+**没写成自动化 E2E 的部分**（如实说明）：编辑器交互（键入 `[[`、点击补全、插入图片）目前靠
+单元测试覆盖纯逻辑 + 手工截图冒烟验证渲染，没有独立的 Playwright 场景文件。原因是现有
+`tests/browser/` 只覆盖同步流程，加编辑器场景需要先解决「编辑器断言怎么稳定地驱动 CodeMirror
+虚拟光标」这一层，本工作包未做。记录在 §5。
+
 ## 4. 如何手工复现（不跑测试时）
 
 ```bash
@@ -244,5 +263,7 @@ explorer "%LOCALAPPDATA%\Stream\stream-desktop.exe"
 - 未签名安装包在 SmartScreen 下的实际交互（只记录了预期提示）。
 - 安装包的逐字节可复现性（未验证，见 `DESKTOP.md` §3.8）。
 - 服务端被入侵后的行为（威胁模型里明确不防：能改密文/删数据，但读不到内容）。
+- 编辑器交互的浏览器自动化（`[[` 补全、点击插入图片、KaTeX 聚焦切换）：纯逻辑有单测，渲染靠手工截图冒烟，没有独立 Playwright 场景（见 §3.8）。
+- 附件「有引用无字节」时的 UI 下载提示：字节拉取复用既有 blob 传输，Notes UI 未接「缺字节就提示下载」的按钮（`ROADMAP.md` Notes 缺口）。
 
 发现新的未覆盖场景时，先在这里加一行，再写测试——顺序反了就会出现"测试通过但没人知道测了什么"。
