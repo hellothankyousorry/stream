@@ -134,15 +134,14 @@ async function seed(store: SqlStore): Promise<void> {
   ];
 
   for (const [index, sample] of samples.entries()) {
-    await store.addFeedItem({
-      sourceId: source.id,
-      externalId: sample.externalId,
-      title: sample.title,
-      link: `https://example.com/stream-demo/${index + 1}`,
-      summary: sample.summary,
-      publishedAt: Date.now() - index * 3_600_000,
-      sourceTitle: source.title,
-      sourceUrl: source.url,
-    });
+    await store.ingestFeedItems(source.id, { title: source.title, url: source.url }, [
+      {
+        externalId: sample.externalId,
+        title: sample.title,
+        link: `https://example.com/stream-demo/${index + 1}`,
+        summary: sample.summary,
+        publishedAt: Date.now() - index * 3_600_000,
+      },
+    ]);
   }
 }
