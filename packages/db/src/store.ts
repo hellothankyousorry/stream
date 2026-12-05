@@ -15,6 +15,7 @@ import {
   articleStateId,
   SETTINGS_ID,
   type ArticleEntry,
+  type ArticleReferenceEntry,
   type ArticleState,
   type Attachment,
   type Capture,
@@ -229,6 +230,29 @@ export class SqlStore implements StreamStore, SyncStore {
 
   async renameSpace(id: string, name: string): Promise<void> {
     this.commit(this.factory.create('space', id, { name, updatedAt: this.now() }));
+  }
+
+  async moveSpace(id: string, newParentId: string | null): Promise<void> {
+    // Cycle guard: the new parent must not be the space itself or any of its
+    // descendants. Enforced here (not in the UI) so no entry point can build an
+    // invalid tree (ADR-0027).
+    if (newParentId === id) throw new Error('space cannot be its own parent');
+    let frontier = [id];
+    while (frontier.length > 0) {
+      const placeholders = frontier.map(() => '?').join(', ');
+      const children = this.driver.all<{ id: string }>(
+        `SELECT id FROM spaces WHERE parent_id IN (${placeholders}) AND deleted_at IS NULL`,
+        frontier,
+      );
+      frontier = [];
+      for (const child of children) {
+        if (child.id === newParentId)
+          throw new Error('space cannot be moved into its own descendant');
+        frontier.push(child.id);
+      }
+    }
+
+    this.commit(this.factory.create('space', id, { parentId: newParentId, updatedAt: this.now() }));
   }
 
   async deleteSpace(id: string): Promise<void> {
@@ -667,7 +691,26 @@ export class SqlStore implements StreamStore, SyncStore {
     sourceId: string,
     externalId: string,
     spaceId?: string | null,
-  ): Promise<NoteEntry> {
+  ): Promise<ArticleReferenceEntry> {
+    // Idempotent: if this article already has a reference node, reuse it instead
+    // of minting a duplicate. Re-saving to a *new* space only adds a Membership.
+    const stateId = this.stateId(sourceId, externalId);
+    const existingState = this.driver.get<{ saved_node_id: string | null }>(
+      'SELECT saved_node_id FROM article_states WHERE id = ? AND deleted_at IS NULL',
+      [stateId],
+    );
+    const existingNodeId = existingState?.saved_node_id ?? null;
+    if (existingNodeId) {
+      const existingNode = await this.getNode(existingNodeId);
+      if (existingNode && existingNode.type === 'article') {
+        let membership: Membership | null = null;
+        if (spaceId) {
+          membership = await this.attachNodeToSpace(existingNodeId, spaceId);
+        }
+        return { node: existingNode, membership };
+      }
+    }
+
     const item = this.driver.get<Record<string, unknown>>(
       'SELECT * FROM feed_items WHERE source_id = ? AND external_id = ? AND deleted_at IS NULL',
       [sourceId, externalId],
@@ -675,23 +718,45 @@ export class SqlStore implements StreamStore, SyncStore {
     if (!item) throw new Error(`feed item ${externalId} not found`);
     const feedItem = feedItemSchema.parse(rowToRecord(tableSpec('feed_item')!, item));
 
-    const text = [feedItem.summary ?? '', feedItem.link ? `[原文链接](${feedItem.link})` : '']
-      .filter((part) => part.length > 0)
-      .join('\n\n');
-    const entry = await this.createNote({
-      title: feedItem.title || '未命名',
-      text: `${text}\n\n---\n来源：${feedItem.sourceTitle} ${feedItem.sourceUrl}`.trim(),
-      spaceId: spaceId ?? null,
+    // Article Reference: a lightweight `article` node pointing back at the World
+    // local cache (ADR-0027). No body payload — the article's content stays in
+    // feed_items, fetched per-device, never entering sync.
+    const node = makeNode({
+      type: 'article',
+      title: feedItem.title || feedItem.link || '未命名文章',
+      summary: feedItem.summary ?? '',
+      origin: 'world',
+      originRef: `${sourceId}:${externalId}`,
     });
 
-    this.commit(
-      this.upsertArticleState(sourceId, externalId, {
-        saved: true,
-        savedAt: this.now(),
-        savedNodeId: entry.node.id,
+    const ops: Op[] = [...this.entityOps('node', node)];
+    let membership: Membership | null = null;
+    if (spaceId) {
+      const siblings = this.driver.all<{ order_key: string }>(
+        'SELECT order_key FROM memberships WHERE space_id = ? AND deleted_at IS NULL ORDER BY order_key DESC LIMIT 1',
+        [spaceId],
+      );
+      membership = makeMembership({
+        nodeId: node.id,
+        spaceId,
+        orderKey: orderKeyAfter(siblings[0]?.order_key ?? null),
+        pinned: false,
+        addedAt: this.now(),
+      });
+      ops.push(...this.entityOps('membership', membership));
+    }
+
+    // Record the World → Library link on the article state so the two surfaces
+    // can navigate back and forth. This does NOT set `saved` — favouriting and
+    // saving-to-Library are independent.
+    ops.push(
+      ...this.upsertArticleState(sourceId, externalId, {
+        savedNodeId: node.id,
       }),
     );
-    return entry;
+
+    this.commit(ops);
+    return { node, membership };
   }
 
   /**

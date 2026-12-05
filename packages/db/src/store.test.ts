@@ -200,6 +200,35 @@ describe.each(FACTORIES)('storage on $name', ({ open }) => {
     expect(await store.listSpaces()).toHaveLength(0);
   });
 
+  it('moves a space to a new parent', async () => {
+    await setup();
+    const a = await store.createSpace({ name: 'a' });
+    const b = await store.createSpace({ name: 'b' });
+    const child = await store.createSpace({ name: 'child', parentId: a.id });
+
+    await store.moveSpace(child.id, b.id);
+    const moved = await store.getSpace(child.id);
+    expect(moved?.parentId).toBe(b.id);
+
+    await store.moveSpace(child.id, null);
+    expect((await store.getSpace(child.id))?.parentId).toBeNull();
+  });
+
+  it('rejects moving a space into itself or its descendant', async () => {
+    await setup();
+    const root = await store.createSpace({ name: 'root' });
+    const child = await store.createSpace({ name: 'child', parentId: root.id });
+    const grandchild = await store.createSpace({ name: 'grandchild', parentId: child.id });
+
+    await expect(store.moveSpace(root.id, root.id)).rejects.toThrow('own parent');
+    await expect(store.moveSpace(root.id, child.id)).rejects.toThrow('descendant');
+    await expect(store.moveSpace(root.id, grandchild.id)).rejects.toThrow('descendant');
+
+    // The tree is unchanged after the rejected moves.
+    expect((await store.getSpace(root.id))?.parentId).toBeNull();
+    expect((await store.getSpace(child.id))?.parentId).toBe(root.id);
+  });
+
   it('starts with AI disabled and persists settings changes', async () => {
     await setup();
     const initial = await store.getSettings();
@@ -395,7 +424,7 @@ describe.each(FACTORIES)('storage on $name', ({ open }) => {
     phone.close();
   });
 
-  it('stores sources and turns a feed item into a note', async () => {
+  it('stores sources and turns a feed item into an article reference', async () => {
     await setup();
     const space = await store.createSpace({ name: 'Reading' });
     const source = await store.addSource({
@@ -421,12 +450,59 @@ describe.each(FACTORIES)('storage on $name', ({ open }) => {
     expect(items).toHaveLength(1);
 
     const entry = await store.saveArticleToLibrary(source.id, 'post-1', space.id);
-    expect(entry.note.text).toContain('example.com/post-1');
-    expect(entry.note.text).toContain('来源：Example');
+    // It is an `article` reference node, not a copied note (ADR-0027).
+    expect(entry.node.type).toBe('article');
+    expect(entry.node.origin).toBe('world');
+    expect(entry.node.originRef).toBe(`${source.id}:post-1`);
+    expect(entry.membership?.spaceId).toBe(space.id);
 
     const saved = await store.listFeedItems();
     expect(saved[0]?.state?.savedNodeId).toBe(entry.node.id);
+    // `saved` (World favourite) is independent of saving-to-Library.
+    expect(saved[0]?.state?.saved).toBe(false);
     expect(await store.listNodesInSpace(space.id)).toHaveLength(1);
+  });
+
+  it('keeps the article reference when the world cache is cleared', async () => {
+    await setup();
+    const space = await store.createSpace({ name: 'Reading' });
+    const source = await store.addSource({ url: 'https://example.com/feed.xml', kind: 'rss' });
+    await store.ingestFeedItems(source.id, { title: 'Example', url: source.url }, [
+      { externalId: 'post-1', title: 'A post', link: 'https://example.com/post-1' },
+    ]);
+    const entry = await store.saveArticleToLibrary(source.id, 'post-1', space.id);
+
+    // Removing the source drops the local body cache (no tombstone), but the
+    // article reference node — a synced entity — must survive (ADR-0027).
+    await store.removeSource(source.id);
+    expect(await store.listFeedItems()).toHaveLength(0);
+    const node = await store.getNode(entry.node.id);
+    expect(node).not.toBeNull();
+    expect(node?.type).toBe('article');
+    expect(node?.originRef).toBe(`${source.id}:post-1`);
+    expect(await store.listNodesInSpace(space.id)).toHaveLength(1);
+  });
+
+  it('does not duplicate an article reference when saved again', async () => {
+    await setup();
+    const a = await store.createSpace({ name: 'a' });
+    const b = await store.createSpace({ name: 'b' });
+    const source = await store.addSource({ url: 'https://example.com/feed.xml', kind: 'rss' });
+    await store.ingestFeedItems(source.id, { title: 'Example', url: source.url }, [
+      { externalId: 'post-1', title: 'A post' },
+    ]);
+
+    const first = await store.saveArticleToLibrary(source.id, 'post-1', a.id);
+    // Saving again (e.g. from another space) reuses the same node, only adding
+    // a Membership — no duplicate reference.
+    const second = await store.saveArticleToLibrary(source.id, 'post-1', b.id);
+    expect(second.node.id).toBe(first.node.id);
+
+    expect(await store.listNodesInSpace(a.id)).toHaveLength(1);
+    expect(await store.listNodesInSpace(b.id)).toHaveLength(1);
+    // The same node lives in both spaces.
+    expect((await store.listNodesInSpace(a.id))[0]?.node.id).toBe(first.node.id);
+    expect((await store.listNodesInSpace(b.id))[0]?.node.id).toBe(first.node.id);
   });
 
   it('does not duplicate a source with the same url', async () => {

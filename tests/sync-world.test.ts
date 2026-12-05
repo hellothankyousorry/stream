@@ -212,26 +212,30 @@ describe('World: subscriptions and state sync, bodies stay local', () => {
     expect(await phone.store.listSources()).toHaveLength(1);
   });
 
-  it('saving an article to Library creates a synced note and links the state', async () => {
+  it('saving an article to Library syncs an article reference, not a copy', async () => {
     const source = (await laptop.store.listSources())[0]!;
     await laptop.store.ingestFeedItems(source.id, { title: 'Example Feed', url: source.url }, [
       { externalId: 'a4', title: 'To Library', link: 'https://example.com/4' },
     ]);
 
     const entry = await laptop.store.saveArticleToLibrary(source.id, 'a4');
-    expect(entry.node.id).toBeTruthy();
+    expect(entry.node.type).toBe('article');
+    expect(entry.node.originRef).toBe(`${source.id}:a4`);
 
     await syncAll([laptop, phone]);
 
-    // The note (a synced entity) arrived, and the article's state carries the
-    // World → Library pointer (savedNodeId). State syncs even though the phone
-    // never fetched the body.
-    const phoneNotes = await phone.store.listNotes();
-    expect(phoneNotes.map((n) => n.node.title)).toContain('To Library');
+    // The article *reference* (an `article` node, a synced entity) arrives on the
+    // phone; the article *body* does not (it stays a local cache, ADR-0027).
+    const phoneNode = await phone.store.getNode(entry.node.id);
+    expect(phoneNode).not.toBeNull();
+    expect(phoneNode?.type).toBe('article');
+    expect(phoneNode?.title).toBe('To Library');
+    expect(phoneNode?.originRef).toBe(`${source.id}:a4`);
 
     const phoneStates = queryArticleStates(phone, 'a4');
     expect(phoneStates).toHaveLength(1);
-    expect(phoneStates[0]!.saved).toBe(1);
+    // Saving-to-Library does not imply favouriting (saved stays false).
+    expect(phoneStates[0]!.saved).toBe(0);
     expect(phoneStates[0]!.saved_node_id).toBe(entry.node.id);
   });
 
