@@ -85,11 +85,12 @@ npm run verify         # CI 等价的全套检查
 
 ## 现状
 
-- **245 个测试通过 / 18 个测试文件**（`npm run test`），另有 **5 个真实浏览器 E2E**（`npm run test:e2e`）与 **20 个桌面原生测试**（`npm run desktop:test`，跑在真实 Windows 凭据管理器上）。
+- **265 个测试通过 / 21 个测试文件**（`npm run test`），另有 **5 个真实浏览器 E2E**（`npm run test:e2e`）与 **20 个桌面原生测试**（`npm run desktop:test`，跑在真实 Windows 凭据管理器上）。
 - 其中 `tests/sync-two-devices.test.ts` 用**两个独立数据目录**（各自的 SQLite 文件与 `FileVault`）加一个**真实服务子进程**（可 kill 后重启）跑完整生命周期：passkey 注册登录、设备加入、双向同步、离线编辑、并发冲突、删除传播、网络中断重试、附件完整性、设备撤销与密钥轮换、客户端重启、备份恢复。
 - `tests/browser/sync.spec.ts` 在**真实 Chromium** 里用两个独立 profile 跑：建立账户、短语只显示一次且不落盘、第二台设备加入并双向同步、撤销后对端收到 403 并显示「已被撤销」、清空站点数据后用短语恢复、注入不可读 epoch 后诊断面板可见。虚拟认证器**不等于**真机（`docs/TESTING.md` §4）。
 - 覆盖：重复批次拒绝、乱序到达、恢复短语重建账号、撤销后未来数据不可解、服务中断与重启后的积压补传、服务端三张表里搜不到任何明文或密钥。
 - **同步已在界面里可用**：`#/sync` 提供建账户 / 加入 / 撤销 / 恢复 / 设备列表 / 同步诊断；未接入时应用完全离线可用。
 - Web 应用数据保存在 IndexedDB 中的 SQLite 快照，私钥经 Web Crypto 包裹后存放。
 - **桌面端是同一份代码的另一个外壳**：`apps/desktop` 只有窗口、文件与钥匙串，业务逻辑一行没复制。设备密钥交给 Windows 凭据管理器（只存 32 字节根密钥）+ 本机密文文件，数据目录被拷到别的机器上解不开。
+- `npm run desktop:smoke` 在本机跑通了整条链路（共享前端 → `invoke` → 原子写 → 磁盘上是合法 SQLite），代价是要给 WebView2 加 `--no-sandbox`：这台机器上 Chromium 沙箱无法初始化。正常桌面应当不加任何变量直接通过，见 `docs/DESKTOP.md` §2.4。
 - 尚未实现：桌面安装包与代码签名、原生 SQLite 驱动、推送式同步、账户脱离、白板编辑器、大附件续传、op log 压缩、AI 执行层。这些在 `docs/ROADMAP.md` 与 `docs/PROJECT_STATUS.md` 中列为后续工作包。

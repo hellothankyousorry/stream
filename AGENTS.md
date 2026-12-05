@@ -133,6 +133,8 @@ prettier --check → eslint → tsc --noEmit → vitest run → build
 - **第三方库不得出现在领域模型里。** `packages/core` 的公开类型不得暴露 ORM、编辑器或同步库的类型。
 - **Rust 层不写业务规则。** 桌面端允许出现的东西只有：窗口、文件读写、系统钥匙串、原生对话框。笔记、空间、op、时钟、同步语义一律留在 TypeScript，靠 `AppPlatform` 接缝注入平台差异。判断标准：这段 Rust 如果搬到 Web 端还有意义吗？有，就说明它放错了位置。
 - **平台差异只能出现在 `apps/web/src/platform/` 一处。** 其它地方出现 `isDesktop()` 分支（除了给用户看不同文案）视为设计错误。
+- **脚本不能把 `cwd` 当仓库根。** npm 跑 workspace 脚本时把 cwd 设成包目录，用 `join(process.cwd(), 'apps', ...)` 就会把前缀拼两次。脚本里的路径一律从 `import.meta.url` 推导（见 `apps/desktop/scripts/paths.mjs`）。回归测试要**跨 cwd 比较结果**，断言固定字符串测不出这类 bug。
+- **跨 IPC 的调用没有类型检查，必须显式测试。** `invoke('db_save', { ... })` 与 Rust 的 `pub fn db_save(app, data: String)` 之间编译器一句话都说不上，参数名或编码写错时两边都能编译通过、第一次运行时才炸。新增或改动命令时同步改 `apps/web/src/platform/ipc-contract.test.ts`（读 Rust 源码对照参数名与 `generate_handler!` 注册集合）。
 
 ## 8. 文档即代码
 

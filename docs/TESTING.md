@@ -5,22 +5,24 @@
 
 ## 1. 五层测试
 
-| 层           | 位置                                                        | 真实的东西                                                               | 替身                   | 用途                                     |
-| ------------ | ----------------------------------------------------------- | ------------------------------------------------------------------------ | ---------------------- | ---------------------------------------- |
-| 单元         | `packages/*/src/*.test.ts`                                  | 纯函数、密码学原语、合并规则、SQL 映射、WebCrypto 包裹                   | 无                     | 语义与边界，毫秒级                       |
-| 服务/集成    | `apps/sync-server/src/server.test.ts`                       | Hono 应用、真实 SQLite、真实 WebAuthn 验签、CORS                         | 认证器（软件实现）     | 权限分离、输入校验、协议形状             |
-| 进程级端到端 | `tests/sync-e2ee.test.ts`、`tests/sync-two-devices.test.ts` | 真实 socket、真实服务**进程**、两个设备目录、真实 SQLite 文件、真实 AEAD | 认证器（软件实现）     | 多设备生命周期、失败恢复、安全边界       |
-| 浏览器端到端 | `tests/browser/sync.spec.ts`（Playwright）                  | 真实 Chromium、真实 DOM、真实跨源 HTTP + CORS、真实 WebAuthn 验签        | 虚拟认证器（Chromium） | 用户流程、界面与服务端状态一致、密钥存储 |
-| 桌面原生     | `apps/desktop/src-tauri/src/storage.rs`（`cargo test`）     | 真实 Windows 文件系统、**真实凭据管理器**、真实原子写                    | 无                     | 落盘语义、钥匙串契约、崩溃恢复           |
+| 层           | 位置                                                          | 真实的东西                                                               | 替身                   | 用途                                     |
+| ------------ | ------------------------------------------------------------- | ------------------------------------------------------------------------ | ---------------------- | ---------------------------------------- |
+| 单元         | `packages/*/src/*.test.ts`、`apps/web/src/platform/*.test.ts` | 纯函数、密码学原语、合并规则、SQL 映射、WebCrypto 包裹、路径解析         | `invoke`（平台层）     | 语义与边界，毫秒级                       |
+| 服务/集成    | `apps/sync-server/src/server.test.ts`                         | Hono 应用、真实 SQLite、真实 WebAuthn 验签、CORS                         | 认证器（软件实现）     | 权限分离、输入校验、协议形状             |
+| 进程级端到端 | `tests/sync-e2ee.test.ts`、`tests/sync-two-devices.test.ts`   | 真实 socket、真实服务**进程**、两个设备目录、真实 SQLite 文件、真实 AEAD | 认证器（软件实现）     | 多设备生命周期、失败恢复、安全边界       |
+| 浏览器端到端 | `tests/browser/sync.spec.ts`（Playwright）                    | 真实 Chromium、真实 DOM、真实跨源 HTTP + CORS、真实 WebAuthn 验签        | 虚拟认证器（Chromium） | 用户流程、界面与服务端状态一致、密钥存储 |
+| 桌面原生     | `apps/desktop/src-tauri/src/storage.rs`（`cargo test`）       | 真实 Windows 文件系统、**真实凭据管理器**、真实原子写                    | 无                     | 落盘语义、钥匙串契约、崩溃恢复           |
 
 ```bash
-npm run test          # 全部单元 + 集成 + 进程级端到端（245 个）
+npm run test          # 全部单元 + 集成 + 进程级端到端（265 个 / 21 个文件）
 npm run test:sync     # 只跑同步相关（crypto / identity / sync / 服务 / 两个 e2e 文件，157 个）
 npm run test:e2e      # 浏览器端到端（Playwright + Chromium，5 个场景）
-npm run desktop:test  # 桌面原生：cargo test（文件原子写 + 真实凭据管理器）
+npm run desktop:test  # 桌面原生：cargo test（文件原子写 + 真实凭据管理器，20 个）
 npm run desktop:smoke # 启动正式构建产物，验证整条数据链路
 npx vitest run tests/sync-two-devices.test.ts   # 单独跑两设备端到端
 ```
+
+`npm run desktop:smoke` 与其它脚本一样**可以从任意目录运行**：路径从脚本自身位置推导，不读 `cwd`。它用退出码区分两种完全不同的失败 —— **1** = shell 起来了但数据没落盘（产品 bug），**2** = shell 没进 `setup`（本机跑不了 Tauri 事件循环）。把两者合并成一条错误信息，就会让人去追一个不存在的 bug。
 
 `npm run test:e2e` 会自动拉起两个进程：真实的 `apps/sync-server/src/cli.ts`（临时 SQLite）与 Vite（`localhost:5174`）。因此浏览器是真的跨源，CORS 是被真实执行的，不是被绕过。第一次运行需要 `npx playwright install chromium`。
 
@@ -52,9 +54,12 @@ CI 里四层都跑：`.github/workflows/ci.yml` 的 `verify` job（Node 22 与 2
 
 桌面端（第五层）：
 
-- ✅ 能说："正式构建产物启动成功，WebView 启动 → 播种 → IPC → 原子写这条链路真的跑通了，磁盘上是一份合法 SQLite。"
+- ✅ 能说："正式构建产物跑通了整条数据链路：WebView2 加载共享前端 → 打开数据库 → 播种 → `invoke` → Rust 原子写 → 磁盘上是一份合法 SQLite（`SQLite format 3` 头，272 KB），并有 `vault.bin` 与逐条命令日志。"（本机需给 WebView2 加 `--no-sandbox`，见下一条）
+- ✅ 能说："第二次启动被单实例插件拒绝并退出，只剩一个进程。"
 - ✅ 能说："凭据管理器的写入、读回、删除、超限拒绝，是对**真实 Windows 凭据存储**做的，不是替身。"
 - ✅ 能说："崩溃发生在 rename 之前时，旧数据库仍可读——这是用真实文件系统模拟的。"
+- ✅ 能说："`invoke` 的命令名与参数形状与 Rust 声明一致。" 由读 `commands.rs` 源码的契约测试与断言真实载荷的单元测试共同保证（`ipc-contract.test.ts`、`desktop.test.ts`）。
+- ❌ 不能说："Chromium 沙箱开启时同样通过。" 本机的 PASS 是靠 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--no-sandbox --disable-gpu"` 拿到的；不加时 WebView2 进程数为 0、`setup` 不执行。沙箱这条路径**没有被验证**，而它才是用户实际运行的配置。
 - ❌ 不能说："界面渲染正确。" 冒烟测试不截图、不检查 DOM，只断言进程活着与数据落盘。
 - ❌ 不能说："`tauri dev` 的使用体验已验证。" 未在本机跑过开发模式。
 - ❌ 不能说："安装包已验证。" 打包器（NSIS）需要从 GitHub 下载，本机网络不通，只产出裸 `.exe`。
@@ -135,7 +140,10 @@ CI 里四层都跑：`.github/workflows/ci.yml` 的 `verify` job（Node 22 与 2
 | 要求                      | 落点                                                                                                                                                                |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 正式桌面构建              | `npx tauri build --no-bundle` 产出 `stream-desktop.exe`（6.9 MB）——构建本身即证据                                                                                   |
-| 应用启动                  | `npm run desktop:smoke`：进程存活 5s、窗口句柄非 0、WebView2 子进程出现                                                                                             |
+| 应用启动                  | `npm run desktop:smoke`：进程存活 5s、窗口标题 `Stream`、磁盘上出现合法 SQLite（本机需 `--no-sandbox`，见本节末）                                                   |
+| 脚本路径不依赖 cwd        | `apps/desktop/scripts/paths.test.mjs`：在仓库根、workspace、`packages/` 三个 cwd 各起一个进程，要求解析结果相同                                                     |
+| IPC 契约（TS ↔ Rust）     | `apps/web/src/platform/ipc-contract.test.ts`：读 `commands.rs` 解析参数名，与 TS 调用对照，并检查 `generate_handler!` 注册集合                                      |
+| IPC 载荷形状              | `apps/web/src/platform/desktop.test.ts`：`db_save`/`db_load`/`save_backup` 走 base64，`>100 KB` 不被参数上限截断，钥匙串错误保持类型化                              |
 | SQLite 创建 / 读取 / 迁移 | Rust 侧：`writes_then_reads_the_same_bytes`、`overwrites_in_place_and_leaves_no_temporary_file`；迁移由既有的 40 个 `store.test.ts` 用例覆盖（同一套 `MIGRATIONS`） |
 | 系统钥匙串存取            | `keychain_round_trips_a_secret`、`keychain_treats_absent_and_repeated_delete_as_success`——**真实 Windows 凭据管理器**                                               |
 | 钥匙串上限与错误码        | `keychain_cannot_hold_a_large_value_because_of_the_utf16_limit`、`keychain_refuses_an_empty_secret`；错误码 `corrupt` 可被界面解释                                  |
@@ -145,11 +153,13 @@ CI 里四层都跑：`.github/workflows/ci.yml` 的 `verify` job（Node 22 与 2
 | 账户脱离前的数据自主      | `secretVault` 契约里的 `removes, and reports the name absent afterwards`（撤销密钥后读为 null）                                                                     |
 | 同步连接 / 离线重连       | **复用** `tests/sync-two-devices.test.ts`，不重复实现：桌面端用的是同一个 `SyncClient`，唯一差异是 vault 实现，而它的契约由上面那条一致性测试保证                   |
 | Web → Desktop 迁移        | 设计上走**同步**而非拷文件（`DATA_MODEL.md` §7.1）；跨 vault 实现的收敛由 `SecretVault` 契约 + 两设备端到端共同覆盖                                                 |
-| 单实例                    | `smoke.mjs` 启动第二个进程，断言它退出而不打开第二个窗口                                                                                                            |
+| 单实例                    | `smoke.mjs`：第一个实例**保持存活**的情况下启动第二个，断言它退出；没退出即判失败（早期版本先 kill 掉第一个，导致这条断言永远不可能失败）                           |
 
-**桌面端未验证的那一条**：前端数据链路（窗口 → 前端 → IPC → 落盘）。
-本机执行环境无法让 Tauri 事件循环进入 `Ready`，`desktop:smoke` 以退出码 2 明确区分此情况。
-见 `docs/DESKTOP.md` §2.4。
+**桌面端那条带着前提的结论**：前端数据链路（窗口 → 前端 → IPC → 落盘）在本机跑通了，
+但需要 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--no-sandbox --disable-gpu"`，因为这台机器上
+Chromium 沙箱无法初始化（不加时 `msedgewebview2.exe` 进程数为 0，外壳卡在创建 web view，
+`setup` 不执行）。**沙箱开启的路径没有被验证。** 因果链与被推翻的旧诊断见
+`docs/DESKTOP.md` §2.4 与 §2.4.1。
 
 ## 4. 如何手工复现（不跑测试时）
 
