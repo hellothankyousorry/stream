@@ -6,6 +6,7 @@
 
 mod commands;
 mod diagnostics;
+mod feed;
 mod storage;
 mod vault;
 
@@ -51,6 +52,7 @@ pub fn run() {
             commands::attachment_save,
             commands::attachment_read,
             commands::attachment_delete,
+            feed::fetch_feed,
         ])
         .run(tauri::generate_context!())
         .expect("failed to start Stream");

@@ -71,6 +71,8 @@ export interface AppPlatform {
   createVault(): Promise<SecretVault>;
   readonly database: DatabaseBackend;
   readonly attachments: AttachmentStore;
+  /** How the app fetches external feed URLs (RSS/Atom/JSON Feed). */
+  readonly feedFetcher: FeedFetcher;
   /**
    * Writes a copy of the database bytes wherever the user says.
    *
@@ -84,4 +86,48 @@ export interface AppPlatform {
    * Same contract as `saveBackup`: a cancelled dialog is `null`, not a failure.
    */
   saveFile(bytes: Uint8Array, suggestedName: string, mime: string): Promise<string | null>;
+}
+
+/** The result of fetching a feed URL, plus the HTTP validators for caching. */
+export interface FetchedFeed {
+  body: string;
+  status: number;
+  /** Final URL after redirects, used to record the canonical location. */
+  finalUrl: string | null;
+  etag: string | null;
+  lastModified: number | null;
+}
+
+/** A classified failure from the fetcher, surfaced honestly in the UI. */
+export class FeedFetchError extends Error {
+  constructor(
+    message: string,
+    readonly reason:
+      | 'cors'
+      | 'timeout'
+      | 'http'
+      | 'network'
+      | 'tls'
+      | 'invalid-url'
+      | 'blocked-url'
+      | 'too-large'
+      | 'not-feed',
+  ) {
+    super(message);
+    this.name = 'FeedFetchError';
+  }
+}
+
+/**
+ * How a platform fetches external feed URLs.
+ *
+ * The two implementations differ in one important way: the desktop build goes
+ * through a Rust command and is not subject to the browser's CORS rules, while
+ * the web build uses `fetch()` and therefore *is*. The web build reports that
+ * limitation honestly instead of routing the user's feed URLs through an
+ * unauthorised third-party proxy (ADR-0026).
+ */
+export interface FeedFetcher {
+  readonly capabilities: { corsBypass: boolean; sizeLimit: number };
+  fetch(url: string): Promise<FetchedFeed>;
 }

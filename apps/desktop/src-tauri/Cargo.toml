@@ -42,6 +42,14 @@ base64 = "0.22"
 # the secrets cannot live here (Windows caps a credential at 2560 UTF-16 units).
 keyring = { version = "3", features = ["windows-native"] }
 
+# Feed fetching for World. Rust-side so the desktop build is not subject to the
+# browser's CORS rules, and so SSRF / size / timeout / redirect limits are
+# enforced in a trusted boundary (ADR-0026). rustls keeps the build free of a
+# system OpenSSL dependency; native certs are loaded from the OS store.
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "rustls-native-certs"] }
+url = "2"
+httpdate = "1"
+
 # The vault's AEAD. RustCrypto's aes-gcm is the reference implementation and is
 # audited far more than anything written here would be.
 aes-gcm = "0.10"

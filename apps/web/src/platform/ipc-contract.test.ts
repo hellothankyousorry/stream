@@ -22,6 +22,7 @@ import { describe, expect, it } from 'vitest';
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
 const COMMANDS_RS = read('../../../../apps/desktop/src-tauri/src/commands.rs');
+const FEED_RS = read('../../../../apps/desktop/src-tauri/src/feed.rs');
 const LIB_RS = read('../../../../apps/desktop/src-tauri/src/lib.rs');
 const DESKTOP_TS = read('./desktop.ts');
 
@@ -29,20 +30,22 @@ const DESKTOP_TS = read('./desktop.ts');
  * Every command, with the argument names the Rust side declares.
  *
  * `app: AppHandle` is excluded on purpose: Tauri injects it and the caller never
- * sends it.
+ * sends it. Commands can live in `commands.rs` or `feed.rs`; the entry below
+ * names which file each one is declared in.
  */
-const CONTRACT: Record<string, string[]> = {
-  data_dir: [],
-  db_load: [],
-  db_save: ['data'],
-  keychain_get: ['name'],
-  keychain_set: ['name', 'secret'],
-  keychain_delete: ['name'],
-  save_backup: ['suggested_name', 'data'],
-  save_file: ['suggested_name', 'data', 'extension', 'filter_name'],
-  attachment_save: ['id', 'data'],
-  attachment_read: ['id'],
-  attachment_delete: ['id'],
+const CONTRACT: Record<string, { args: string[]; file: string }> = {
+  data_dir: { args: [], file: COMMANDS_RS },
+  db_load: { args: [], file: COMMANDS_RS },
+  db_save: { args: ['data'], file: COMMANDS_RS },
+  keychain_get: { args: ['name'], file: COMMANDS_RS },
+  keychain_set: { args: ['name', 'secret'], file: COMMANDS_RS },
+  keychain_delete: { args: ['name'], file: COMMANDS_RS },
+  save_backup: { args: ['suggested_name', 'data'], file: COMMANDS_RS },
+  save_file: { args: ['suggested_name', 'data', 'extension', 'filter_name'], file: COMMANDS_RS },
+  attachment_save: { args: ['id', 'data'], file: COMMANDS_RS },
+  attachment_read: { args: ['id'], file: COMMANDS_RS },
+  attachment_delete: { args: ['id'], file: COMMANDS_RS },
+  fetch_feed: { args: ['url'], file: FEED_RS },
 };
 
 /** Splits on commas that are not inside brackets. */
@@ -90,8 +93,8 @@ const camel = (name: string) =>
 
 describe('ipc contract: commands.rs <-> desktop.ts', () => {
   it('declares every command with the documented argument names', () => {
-    for (const [command, expected] of Object.entries(CONTRACT)) {
-      expect(parametersOf(COMMANDS_RS, command), command).toEqual(expected);
+    for (const [command, { args, file }] of Object.entries(CONTRACT)) {
+      expect(parametersOf(file, command), command).toEqual(args);
     }
   });
 
@@ -100,8 +103,9 @@ describe('ipc contract: commands.rs <-> desktop.ts', () => {
     expect(handler, 'lib.rs must register the commands').not.toBeNull();
 
     // A command that exists but is not registered fails at runtime with
-    // "command not found", which reads like a missing dependency.
-    const registered = [...(handler?.[1] ?? '').matchAll(/commands::(\w+)/g)].map(
+    // "command not found", which reads like a missing dependency. Commands are
+    // registered as `commands::<name>` or `feed::<name>`.
+    const registered = [...(handler?.[1] ?? '').matchAll(/(?:commands|feed)::(\w+)/g)].map(
       (match) => match[1],
     );
     expect(registered.sort()).toEqual(Object.keys(CONTRACT).sort());
@@ -114,8 +118,8 @@ describe('ipc contract: commands.rs <-> desktop.ts', () => {
   });
 
   it('sends each argument under a name tauri will map to the rust parameter', () => {
-    for (const [command, parameters] of Object.entries(CONTRACT)) {
-      for (const parameter of parameters) {
+    for (const [command, { args }] of Object.entries(CONTRACT)) {
+      for (const parameter of args) {
         // Tauri maps camelCase from JS onto snake_case in Rust, so either
         // spelling is legitimate; anything else is a runtime error. Shorthand
         // object properties (`{ name }`) carry no colon, hence the alternatives.

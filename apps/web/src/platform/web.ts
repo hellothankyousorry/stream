@@ -17,6 +17,7 @@ import type { SqlDriver } from '@stream/db';
 import type { SecretVault } from '@stream/identity';
 import { ATTACHMENTS, idbDelete, idbGet, idbPut, loadSnapshot, saveSnapshot } from '../lib/idb';
 import { createBrowserVault } from '../lib/vault';
+import { webFeedFetcher } from './feed-fetch';
 import type { AppPlatform, AttachmentStore, DatabaseBackend } from './types';
 
 const database: DatabaseBackend = {
@@ -103,6 +104,7 @@ export function createWebPlatform(): AppPlatform {
     createVault: async (): Promise<SecretVault> => createBrowserVault(),
     database,
     attachments,
+    feedFetcher: webFeedFetcher,
     saveBackup,
     saveFile,
   };

@@ -19,6 +19,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { createSqlJsDriver } from '@stream/db/driver/sqljs';
 import type { SqlDriver } from '@stream/db';
 import { KeychainError, KeychainVault, type KeychainPort } from '@stream/identity';
+import { FeedFetchError, type FeedFetcher, type FetchedFeed } from './types';
 import type { AppPlatform, AttachmentStore, DatabaseBackend } from './types';
 
 /** Shape of the errors the Rust commands return. Never carries a secret. */
@@ -103,6 +104,44 @@ function fromBase64(text: string): Uint8Array {
   return bytes;
 }
 
+/** Raw response shape returned by the Rust `fetch_feed` command. */
+interface FeedResponse {
+  body: string;
+  status: number;
+  final_url: string;
+  etag: string | null;
+  last_modified: number | null;
+}
+
+/**
+ * Desktop feed fetcher: the Rust command is not subject to CORS and enforces
+ * the SSRF / size / timeout / redirect limits in a trusted boundary.
+ */
+const desktopFeedFetcher: FeedFetcher = {
+  capabilities: { corsBypass: true, sizeLimit: 8 * 1024 * 1024 },
+
+  async fetch(rawUrl: string): Promise<FetchedFeed> {
+    let response: FeedResponse;
+    try {
+      response = await invoke<FeedResponse>('fetch_feed', { url: rawUrl });
+    } catch (error) {
+      const commandError = error as CommandError;
+      throw new FeedFetchError(
+        commandError.message ?? '抓取失败',
+        (commandError.code as FeedFetchError['reason']) ?? 'network',
+      );
+    }
+    const body = atob(response.body);
+    return {
+      body,
+      status: response.status,
+      finalUrl: response.final_url || rawUrl,
+      etag: response.etag,
+      lastModified: response.last_modified,
+    };
+  },
+};
+
 const database: DatabaseBackend = {
   describe(): string {
     return dataDir === null ? '本地数据目录' : dataDir;
@@ -163,6 +202,7 @@ export function createDesktopPlatform(): AppPlatform {
     createVault: async () => new KeychainVault({ port: keychainPort, namespace: 'stream.desktop' }),
     database,
     attachments,
+    feedFetcher: desktopFeedFetcher,
     /**
      * Native save dialog, so the user picks a real path. `null` means the
      * dialog was dismissed, which the caller must not report as a failure.
