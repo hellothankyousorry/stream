@@ -7,21 +7,23 @@ import { LibraryView } from './views/Library';
 import { AiView } from './views/Ai';
 import { ConnectorsView } from './views/Connectors';
 import { SyncView } from './views/Sync';
+import { DesignSystemView } from './views/DesignSystem';
 
 export function App() {
-  const { route, navigate } = useRoute();
+  const { route, arg, navigate } = useRoute();
 
   return (
     <div className="app">
       <Rail route={route} onNavigate={navigate} />
       <main className="main">
         {route === 'home' && <HomeView onNavigate={navigate} />}
-        {route === 'notes' && <NotesView />}
-        {route === 'world' && <WorldView />}
-        {route === 'library' && <LibraryView />}
+        {route === 'notes' && <NotesView initialNodeId={arg} onNavigate={navigate} />}
+        {route === 'world' && <WorldView initialRef={arg} onNavigate={navigate} />}
+        {route === 'library' && <LibraryView onNavigate={navigate} initialNodeId={arg} />}
         {route === 'ai' && <AiView />}
         {route === 'connectors' && <ConnectorsView />}
         {route === 'sync' && <SyncView />}
+        {route === 'design' && <DesignSystemView />}
       </main>
     </div>
   );

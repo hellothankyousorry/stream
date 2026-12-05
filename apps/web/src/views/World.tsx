@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Source } from '@stream/core';
 import { resolvePlatform } from '../platform';
 import { useMutation, useQuery } from '../lib/hooks';
-import { PlusIcon, SyncIcon, TrashIcon, LinkIcon } from '../components/icons';
+import type { Route } from '../lib/router';
+import { PlusIcon, SyncIcon, TrashIcon, LinkIcon, LibraryIcon } from '../components/icons';
 import { addSourceByFetch, refreshSource } from '../world/refresh';
 import { sanitizeHtml, isBlankHtml } from '../world/sanitize';
 import type { FeedFetcher } from '../platform/types';
@@ -31,13 +32,22 @@ function fullDate(timestamp: number | null): string {
   });
 }
 
-export function WorldView() {
+export function WorldView({
+  initialRef,
+  onNavigate,
+}: {
+  initialRef?: string | null;
+  onNavigate?: (route: Route, arg?: string) => void;
+}) {
   const sources = useQuery((store) => store.listSources());
   const [filter, setFilter] = useState<Filter>('all');
   const articles = useQuery((store) => store.listFeedItems({ limit: 200, filter }), [filter]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [url, setUrl] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
+  // Deep link `#/world/<sourceId>:<externalId>`: resolve to the local item once
+  // articles are loaded. One-shot so a later filter change does not re-select.
+  const resolvedRef = useRef<string | null>(null);
 
   // A feed fetcher is resolved once; it differs between web (CORS-bound) and
   // desktop (Rust command, not CORS-bound).
@@ -71,6 +81,9 @@ export function WorldView() {
   const toggleSaved = useMutation((store, sourceId: string, externalId: string, saved: boolean) =>
     store.toggleArticleSaved(sourceId, externalId, saved),
   );
+  const saveToLibrary = useMutation((store, sourceId: string, externalId: string) =>
+    store.saveArticleToLibrary(sourceId, externalId),
+  );
   const renameSource = useMutation((store, id: string, title: string) =>
     store.updateSource(id, { title }),
   );
@@ -80,6 +93,20 @@ export function WorldView() {
     () => entries.find((entry) => entry.item.id === selectedId) ?? null,
     [entries, selectedId],
   );
+
+  // Deep link: `#/world/<sourceId>:<externalId>` selects the matching article
+  // once it is loaded. Runs once — a later filter change must not steal focus.
+  useEffect(() => {
+    if (!initialRef || resolvedRef.current === initialRef) return;
+    resolvedRef.current = initialRef;
+    const match = entries.find(
+      (entry) =>
+        entry.item.sourceId &&
+        entry.item.externalId &&
+        `${entry.item.sourceId}:${entry.item.externalId}` === initialRef,
+    );
+    if (match) setSelectedId(match.item.id);
+  }, [initialRef, entries]);
 
   const submit = async () => {
     const trimmed = url.trim();
@@ -292,6 +319,19 @@ export function WorldView() {
                   data-testid="toggle-saved"
                 >
                   {selected.state?.saved ? '取消收藏' : '收藏'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--ghost"
+                  disabled={!selected.item.sourceId || !onNavigate}
+                  onClick={async () => {
+                    if (!selected.item.sourceId || !onNavigate) return;
+                    await saveToLibrary(selected.item.sourceId, selected.item.externalId);
+                    onNavigate('library');
+                  }}
+                  data-testid="save-to-library"
+                >
+                  <LibraryIcon size={15} /> 存到书房
                 </button>
                 <button
                   type="button"

@@ -2,10 +2,12 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { EditorView } from '@codemirror/view';
 import { linksTo, noteExcerpt } from '@stream/core';
 import { useMutation, useQuery } from '../lib/hooks';
+import type { Route } from '../lib/router';
 import { resolvePlatform } from '../platform';
 import {
   DownloadIcon,
   ImageIcon,
+  LibraryIcon,
   NoteIcon,
   PaperclipIcon,
   PlusIcon,
@@ -32,9 +34,15 @@ const AUTOSAVE_MS = 600;
  * typing a title and then a body inside one debounce window cannot drop either
  * (the bug that motivated the `pending` merge in the first place).
  */
-export function NotesView() {
+export function NotesView({
+  initialNodeId,
+  onNavigate,
+}: {
+  initialNodeId?: string | null;
+  onNavigate?: (route: Route, arg?: string) => void;
+}) {
   const notes = useQuery((store) => store.listNotes());
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialNodeId ?? null);
   const [title, setTitle] = useState('');
   const [text, setText] = useState('');
   const loadedFor = useRef<string | null>(null);
@@ -285,6 +293,17 @@ export function NotesView() {
               <button type="button" className="btn btn--ghost btn--small" onClick={onExport}>
                 <DownloadIcon size={15} /> 导出
               </button>
+              {onNavigate && (
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--small"
+                  onClick={() => onNavigate('library', selectedId ?? undefined)}
+                  title="管理这条笔记所属的空间"
+                  data-testid="manage-in-library"
+                >
+                  <LibraryIcon size={15} /> 书房
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn--ghost btn--small editor__danger"
