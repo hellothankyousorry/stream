@@ -17,16 +17,19 @@
  * What it does NOT prove: that the UI looks right (no screenshots), or that the
  * window is usable.
  *
- * It distinguishes two failure modes on purpose, because they have completely
- * different causes:
+ * It distinguishes three outcomes on purpose, because they have completely
+ * different causes and mixing them up sends the reader hunting the wrong thing:
  *
  *   exit 1  the shell ran (it wrote its own log) but the data path failed
  *           -> a product bug
- *   exit 2  the shell never reached its `setup` hook (no log at all)
- *           -> the session cannot drive a Tauri event loop; Tauri only calls
- *              `setup` once the event loop reports `Ready`, and a process
- *              started inside a non-interactive window station never gets
- *              there. The build is fine; this machine cannot run it.
+ *   exit 2  the shell never reached its `setup` hook, so nothing was written
+ *           -> the launching context cannot start WebView2 (Tauri calls `setup`
+ *              on the first event-loop tick, which never comes). Chromium's child
+ *              processes are refused before that. The build is fine; run it as a
+ *              user would, or see docs/DESKTOP.md §2.6.
+ *   exit 3  a database was already on disk and this run did not write it
+ *           -> the test could not verify anything. Not a product failure and not
+ *              an environment one: the state was simply not clean.
  *
  * Usage: node apps/desktop/scripts/smoke.mjs
  *        npm run desktop:smoke            (from the repo root)
@@ -91,6 +94,7 @@ if ((process.env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS ?? '').includes('--no-san
 
 // `windowsHide` is off on purpose: the app has to create a real window, and
 // hiding it is exactly the difference between "launched" and "launched a window".
+const STARTED_AT = Date.now();
 const child = spawn(EXE, [], { stdio: 'ignore', windowsHide: false });
 
 let exited = null;
@@ -165,7 +169,28 @@ if (header !== SQLITE_HEADER) {
 
 const bytes = statSync(DB).size;
 if (bytes < 4096) fail(`database is only ${bytes} bytes, expected a seeded database`);
-ok(`database written: ${(bytes / 1024).toFixed(0)} KB, valid SQLite header`);
+
+// A valid file on disk is not evidence that *this run* wrote it.
+//
+// Without this check the test reports PASS whenever a previous run left a
+// database behind — including a run that was launched with the sandbox disabled
+// and configured itself. That is a false green: it says the write path works on
+// a configuration where it has never once executed.
+//
+// So the file must have been modified after this run started. Five seconds of
+// slack for filesystem timestamp granularity and clock rounding.
+const writtenNow = statSync(DB).mtimeMs >= STARTED_AT - 5_000;
+if (!writtenNow) {
+  fail(
+    [
+      `found a database at ${DB} that this run did not write.`,
+      '      the write path was therefore not exercised, and a PASS here would be false.',
+      `      move ${DATA_DIR} aside and run again for a real first-run check.`,
+    ].join('\n'),
+    3,
+  );
+}
+ok(`database written: ${(bytes / 1024).toFixed(0)} KB, valid SQLite header, by this run`);
 
 // A second launch must be refused, not joined: two processes writing one SQLite
 // file is the single thing this storage design must never allow.
