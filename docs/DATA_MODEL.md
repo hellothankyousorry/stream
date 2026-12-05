@@ -90,8 +90,9 @@ Membership 回答「在哪个空间里」，Relation 回答「和谁有关系」
 
 ### World
 
-- **Source**：一条订阅。`kind` ∈ `rss|atom|jsonfeed|connector`，`url`、`title`、`siteUrl`、`connectorId`、`enabled`、`fetchIntervalMinutes`、`lastFetchedAt`、`lastError`。
-- **FeedItem**：`sourceId` + `externalId` 唯一。带 `link`、`author`、`summary`、`contentHtml`、`imageUrl`、`publishedAt`、`fetchedAt`、`readAt`、`starredAt`、`savedNodeId`，以及**冗余的 `sourceTitle` / `sourceUrl`**——即使源被删除，条目仍能说明自己从哪来。
+- **Source**：一条订阅。`kind` ∈ `rss|atom|jsonfeed|connector`，`url`、`title`、`siteUrl`、`connectorId`、`enabled`、`fetchIntervalMinutes`、`lastFetchedAt`、`lastSuccessfulFetchAt`、`lastError`。抓取元数据（`etag` / `lastModified`）用于 HTTP 条件请求，`format` 记录实际检测到的方言，`canonicalUrl` 记录重定向/自动发现后的规范地址（用于去重）。
+- **FeedItem**（**本地缓存，不进入同步**）：`sourceId` + `externalId` 唯一。带 `link`、`author`、`summary`、`contentHtml`、`contentType`、`imageUrl`、`publishedAt`、`sourceUpdatedAt`、`firstSeenAt`、`fetchedAt`，以及**冗余的 `sourceTitle` / `sourceUrl`**——即使源被删除，条目仍能说明自己从哪来。每台设备各自抓取并缓存正文，正文不进 op log。
+- **ArticleState**（**进入同步**）：用户对单篇文章的个人状态 `read` / `saved`（及 `readAt` / `savedAt` / `savedNodeId`）。与 `FeedItem` 分离（ADR-0025），id 由 `deterministicId(sourceId:externalId)` 派生，使两台各自读同一篇文章的设备收敛到同一实体，而不是分叉。
 - **Connector**：`type`、`name`、`config`（非敏感）、`credentialsRef`（指向钥匙串的引用，**不存凭据本身**）、`enabled`、`lastRunAt`、`lastError`、`scopes`。
 - **Capture**：通用捕获。`url`、`title`、`note`、`raw`、`status`（inbox/triaged/archived）、`capturedAt`。
 
@@ -112,7 +113,7 @@ Membership ──nodeId──▶ Node ──nodeId──▶ Note / Canvas / Atta
                         ├──▶ FieldValue ──fieldId──▶ FieldDefinition ──spaceId──▶ Space
                         └──▶ Relation ──▶ Node
 Node ──templateId──▶ Template
-Source ──▶ FeedItem ──savedNodeId──▶ Node
+Source ──▶ FeedItem ──▶ ArticleState ──savedNodeId──▶ Node
 Connector ──▶ Source
 ```
 
@@ -124,6 +125,7 @@ Connector ──▶ Source
 4. **正文与节点同生共死**：删除 Node 会一并删除它的 Note/Canvas/Attachment 元数据。
 5. **外部来源可追溯**：`FeedItem.sourceUrl` 与 `Node.originRef` 一旦写入不再被覆盖。
 6. **凭据不进数据库**：`Connector` 只存 `credentialsRef`。
+7. **内容本地、状态同步**：`FeedItem` 是本地缓存（`localUpsert` 直写表，不产 op）；`ArticleState` 是同步实体（走 op log，HLC 字段级收敛）。两者以 `(sourceId, externalId)` 关联。
 
 ## 5. 排序：分数索引
 

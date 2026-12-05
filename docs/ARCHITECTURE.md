@@ -119,6 +119,7 @@ interface AppPlatform {
   createVault(): Promise<SecretVault>; // 密钥存哪
   database: DatabaseBackend; // 字节怎么落盘（open / persist / describe）
   attachments: AttachmentStore; // 附件字节存哪（put / bytes / url / remove）
+  feedFetcher: FeedFetcher; // feed 怎么抓（Web 走 fetch + CORS 边界，桌面走 Rust 命令）
   saveBackup(bytes, name): Promise<string | null>;
   saveFile(bytes, name, mime): Promise<string | null>; // 导出任意文件
 }
@@ -127,6 +128,7 @@ interface AppPlatform {
 - **一个 `dist/` 服务两种形态**：运行时检测 `__TAURI_INTERNALS__` 决定用哪个实现，桌面模块懒加载，浏览器永不下载 IPC 层。
 - **`db.ts` 与 `sync.ts` 都不再知道平台**：前者问平台要驱动与 `persist`，后者问平台要 vault。桌面端因此在结构上**无法**悄悄退回浏览器那份被包裹的密钥。
 - **附件字节与元数据分离**：数据库只存附件元数据（名称、MIME、大小、`sha256`、`blobKey`），字节走 `attachments` 端口——浏览器存 IndexedDB、桌面存数据目录下 `attachments/` 子目录。因此一条同步来的附件行可以先于字节到达，UI 必须容忍"有引用、无字节"的状态。
+- **Feed 抓取同样是一个接缝**：`feedFetcher` 在 Web 端是 `fetch()`（受同源策略约束，跨域失败被诚实报告为 `cors`），桌面端是 Rust `fetch_feed` 命令（reqwest，不受 CORS 约束，且带 SSRF 防护、超时、大小上限、重定向限制）。SSRF 规则在 Rust 侧强制（可信边界）、在 TypeScript 侧 best-effort（`checkFeedUrl`），两处实现对齐（ADR-0026）。
 - 窗口、托盘、菜单**不进**这个接口：它们没有产品语义，不随实现变化，留在 Rust 与外壳配置里。
 
 代价是 Web 端每写一次要序列化整个数据库（当前数据量下可接受）。桌面端目前复用同一路径，原生驱动是 ADR-0019 记录的下一步。

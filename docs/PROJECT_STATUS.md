@@ -1,33 +1,35 @@
 # PROJECT_STATUS.md — 当前状态
 
 > 只记录**验证过**的事实。写「已实现」的都有对应测试或可运行产物；写「未实现」的确实没做。
-> 更新时间：2026-12-05（Notes 第一阶段——编辑器与附件——之后）
+> 更新时间：2026-12-05（World 第一阶段——订阅、抓取、阅读、已读/收藏与跨设备同步——之后）
 
 ## 1. 一句话
 
-Stream 现在有了一个**真正的笔记编辑器**：CodeMirror 6 取代 `textarea`，数学公式由 KaTeX
-行内渲染（不聚焦渲染、聚焦回源码），`[[Title]]` 输入即展开成可迁移的 Markdown 链接，反向链接
-从正文扫描得出；附件与图片可插入正文，字节走平台端口（浏览器 IndexedDB / 桌面文件），数据库只存
-元数据。正文始终是纯 Markdown（ADR-0024），编辑表面可换、存储格式稳。
+Stream 现在有了**第一个可用的 World 切片**：RSS / Atom / JSON Feed 的订阅、抓取与阅读三栏界面
+（订阅源 / 文章列表 / 阅读器），HTML 正文经 DOMPurify 安全渲染；**已读 / 收藏是用户状态、跨设备
+同步**，而文章正文是每台设备的本地缓存（不进同步）——两者以 `ArticleState` 与 `FeedItem` 分离
+（ADR-0025）。抓取走 `FeedFetcher` 接缝：桌面端是 Rust `fetch_feed` 命令（reqwest，带 SSRF 防护、
+超时、大小上限），Web 端是 `fetch()` + 诚实的 CORS 边界（ADR-0026）。
 
 它仍然是一个**能构建、能装、能跑的真桌面应用**（Tauri 2 + WebView2），设备密钥在 Windows
-凭据管理器 + 本机密文文件，未签名 NSIS 安装包可装/升/卸/重装（96 项断言，§2.2）。上一工作包
-的验证结论不因本工作包改变——本工作包只动了前端编辑器与附件接缝，未触碰同步、加密、桌面外壳。
+凭据管理器 + 本机密文文件，未签名 NSIS 安装包可装/升/卸/重装。上一工作包的验证结论不因本工作包
+改变——本工作包动了数据模型（新增 `article_state` 实体与迁移）、新增 `FeedFetcher` 平台接缝、
+重写了 World UI，并补了跨设备同步与浏览器 E2E 测试；同步、加密、桌面外壳的核心未触碰。
 
 ## 2. 验证结果（本次实际执行）
 
-| 检查                                                  | 结果                                                                             |
-| ----------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Prettier                                              | 通过                                                                             |
-| ESLint（type-aware，0 warning/error）                 | 通过（exit 0）                                                                   |
-| `tsc --noEmit`（strict + noUncheckedIndexedAccess）   | 通过                                                                             |
-| 全量测试 `npm run test`                               | **338 passed / 28 files**（新增 Notes 19：links 11、attachments 6、附件 CRUD 2） |
-| 同步专项 `npm run test:sync`                          | **157 passed / 12 files**（未变）                                                |
-| 浏览器 E2E `npm run test:e2e`                         | 5 passed（未变）                                                                 |
-| 桌面原生 `npm run desktop:test`（`cargo test --lib`） | **22 passed**（含附件往返 + UUID 防穿越 2 个新测试）                             |
-| Web 构建 `npm run build`                              | 通过（主包 1,144 kB / gzip 383 KB，编辑器按需 850 kB / gzip 279 KB，§2.3）       |
-| 编辑器浏览器冒烟（Playwright 截图）                   | PASS：CodeMirror 渲染、KaTeX 行内+块级各 1 个、工具栏 5 按钮、无 pageerror       |
-| 依赖漏洞审计 `npm run security`                       | 见 §2.1（registry 端点不可达，与上工作包一致）                                   |
+| 检查                                                  | 结果                                                                 |
+| ----------------------------------------------------- | -------------------------------------------------------------------- |
+| Prettier                                              | 通过                                                                 |
+| ESLint（type-aware，0 warning/error）                 | 通过（exit 0）                                                       |
+| `tsc --noEmit`（strict + noUncheckedIndexedAccess）   | 通过                                                                 |
+| 全量测试 `npm run test`                               | **368 passed / 32 files**（新增 World 跨设备同步 6 个测试）          |
+| 同步专项 `npm run test:sync`                          | **163 passed / 13 files**（新增 `sync-world.test.ts` 6 个）          |
+| 浏览器 E2E `npm run test:e2e`                         | **7 passed**（新增 `world.spec.ts` 2 个）                            |
+| 桌面原生 `npm run desktop:test`（`cargo test --lib`） | **29 passed**（新增 `feed::blocked_url` SSRF 防护 7 个测试）         |
+| Web 构建 `npm run build`                              | 通过（主包 1,188 kB / gzip 399 KB，编辑器按需 850 kB / gzip 279 KB） |
+| World 浏览器冒烟（Playwright 截图）                   | PASS：三栏布局、订阅源列表、文章列表、阅读器 HTML 渲染、已读标记生效 |
+| 依赖漏洞审计 `npm run security`                       | 见 §2.1（registry 端点不可达，与上工作包一致）                       |
 
 ### 2.1 依赖审计
 
@@ -36,8 +38,8 @@ Stream 现在有了一个**真正的笔记编辑器**：CodeMirror 6 取代 `tex
 | 安装 `@tauri-apps/api` 时（npm 自动审计） | **`found 0 vulnerabilities`**                                    |
 | 收尾复跑 `npm run security`（×3）         | `audit endpoint returned an error`（502 / connection timed out） |
 
-`npm run security` 只看生产依赖。本工作包新增的生产依赖只有 `@tauri-apps/api`（Web 侧）
-与 `@stream/identity`（workspace 内），Rust 依赖不在 npm 审计范围内。
+`npm run security` 只看生产依赖。本工作包新增的生产依赖只有 `dompurify`（HTML 安全渲染，Web 侧）
+与 Rust `reqwest`/`url`/`httpdate`（桌面侧抓取），Rust 依赖不在 npm 审计范围内。
 
 **全量** `npm audit`（含 devDependencies）报出 3 条 `tinypool` 原型污染 RCE（2 critical + 1 moderate），
 它是 `vitest` 的传递依赖、dev-only、不随产品发布；修复需要 vitest 3→5 的破坏性升级，
@@ -77,6 +79,23 @@ Stream 现在有了一个**真正的笔记编辑器**：CodeMirror 6 取代 `tex
 工具栏 5 个按钮、输入 `$E=mc^2$` 与 `$$\int_0^1 x dx$$` 后 KaTeX 渲染 2 个、无 pageerror。
 唯一的 console error 是 `ERR_CONNECTION_REFUSED`（本地未起中继），属预期——本地优先应用，
 同步失败不影响编辑。
+
+### 2.4 World 第一阶段（本工作包，2026-12）
+
+| 检查          | 结果                                                                                                                |
+| ------------- | ------------------------------------------------------------------------------------------------------------------- |
+| 数据模型      | `FeedItem`（本地缓存，不产 op）与 `ArticleState`（同步实体，确定性 id）分离（ADR-0025，迁移 MIGRATION_3）           |
+| 抓取          | `FeedFetcher` 接缝：桌面 Rust `fetch_feed`（reqwest + SSRF + 超时 + 大小上限），Web `fetch` + CORS 边界（ADR-0026） |
+| HTTP 条件请求 | Source 存 `etag` / `lastModified`，304 时不重复 ingest                                                              |
+| HTML 安全渲染 | DOMPurify 剥离脚本/事件/危险 scheme/iframe；测试用 jsdom environment 隔离，不污染生产 bundle                        |
+| 三栏 UI       | 订阅源 / 文章列表（all/unread/saved）/ 阅读器；添加、刷新、重命名、删除、已读、收藏                                 |
+| 跨设备同步    | `tests/sync-world.test.ts` 6 个用例：订阅同步、状态收敛、断网重连、去重、存 Library、移除 tombstone                 |
+| 单测          | `feed-fetch` 8、`refresh` 6、`sanitize` 9；核心 `deterministicId` / `article_state` 已有                            |
+| Rust 测试     | `feed::blocked_url` SSRF 防护 7 个（localhost/内网/云元数据/IPv6/畸形 URL）                                         |
+
+**World 浏览器冒烟（Playwright + 系统 Chromium）**：三栏布局清晰、订阅源/文章/阅读器渲染正常、
+点击文章标记已读生效、筛选切换正确。E2E 顺带抓出一个真 bug：筛选 tab 未把 `filter` 放进
+`useQuery` 依赖，导致切换「未读/已收藏」不重新查询——已修复并固化到 `world.spec.ts`。
 
 ## 3. 基线核对（先验证再动手）
 
@@ -242,6 +261,9 @@ Chromium 在同一上下文里 `chromiumSandbox: true` 同样崩溃、`false` �
 | Web 密钥：AES-GCM 包裹 + 不可导出密钥，明确不防同源脚本   | 0016 |
 | 业务唯一性归应用层                                        | 0017 |
 | Windows 安装包用 NSIS per-user，打包交给官方 bundler      | 0023 |
+| 笔记编辑器选 CodeMirror 6 + KaTeX（Markdown 存储）        | 0024 |
+| World 数据模型：Article 本地缓存、ArticleState 同步       | 0025 |
+| Feed 抓取架构：Desktop Rust 命令 + Web CORS 边界          | 0026 |
 
 ## 9. 已知风险
 

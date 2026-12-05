@@ -5,20 +5,20 @@
 
 ## 1. 六层测试
 
-| 层             | 位置                                                                                          | 真实的东西                                                                                       | 替身                         | 用途                                               |
-| -------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ---------------------------- | -------------------------------------------------- |
-| 单元           | `packages/*/src/*.test.ts`、`apps/web/src/platform/*.test.ts`、`apps/web/src/notes/*.test.ts` | 纯函数、密码学原语、合并规则、SQL 映射、WebCrypto 包裹、路径解析、链接/附件/简写展开规则         | `invoke`（平台层）           | 语义与边界，毫秒级                                 |
-| 服务/集成      | `apps/sync-server/src/server.test.ts`                                                         | Hono 应用、真实 SQLite、真实 WebAuthn 验签、CORS                                                 | 认证器（软件实现）           | 权限分离、输入校验、协议形状                       |
-| 进程级端到端   | `tests/sync-e2ee.test.ts`、`tests/sync-two-devices.test.ts`                                   | 真实 socket、真实服务**进程**、两个设备目录、真实 SQLite 文件、真实 AEAD                         | 认证器（软件实现）           | 多设备生命周期、失败恢复、安全边界                 |
-| 浏览器端到端   | `tests/browser/sync.spec.ts`（Playwright）                                                    | 真实 Chromium、真实 DOM、真实跨源 HTTP + CORS、真实 WebAuthn 验签                                | 虚拟认证器（Chromium）       | 用户流程、界面与服务端状态一致、密钥存储           |
-| 桌面原生       | `apps/desktop/src-tauri/src/storage.rs`（`cargo test`）                                       | 真实 Windows 文件系统、**真实凭据管理器**、真实原子写、真实附件文件                              | 无                           | 落盘语义、钥匙串契约、崩溃恢复                     |
-| 安装包生命周期 | `apps/desktop/scripts/lifecycle.mjs`（真实安装/升级/卸载/重装）                               | 真实 NSIS 安装器、真实 `%LOCALAPPDATA%` 安装、真实 Explorer 启动、真实注册表/快捷方式/凭据管理器 | 无（断言全部落在系统状态上） | 能不能装、能不能升、卸了删什么、重装还认不认旧数据 |
+| 层             | 位置                                                                                                                          | 真实的东西                                                                                                                        | 替身                         | 用途                                                    |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- | ------------------------------------------------------- |
+| 单元           | `packages/*/src/*.test.ts`、`apps/web/src/platform/*.test.ts`、`apps/web/src/notes/*.test.ts`、`apps/web/src/world/*.test.ts` | 纯函数、密码学原语、合并规则、SQL 映射、WebCrypto 包裹、路径解析、链接/附件/简写展开规则、SSRF 校验、feed 抓取编排、HTML sanitize | `invoke`（平台层）           | 语义与边界，毫秒级                                      |
+| 服务/集成      | `apps/sync-server/src/server.test.ts`                                                                                         | Hono 应用、真实 SQLite、真实 WebAuthn 验签、CORS                                                                                  | 认证器（软件实现）           | 权限分离、输入校验、协议形状                            |
+| 进程级端到端   | `tests/sync-e2ee.test.ts`、`tests/sync-two-devices.test.ts`、`tests/sync-world.test.ts`                                       | 真实 socket、真实服务**进程**、两个设备目录、真实 SQLite 文件、真实 AEAD                                                          | 认证器（软件实现）           | 多设备生命周期、失败恢复、安全边界、World 状态同步      |
+| 浏览器端到端   | `tests/browser/sync.spec.ts`、`tests/browser/world.spec.ts`（Playwright）                                                     | 真实 Chromium、真实 DOM、真实跨源 HTTP + CORS、真实 WebAuthn 验签                                                                 | 虚拟认证器（Chromium）       | 用户流程、界面与服务端状态一致、密钥存储、World 三栏 UI |
+| 桌面原生       | `apps/desktop/src-tauri/src/storage.rs`（`cargo test`）                                                                       | 真实 Windows 文件系统、**真实凭据管理器**、真实原子写、真实附件文件                                                               | 无                           | 落盘语义、钥匙串契约、崩溃恢复                          |
+| 安装包生命周期 | `apps/desktop/scripts/lifecycle.mjs`（真实安装/升级/卸载/重装）                                                               | 真实 NSIS 安装器、真实 `%LOCALAPPDATA%` 安装、真实 Explorer 启动、真实注册表/快捷方式/凭据管理器                                  | 无（断言全部落在系统状态上） | 能不能装、能不能升、卸了删什么、重装还认不认旧数据      |
 
 ```bash
-npm run test          # 全部单元 + 集成 + 进程级端到端（334 个 / 28 个文件）
-npm run test:sync     # 只跑同步相关（crypto / identity / sync / 服务 / 两个 e2e 文件，157 个）
-npm run test:e2e      # 浏览器端到端（Playwright + Chromium，5 个场景）
-npm run desktop:test  # 桌面原生：cargo test（文件原子写 + 真实凭据管理器 + 附件往返，20 个）
+npm run test          # 全部单元 + 集成 + 进程级端到端（368 个 / 32 个文件）
+npm run test:sync     # 只跑同步相关（crypto / identity / sync / 服务 / e2e 文件，163 个）
+npm run test:e2e      # 浏览器端到端（Playwright + Chromium，7 个场景）
+npm run desktop:test  # 桌面原生：cargo test（文件原子写 + 真实凭据管理器 + 附件往返 + SSRF，29 个）
 npm run desktop:smoke # 启动正式构建产物，验证整条数据链路
 npx vitest run tests/sync-two-devices.test.ts   # 单独跑两设备端到端
 npm run desktop:package        # 构建 NSIS 安装包并校验（缺 binutils 时退出码 2）
@@ -220,6 +220,24 @@ CI 里四层都跑：`.github/workflows/ci.yml` 的 `verify` job（Node 22 与 2
 单元测试覆盖纯逻辑 + 手工截图冒烟验证渲染，没有独立的 Playwright 场景文件。原因是现有
 `tests/browser/` 只覆盖同步流程，加编辑器场景需要先解决「编辑器断言怎么稳定地驱动 CodeMirror
 虚拟光标」这一层，本工作包未做。记录在 §5。
+
+### 3.9 World 订阅、抓取与跨设备状态（本工作包）
+
+| 要求                                 | 落点                                                                                                                    |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| 订阅 URL 校验（SSRF 防护）           | `apps/web/src/platform/feed-fetch.test.ts`（8 个）：拒绝 localhost/内网/云元数据/IPv6 方括号/畸形 URL，接受公网 http(s) |
+| SSRF 防护（桌面侧，强制）            | `feed.rs` `blocked_url` 7 个测试：localhost/私有网段/169.254 云元数据/IPv6/畸形 URL → `invalid-url`/`blocked-url`       |
+| 抓取编排（fetch→parse→ingest→304）   | `apps/web/src/world/refresh.test.ts`（6 个）：200/304/parse error/fetch error/dead URL/dialect detection                |
+| HTML 安全渲染                        | `apps/web/src/world/sanitize.test.ts`（9 个，jsdom environment）：剥离 script/事件/危险 scheme/iframe，保留安全标签     |
+| 确定性实体 id                        | `packages/core/src/ids.test.ts`：`deterministicId` 对同一 seed 稳定、不同 seed 不碰撞                                   |
+| 订阅跨设备同步、正文不同步           | `tests/sync-world.test.ts` `syncs a subscription and its metadata without syncing article bodies`                       |
+| 已读/收藏状态跨设备收敛              | `tests/sync-world.test.ts` `converges read and saved state on a deterministic entity id`                                |
+| 断网读/存 → 重连收敛                 | `tests/sync-world.test.ts` `survives offline read/save and converges on reconnect`                                      |
+| 订阅去重、存 Library、移除 tombstone | `tests/sync-world.test.ts` 其余三个用例                                                                                 |
+| 三栏 UI（订阅/筛选/已读/收藏）       | `tests/browser/world.spec.ts`（2 个）：添加订阅、读文章、标记已读、收藏、all/unread/saved 筛选、HTML 安全渲染           |
+
+**World E2E 顺带修复的真 bug**：筛选 tab（未读/已收藏）切换不重新查询——`filter` 没有放进
+`useQuery` 的依赖数组。`world.spec.ts` 的 `已收藏` 断言会稳定触发它，已修复并在 §2 记录。
 
 ## 4. 如何手工复现（不跑测试时）
 

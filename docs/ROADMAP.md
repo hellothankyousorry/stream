@@ -124,6 +124,26 @@ Notes 第一阶段的已知缺口（**未完成，不得视为已交付**）：
 - **编辑器未懒加载**：主包体积从约 1,133 KB 涨到约 1,997 KB（gzip 379→664 KB），`language-data` 语言包已动态拆分但编辑器内核仍在主包；记录在 `OPEN_SOURCE.md` §2.4 与 `PROJECT_STATUS.md`。
 - **附件同步仍是"元数据 + 字节分开"的既有路径**：本阶段只接好了插入/引用/渲染，附件的跨设备字节拉取复用既有 blob 传输，未在 Notes UI 里做"有引用无字节"的下载提示按钮。
 
+## World 第一阶段（已完成，2026-12）
+
+| #   | 工作包        | 状态 | 产物 / 证据                                                                                                  |
+| --- | ------------- | ---- | ------------------------------------------------------------------------------------------------------------ |
+| AZ  | 数据模型      | 完成 | `FeedItem`（本地缓存）与 `ArticleState`（同步实体）分离；确定性 id；MIGRATION_3；ADR-0025                    |
+| BA  | Feed 抓取     | 完成 | `FeedFetcher` 接缝：桌面 Rust `fetch_feed`（reqwest + SSRF + 超时 + 大小上限）、Web `fetch` + CORS；ADR-0026 |
+| BB  | HTTP 条件请求 | 完成 | Source 存 `etag` / `lastModified`，304 不重复 ingest（`refresh.test.ts`）                                    |
+| BC  | HTML 安全渲染 | 完成 | DOMPurify 剥离脚本/事件/危险 scheme/iframe；9 个测试（jsdom environment）                                    |
+| BD  | 三栏 UI       | 完成 | 订阅源 / 文章列表（all/unread/saved）/ 阅读器；添加、刷新、重命名、删除、已读、收藏                          |
+| BE  | 跨设备同步    | 完成 | `tests/sync-world.test.ts` 6 个用例：订阅同步、状态收敛、断网重连、去重、存 Library、移除 tombstone          |
+| BF  | 浏览器 E2E    | 完成 | `tests/browser/world.spec.ts` 2 个场景；顺带修复筛选 tab 不重新查询的真 bug                                  |
+| BG  | Library 连接  | 完成 | `saveArticleToLibrary` 生成 synced note + `savedNodeId` 指针（Saved ≠ Membership）                           |
+
+World 第一阶段的已知缺口（**未完成，不得视为已交付**）：
+
+- **不做 YouTube / Podcast / Newsletter Connector**：属范围外，留待 Connector 工作包。
+- **不做算法推荐、AI 摘要、知识图谱、自动全文爬虫、云代理**：均为明确非目标（`PRODUCT.md`）。
+- **抓取调度与后台自动刷新未做**：当前只有手动刷新；`fetchIntervalMinutes` 字段已就位，定时循环是下一批。
+- **`saveArticleToLibrary` 只落一条 Markdown 笔记**：正文以 summary + 原文链接拼接，未做「保留 HTML 正文」的富内容入库。
+
 ## 历史缺口（逐项状态）
 
 - ~~Web UI 尚未接线~~：**已关闭**，`#/sync` 可见，四条流程都在浏览器里跑过。
@@ -165,10 +185,11 @@ Notes 第一阶段的已知缺口（**未完成，不得视为已交付**）：
 
 ### 4. World 可靠性
 
-- 用 `fast-xml-parser` 重写解析层，以现有畸形样本为验收。
-- 抓取调度、失败重试、错误可见（`Source.lastError`）。
-- 内容清理（DOMPurify）后再渲染外部 HTML。
-- 验证：20 个真实源的成功率与错误分类。
+- ~~用 `fast-xml-parser` 重写解析层~~ **已完成**（OPEN_SOURCE.md §3.9，15 个畸形样本即验收）。
+- ~~内容清理（DOMPurify）后再渲染外部 HTML~~ **已完成**（`sanitize.ts` + 9 个测试）。
+- ~~抓取失败重试、错误可见（`Source.lastError`）~~ **已实现**：`refreshSource` 把解析失败转成 `lastError`，UI 显示「抓取失败」。
+- **后台定时刷新**：`fetchIntervalMinutes` 字段已就位，但定时循环未接（当前手动刷新）。
+- 验证：20 个真实源的成功率与错误分类（未做，需要真实网络与 CORS 边界之外的源）。
 
 ### 5. Library 深化
 

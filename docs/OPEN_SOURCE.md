@@ -115,9 +115,10 @@ Defender 判为可疑并拒绝读取，处理方式是**不落盘做流式哈希
 许可证义务：分发安装包时需随附 NSIS 的 `COPYING`（zlib/libpng 要求保留版权与许可声明）。
 本仓库不修改 NSIS 源码，插件使用未修改的官方二进制。
 
-**没有引入的东西**：没有 `rusqlite`（见 ADR-0019，暂缓）、没有 `reqwest`（会把 tokio + rustls
-带进依赖树，只为发几个 HTTP 请求）、没有 `notify`（文件监听）、没有 `tauri-plugin-store`
+**没有引入的东西**：没有 `rusqlite`（见 ADR-0019，暂缓）、没有 `notify`（文件监听）、没有 `tauri-plugin-store`
 （与 SQLite 存储重复）、没有自己写 AEAD（用 `aes-gcm`，见 ADR-0021）。
+（`reqwest` 已随 World 抓取能力引入——桌面端需要真实 HTTP 抓取 feed，见 §3.4；它带进 tokio + rustls，
+只用于 `fetch_feed` 命令，见 ADR-0026。）
 
 ### 2.3 开发依赖审计：`tinypool`（已知，未修）
 
@@ -157,6 +158,26 @@ Vite 动态拆分（按需加载，不进主包）。后续若体积成为门槛
 **为什么是 KaTeX 而不是 MathJax**：KaTeX 同步渲染、无异步重排，适合"输入即替换"的行内场景；
 体积与依赖面更小。我们只需"读得懂"级排版，不需要 MathJax 的完整 TeX 语义树。
 
+### 2.5 World 抓取与安全渲染依赖（2026-12，本工作包新增）
+
+World 第一阶段新增两类依赖：Web 侧的 HTML 安全渲染（DOMPurify），桌面 Rust 侧的 HTTP 抓取
+（reqwest）。两者只服务于「抓 feed → 渲染正文」，不触碰同步/加密供应链。
+
+| 依赖                     | 用途                                           | 许可证           | 退出策略                                                    |
+| ------------------------ | ---------------------------------------------- | ---------------- | ----------------------------------------------------------- |
+| `dompurify` 3.5.1        | 渲染外部 `content_html` 前剥离脚本/事件/iframe | Apache-2.0       | `world/sanitize.ts` 是唯一入口，换 sanitize-html 只改这一处 |
+| `reqwest` 0.13（rustls） | 桌面端 `fetch_feed` 发 HTTP 请求               | MIT / Apache-2.0 | 只在 `feed.rs` 使用；换 hyper/ureq 不影响领域模型           |
+| `url` 2                  | Rust 侧解析/校验 feed URL（SSRF 防护）         | MIT / Apache-2.0 | 纯函数，可独立测试                                          |
+| `httpdate` 1             | 解析 `Last-Modified` HTTP 头                   | MIT / Apache-2.0 | 单一职责，易替换                                            |
+
+**为什么 reqwest 而不是纯 Rust 手写 HTTP**：桌面端需要真实的 feed 抓取能力（不受浏览器 CORS
+约束），且 SSRF 防护必须在可信边界（Rust 侧）强制。reqwest 带进 tokio + rustls，但只用于
+`fetch_feed` 命令（ADR-0026）；`rustls-native-certs` 用系统根证书，避免内置证书集。
+
+**为什么 DOMPurify 而不是 sanitize-html**：DOMPurify 是浏览器原生 `DOMParser` 之上的白名单
+清理，无需引入 HTML 解析器（sanitize-html 依赖 `htmlparser2`）；Web 产物直接可用，测试环境用
+jsdom 补 `window`，生产 bundle 不引入 jsdom。
+
 ## 3. 领域调研
 
 ### 3.1 笔记编辑（Notes）
@@ -177,14 +198,14 @@ CodeMirror 只是"把文本显示得更舒服"的视图；`[[Title]]` 是输入�
 
 ### 3.2 阅读与订阅（World）
 
-| 方案                                  | 许可证     | 适配度                                    | 结论                                                                               |
-| ------------------------------------- | ---------- | ----------------------------------------- | ---------------------------------------------------------------------------------- |
-| `fast-xml-parser` 5.12.1              | MIT        | 成熟的 XML 解析，覆盖 RSS/Atom 的畸形输入 | **采用**：已替换自研 XML 扫描（见 3.9 与 4.1 的安全升级记录）                      |
-| `feed-extractor`（Extractus）         | MIT        | 直接产出归一化的 feed 对象                | **待验证**：需核对 Atom 与 JSON Feed 覆盖面                                        |
-| `rss-parser`                          | MIT        | 使用广泛，API 简单                        | **待验证**：历史上对命名空间与畸形 feed 的宽容度一般                               |
-| `sanitize-html` / DOMPurify           | MIT        | 清理 `content_html`，防 XSS               | **计划**：渲染外部 HTML 前必须接入                                                 |
-| Readability（`@mozilla/readability`） | Apache-2.0 | 把网页正文抽出来                          | **待验证**：只在「Universal Capture 单条抓取」里用，不做站点爬取                   |
-| RSSHub                                | MIT        | 把无 feed 的站点转成 feed                 | **不采用为核心**：可用作连接器的外部实现，但作为核心依赖会把稳定性绑在第三方部署上 |
+| 方案                                  | 许可证     | 适配度                                    | 结论                                                                                 |
+| ------------------------------------- | ---------- | ----------------------------------------- | ------------------------------------------------------------------------------------ |
+| `fast-xml-parser` 5.12.1              | MIT        | 成熟的 XML 解析，覆盖 RSS/Atom 的畸形输入 | **采用**：已替换自研 XML 扫描（见 3.9 与 4.1 的安全升级记录）                        |
+| `feed-extractor`（Extractus）         | MIT        | 直接产出归一化的 feed 对象                | **待验证**：需核对 Atom 与 JSON Feed 覆盖面                                          |
+| `rss-parser`                          | MIT        | 使用广泛，API 简单                        | **待验证**：历史上对命名空间与畸形 feed 的宽容度一般                                 |
+| `sanitize-html` / DOMPurify           | MIT        | 清理 `content_html`，防 XSS               | **采用**：DOMPurify 3.5.1 已接入（`world/sanitize.ts` + 9 个测试），jsdom 仅测试环境 |
+| Readability（`@mozilla/readability`） | Apache-2.0 | 把网页正文抽出来                          | **待验证**：只在「Universal Capture 单条抓取」里用，不做站点爬取                     |
+| RSSHub                                | MIT        | 把无 feed 的站点转成 feed                 | **不采用为核心**：可用作连接器的外部实现，但作为核心依赖会把稳定性绑在第三方部署上   |
 
 **边界（产品已锁定）**：不做任意站点抓取作为核心能力。因此 Readability/RSSHub 只出现在「用户显式触发的单条/单源」路径，且失败必须可见。
 
@@ -229,14 +250,14 @@ CodeMirror 只是"把文本显示得更舒服"的视图；`[[Title]]` 是输入�
 
 ### 3.6 多媒体与文件
 
-| 能力             | 方案                                | 许可证            | 结论                         |
-| ---------------- | ----------------------------------- | ----------------- | ---------------------------- |
-| 附件字节存储     | 内容寻址 + 平台文件系统             | —                 | **自研接口**，实现用平台能力 |
-| 浏览器文件持久化 | OPFS / File System Access API       | 标准              | **计划**                     |
-| 音频/视频播放    | 原生 `<audio>` / `<video>`          | 标准              | **采用**                     |
-| 图片处理         | `sharp`（服务端）/ Canvas（客户端） | Apache-2.0 / 标准 | **待验证**：按需             |
-| 播客元数据       | 已有 Feed 解析 + `itunes:` 命名空间 | —                 | **自研适配**，属于解析层     |
-| 富文本清理       | DOMPurify / sanitize-html           | MIT               | **计划**                     |
+| 能力             | 方案                                | 许可证            | 结论                                             |
+| ---------------- | ----------------------------------- | ----------------- | ------------------------------------------------ |
+| 附件字节存储     | 内容寻址 + 平台文件系统             | —                 | **自研接口**，实现用平台能力                     |
+| 浏览器文件持久化 | OPFS / File System Access API       | 标准              | **计划**                                         |
+| 音频/视频播放    | 原生 `<audio>` / `<video>`          | 标准              | **采用**                                         |
+| 图片处理         | `sharp`（服务端）/ Canvas（客户端） | Apache-2.0 / 标准 | **待验证**：按需                                 |
+| 播客元数据       | 已有 Feed 解析 + `itunes:` 命名空间 | —                 | **自研适配**，属于解析层                         |
+| 富文本清理       | DOMPurify / sanitize-html           | MIT               | **采用**：DOMPurify 3.5.1（`world/sanitize.ts`） |
 
 ### 3.7 数据库与持久化
 
