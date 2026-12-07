@@ -1,0 +1,6 @@
+{
+  "name": "stream-notes-storage-proto",
+  "private": true,
+  "type": "module",
+  "description": "WP6-B Proto-1: Notes block editor & storage format round-trip verification"
+}

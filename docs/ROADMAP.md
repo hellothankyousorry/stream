@@ -171,7 +171,18 @@ Library 第一阶段的已知缺口（**未完成，不得视为已交付**）�
 | D   | 开源项目与技术方案评估                          | 完成 | `docs/WP6_OPEN_SOURCE_LANDSCAPE.md` + `docs/WP6_TECHNICAL_DECISIONS.md` |
 | E   | 实施架构与工作包计划                            | 完成 | `docs/WP6_IMPLEMENTATION_ROADMAP.md`                                    |
 
-**WP6 后续（未开始，详见路线图文档）**：技术原型验证（Proto-1~6）→ 基础架构（i18n/搜索/命令面板/组件库）→ Notes 重建（块编辑器/阅读模式/白板互引）→ World 重建（订阅管理/阅读体验/定时刷新）→ Library 重建（白板/属性多视图/图谱/模板）→ 统一设计语言。
+## WP6-B 技术原型验证（进行中，2026-12）
+
+| #   | 原型方向                 | 状态 | 核心结论                                                                                                    |
+| --- | ------------------------ | ---- | ----------------------------------------------------------------------------------------------------------- |
+| 1   | Notes 块编辑器与存储格式 | 完成 | Markdown 存储基本无损（唯一硬伤：块级公式转义）；Tiptap 首选（`docs/WP6B_NOTES_EDITOR_PROTOTYPE.md`）       |
+| 2   | Excalidraw 白板集成      | 完成 | `Canvas.document` 能承载信封；需浏览器环境+懒加载（`docs/WP6B_CANVAS_PROTOTYPE.md`）                        |
+| 3   | Library 进阶能力         | 完成 | **关键发现：Canvas/Field/Value/Template 缺 store CRUD，补法是机械工作**（`docs/WP6B_LIBRARY_PROTOTYPE.md`） |
+| 4   | World 体验原型           | 完成 | Readability 正文提取实测可用；Connector 架构就绪（`docs/WP6B_WORLD_PROTOTYPE.md`）                          |
+| 5   | 共享基础设施             | 完成 | FTS5 中文需预分词（实测可行）；i18next 方案确定（`docs/WP6B_SHARED_INFRASTRUCTURE.md`）                     |
+| 6   | 视觉原型                 | 完成 | 字体混合策略 + 四模块氛围定义（`docs/WP6B_DESIGN_PROTOTYPE.md`）                                            |
+
+**WP6 后续（未开始）**：正式重建 = 基础架构（i18n/搜索/命令面板/组件库）→ Notes（块编辑器/阅读模式）→ World（正文提取/阅读体验）→ Library（补 CRUD/白板/属性/图谱）→ 统一设计语言。详见 `docs/WP6B_FINAL_DECISIONS.md`。
 
 ## 历史缺口（逐项状态）
 

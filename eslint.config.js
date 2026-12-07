@@ -19,6 +19,10 @@ export default tseslint.config(
       // Raw evidence written by apps/desktop/scripts/sandbox-probe.mjs, including
       // throwaway scripts used during an investigation. Gitignored, not source.
       '**/.sandbox-probe/**',
+      // WP6-B prototype experiment scripts. Their `console.log` is the script's
+      // output (round-trip results, search hits), not production logging. Kept as
+      // verifiable evidence of the prototype, not linted as product code.
+      'prototypes/**',
     ],
   },
   js.configs.recommended,

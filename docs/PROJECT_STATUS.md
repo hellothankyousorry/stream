@@ -293,19 +293,18 @@ Chromium 在同一上下文里 `chromiumSandbox: true` 同样崩溃、`false` �
 
 ## 10. 下一步（按优先级）
 
-**WP6（设计/体验共同设计）已启动**：WP6-A「竞品对标、能力盘点与重建方案」已完成研究与规划（2026-12），产出六份文档：
+**WP6（设计/体验共同设计）已启动**：WP6-A「竞品对标、能力盘点与重建方案」已完成研究与规划（2026-12），WP6-B「关键技术原型验证」已完成六个方向的原型验证。
 
-- `docs/WP6_COMPETITOR_RESEARCH.md`（四竞品深度研究）
-- `docs/WP6_EXISTING_IMPLEMENTATION_AUDIT.md`（代码审计）
-- `docs/WP6_CAPABILITY_MATRIX.md`（能力差距矩阵）
-- `docs/WP6_OPEN_SOURCE_LANDSCAPE.md`（开源评估）
-- `docs/WP6_TECHNICAL_DECISIONS.md`（技术决策）
-- `docs/WP6_IMPLEMENTATION_ROADMAP.md`（实施路线图）
+**WP6-B 核心结论**（`docs/WP6B_FINAL_DECISIONS.md`）：
 
-核心结论：**数据层已完备（Canvas/FieldValue/Relation/View 均已定义），差距在 UI 层**。三个 P0 差距是全文搜索、阅读模式、国际化。技术选型倾向 Tiptap（块编辑器）+ Excalidraw（白板）+ FTS5（搜索）+ i18next（国际化）。下一步是技术原型验证（Proto-1~6）→ 基础架构 → 三模块重建。
+- **块编辑器**：Markdown 存储基本无损（实测往返），唯一硬伤是块级公式转义；Tiptap 首选。
+- **搜索**：FTS5 默认分词对中文不可用（实测），预分词（segmentit）+ unicode61 可行；Web 端 sql.js FTS5 支持待验证。
+- **架构调整**：精确到「补 Canvas/Field/Value/Template 四个实体的 store CRUD 方法」（`entityOps` 通用机制已就绪，低风险机械工作）。
+- **正文提取**：@mozilla/readability 实测可用。
+- **白板**：Excalidraw 数据可承载，需浏览器环境 + 懒加载。
 
 1. ~~交互式会话跑通前端链路~~ **已完成**：Explorer 启动默认配置即可；自动化上下文仍以退出码 2 表示环境限制。
-2. **WP6 技术原型验证**：块编辑器 Markdown 往返、Excalidraw 集成、FTS5 中文分词、图谱、正文提取、i18n（见 `WP6_IMPLEMENTATION_ROADMAP.md` §2）。
+2. **WP6 正式重建**：基础架构（i18n/搜索/命令面板/组件库）→ Notes（块编辑器+数学块）→ World（正文提取/阅读体验）→ Library（补 CRUD/白板/属性/图谱）→ 统一设计语言（见 `WP6B_FINAL_DECISIONS.md` §7）。
 3. **代码签名**：需要 OV/EV 证书（付费，未购买）；签名后 SmartScreen 才不拦。
 4. **自动更新**（Tauri updater）：签名密钥 + 更新端点，未接入。
 5. **原生 SQLite 驱动**（ADR-0019 的验收条款已写好）。
