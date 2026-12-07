@@ -5,6 +5,7 @@ coverage/
 .vite/
 # WP6-B prototype experiment dependencies (installed with --no-save)
 prototypes/*/node_modules/
+prototypes/*/package-lock.json
 *.log
 .DS_Store
 Thumbs.db

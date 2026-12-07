@@ -303,8 +303,10 @@ Chromium 在同一上下文里 `chromiumSandbox: true` 同样崩溃、`false` �
 - **正文提取**：@mozilla/readability 实测可用。
 - **白板**：Excalidraw 数据可承载，需浏览器环境 + 懒加载。
 
+**WP6-B2 真实交互与视觉原型（2026-12）**：在真实浏览器中运行了六个方向的原型（`prototypes/app/` 隔离应用 + Playwright 截图），验证 Tiptap 块编辑器、Excalidraw 白板、d3-force 图谱、i18n 中英文切换。关键结论：Tiptap 通过但块级公式转义在浏览器实锤（需数学块原样保留源码）；Excalidraw 集成成功但需显式引 CSS + 懒加载（48M）；sql.js FTS5 待验证。详见 `docs/WP6B2_FINAL_REPORT.md`。
+
 1. ~~交互式会话跑通前端链路~~ **已完成**：Explorer 启动默认配置即可；自动化上下文仍以退出码 2 表示环境限制。
-2. **WP6 正式重建**：基础架构（i18n/搜索/命令面板/组件库）→ Notes（块编辑器+数学块）→ World（正文提取/阅读体验）→ Library（补 CRUD/白板/属性/图谱）→ 统一设计语言（见 `WP6B_FINAL_DECISIONS.md` §7）。
+2. **WP6 正式重建**：基础架构（i18n/搜索/命令面板/组件库）→ Notes（块编辑器+数学块）→ World（正文提取/阅读体验）→ Library（补 CRUD/白板/属性/图谱）→ 统一设计语言（见 `WP6B2_FINAL_REPORT.md` §8）。
 3. **代码签名**：需要 OV/EV 证书（付费，未购买）；签名后 SmartScreen 才不拦。
 4. **自动更新**（Tauri updater）：签名密钥 + 更新端点，未接入。
 5. **原生 SQLite 驱动**（ADR-0019 的验收条款已写好）。
