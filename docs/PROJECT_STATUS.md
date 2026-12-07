@@ -293,10 +293,22 @@ Chromium 在同一上下文里 `chromiumSandbox: true` 同样崩溃、`false` �
 
 ## 10. 下一步（按优先级）
 
+**WP6（设计/体验共同设计）已启动**：WP6-A「竞品对标、能力盘点与重建方案」已完成研究与规划（2026-12），产出六份文档：
+
+- `docs/WP6_COMPETITOR_RESEARCH.md`（四竞品深度研究）
+- `docs/WP6_EXISTING_IMPLEMENTATION_AUDIT.md`（代码审计）
+- `docs/WP6_CAPABILITY_MATRIX.md`（能力差距矩阵）
+- `docs/WP6_OPEN_SOURCE_LANDSCAPE.md`（开源评估）
+- `docs/WP6_TECHNICAL_DECISIONS.md`（技术决策）
+- `docs/WP6_IMPLEMENTATION_ROADMAP.md`（实施路线图）
+
+核心结论：**数据层已完备（Canvas/FieldValue/Relation/View 均已定义），差距在 UI 层**。三个 P0 差距是全文搜索、阅读模式、国际化。技术选型倾向 Tiptap（块编辑器）+ Excalidraw（白板）+ FTS5（搜索）+ i18next（国际化）。下一步是技术原型验证（Proto-1~6）→ 基础架构 → 三模块重建。
+
 1. ~~交互式会话跑通前端链路~~ **已完成**：Explorer 启动默认配置即可；自动化上下文仍以退出码 2 表示环境限制。
-2. **代码签名**：需要 OV/EV 证书（付费，未购买）；签名后 SmartScreen 才不拦。
-3. **自动更新**（Tauri updater）：签名密钥 + 更新端点，未接入。
-4. **原生 SQLite 驱动**（ADR-0019 的验收条款已写好）。
-5. **账户脱离 / 切换**：桌面端尤其需要，数据在本地文件里，用户会想「退出这台机器」。
-6. **推送式同步**（SSE / 长轮询），替掉 5 秒轮询。
-7. **macOS / Linux 外壳**：平台接缝已就绪，主要工作在窗口与打包。
+2. **WP6 技术原型验证**：块编辑器 Markdown 往返、Excalidraw 集成、FTS5 中文分词、图谱、正文提取、i18n（见 `WP6_IMPLEMENTATION_ROADMAP.md` §2）。
+3. **代码签名**：需要 OV/EV 证书（付费，未购买）；签名后 SmartScreen 才不拦。
+4. **自动更新**（Tauri updater）：签名密钥 + 更新端点，未接入。
+5. **原生 SQLite 驱动**（ADR-0019 的验收条款已写好）。
+6. **账户脱离 / 切换**：桌面端尤其需要，数据在本地文件里，用户会想「退出这台机器」。
+7. **推送式同步**（SSE / 长轮询），替掉 5 秒轮询。
+8. **macOS / Linux 外壳**：平台接缝已就绪，主要工作在窗口与打包。

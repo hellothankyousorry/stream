@@ -343,7 +343,20 @@ CodeMirror 只是"把文本显示得更舒服"的视图；`[[Title]]` 是输入�
 9. **验证**：是否跑过真实原型（不是读 README）？结果记录在哪？
 10. **重复检查**：仓库里是否已有同类实现？
 
-## 7. 下一批调研任务（Foundation 之后）
+## 7. WP6 选型补充（2026-12，WP6-A 研究结论）
+
+WP6-A「竞品对标、能力盘点与重建方案」对下一批能力做了完整评估，结论登记在此（详细见 `docs/WP6_OPEN_SOURCE_LANDSCAPE.md` 与 `docs/WP6_TECHNICAL_DECISIONS.md`）：
+
+- **块编辑器**：Tiptap（核心 MIT）为首选、Lexical（MIT）为备选、BlockNote（MPL-2.0，Markdown 有损）不选。核心约束仍是 ADR-0024「Markdown 为真相源」，块编辑器只做视图（`WP6_TECHNICAL_DECISIONS.md` D1/D2）。
+- **白板**：确认 Excalidraw（MIT）为 `Canvas.document` 的首选载荷编辑器，存 `serializeAsJSON` 信封（§3.3 的「计划」落地为「采用，待原型验证」）。
+- **搜索**：确认 SQLite FTS5 首选，中文分词（trigram vs unicode61+外部分词）需原型验证。
+- **图谱**：d3-force / force-graph（MIT）待原型验证，用于 Relation 可视化。
+- **正文提取**：`@mozilla/readability`（Apache-2.0）用于「用户显式触发的单条/单源」正文提取。
+- **国际化**：i18next + react-i18next（MIT），作为双语支持的基础设施（当前仓库无任何 i18n 框架）。
+
+以上均为「待原型验证」状态，接入前须补齐 §6 检查清单并跑真实原型。
+
+## 8. 下一批调研任务（Foundation 之后）
 
 1. ~~用 `fast-xml-parser` + 归一化层替换 `feeds` 的自研扫描器~~ — **已完成**：`packages/feeds/src/parse.ts` 使用 `XMLParser`，`parse.test.ts` 的 15 个畸形样本即验收标准。版本与安全记录见 4.1。
 2. 评估 CodeMirror 6 作为 Notes 编辑表面，验证 Markdown 往返无损。

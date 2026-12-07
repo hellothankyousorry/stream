@@ -36,7 +36,11 @@
 
 ## 待决策
 
-- ADR-0028：正文协同层（Yjs vs Automerge vs Loro）
-- ADR-0029：搜索（SQLite FTS5 vs 前端索引）
+- ADR-0028：块编辑器的存储格式与内核选型（Markdown 存储 + 块编辑器仅做视图 vs 块 JSON 真相源；Tiptap vs Lexical vs BlockNote）——WP6-A 已给出倾向结论（`docs/WP6_TECHNICAL_DECISIONS.md` D1/D2），待 Proto-1 原型验证后正式接受。
+- ADR-0029：正文协同层（Yjs vs Automerge vs Loro）
+- ADR-0030：搜索（SQLite FTS5 + 中文分词方案 vs 前端索引）——WP6-A 已给出倾向结论（FTS5 首选），待 Proto-3 原型验证后正式接受。
+- ADR-0031：白板引擎（Excalidraw 集成）——WP6-A 已确认倾向（`docs/WP6_TECHNICAL_DECISIONS.md` D4），待 Proto-2 原型验证后正式接受。
+- ADR-0032：国际化方案（i18next）——WP6-A 已给出倾向（`docs/WP6_TECHNICAL_DECISIONS.md` D8），待 Proto-6 原型验证后正式接受。
 
 > ADR 编号即决策顺序，不预留空号：新增决策取当前最大编号 + 1，并在上表追加一行。
+> WP6-A 阶段的决策均为「待原型验证」的倾向结论，正式接受需在对应原型（Proto-1~6）出结果后新写 ADR。

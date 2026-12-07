@@ -161,6 +161,18 @@ Library 第一阶段的已知缺口（**未完成，不得视为已交付**）�
 - **拖拽画布、自动分类、AI 整理未做**：均为明确非目标（`PRODUCT.md`）。
 - **Notes / World 全面重设计未做**：Design System v1 已建立，Notes/World 后续按规范逐项对齐。
 
+## WP6 研究与规划（进行中，2026-12）
+
+| #   | 工作包                                          | 状态 | 产物 / 证据                                                             |
+| --- | ----------------------------------------------- | ---- | ----------------------------------------------------------------------- |
+| A   | 竞品深度研究（Notion/Excalidraw/Folo/Obsidian） | 完成 | `docs/WP6_COMPETITOR_RESEARCH.md`                                       |
+| B   | 现有实现全面审计                                | 完成 | `docs/WP6_EXISTING_IMPLEMENTATION_AUDIT.md`（数据层完备、差距在 UI 层） |
+| C   | 能力差距矩阵                                    | 完成 | `docs/WP6_CAPABILITY_MATRIX.md`（P0：搜索/阅读模式/i18n）               |
+| D   | 开源项目与技术方案评估                          | 完成 | `docs/WP6_OPEN_SOURCE_LANDSCAPE.md` + `docs/WP6_TECHNICAL_DECISIONS.md` |
+| E   | 实施架构与工作包计划                            | 完成 | `docs/WP6_IMPLEMENTATION_ROADMAP.md`                                    |
+
+**WP6 后续（未开始，详见路线图文档）**：技术原型验证（Proto-1~6）→ 基础架构（i18n/搜索/命令面板/组件库）→ Notes 重建（块编辑器/阅读模式/白板互引）→ World 重建（订阅管理/阅读体验/定时刷新）→ Library 重建（白板/属性多视图/图谱/模板）→ 统一设计语言。
+
 ## 历史缺口（逐项状态）
 
 - ~~Web UI 尚未接线~~：**已关闭**，`#/sync` 可见，四条流程都在浏览器里跑过。
