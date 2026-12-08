@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { newId } from '../ids.js';
+import { deterministicId, newId } from '../ids.js';
 import { entityMetaSchema, idSchema, jsonObjectSchema, timestampSchema } from './common.js';
 
 /** Shared factory context so tests can make construction deterministic. */
@@ -251,7 +251,21 @@ export const canvasSchema = z.object({
 
 export type Canvas = z.infer<typeof canvasSchema>;
 
-export function makeCanvas(input: z.input<typeof canvasSchema>, ctx: FactoryContext = {}): Canvas {
+/**
+ * One canvas per node, with an id derived from the node id.
+ *
+ * Two devices that both create a whiteboard for the same note must not end up
+ * with two canvases that then sync as siblings; a name-based id makes the second
+ * creation a no-op merge instead of a duplicate (same reasoning as ADR-0025's
+ * article state).
+ */
+export function canvasIdFor(nodeId: string): string {
+  return deterministicId(`canvas:${nodeId}`);
+}
+
+export type CanvasInput = Omit<z.input<typeof canvasSchema>, 'id' | 'createdAt' | 'updatedAt'>;
+
+export function makeCanvas(input: CanvasInput, ctx: FactoryContext = {}): Canvas {
   return canvasSchema.parse({ ...metaFor(ctx), ...input });
 }
 

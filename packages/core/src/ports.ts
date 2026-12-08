@@ -1,6 +1,7 @@
 import type {
   ArticleState,
   Attachment,
+  Canvas,
   Capture,
   Connector,
   FeedItem,
@@ -23,6 +24,12 @@ export interface SpaceNodeEntry {
 export interface NoteEntry {
   node: Node;
   note: Note;
+}
+
+/** A whiteboard: its own `canvas` node plus the editable document behind it. */
+export interface CanvasEntry {
+  node: Node;
+  canvas: Canvas;
 }
 
 /**
@@ -98,6 +105,23 @@ export interface StreamStore {
   createNote(input: CreateNoteInput): Promise<NoteEntry>;
   listNotes(): Promise<NoteEntry[]>;
   updateNote(nodeId: string, patch: { title?: string; text?: string }): Promise<void>;
+
+  /**
+   * Creates a whiteboard as its own `canvas` node plus a `canvases` row.
+   *
+   * The whiteboard is a first-class node rather than a blob inside a note: it
+   * can be opened, renamed, put in a space and deleted on its own, and a note
+   * only holds a reference (`stream://canvas/<nodeId>`). Creating twice for the
+   * same node returns the existing canvas — the id is derived from the node id.
+   */
+  createCanvas(input: {
+    nodeId?: string | null;
+    title?: string;
+    document: Record<string, unknown>;
+  }): Promise<CanvasEntry>;
+  getCanvas(nodeId: string): Promise<CanvasEntry | null>;
+  /** Replaces the canvas document. `revision` increments so stale tabs can tell. */
+  updateCanvas(nodeId: string, document: Record<string, unknown>): Promise<void>;
 
   /**
    * Attachment *metadata*. Bytes live on the platform (see AppPlatform), so a

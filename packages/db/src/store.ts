@@ -1,6 +1,8 @@
 import {
   countWords,
+  canvasIdFor,
   defaultSettings,
+  makeCanvas,
   makeCapture,
   makeConnector,
   makeFeedItem,
@@ -18,6 +20,7 @@ import {
   type ArticleReferenceEntry,
   type ArticleState,
   type Attachment,
+  type CanvasEntry,
   type Capture,
   type Connector,
   type EntityName,
@@ -37,6 +40,7 @@ import {
   type VectorClock,
   articleStateSchema,
   attachmentSchema,
+  canvasSchema,
   nodeSchema,
   noteSchema,
   relationSchema,
@@ -457,6 +461,62 @@ export class SqlStore implements StreamStore, SyncStore {
       );
     }
     if (ops.length > 0) this.commit(ops);
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Canvases                                                          */
+  /* ---------------------------------------------------------------- */
+
+  async createCanvas(input: {
+    nodeId?: string | null;
+    title?: string;
+    document: Record<string, unknown>;
+  }): Promise<CanvasEntry> {
+    if (input.nodeId) {
+      const existing = await this.getCanvas(input.nodeId);
+      if (existing) return existing;
+    }
+    const node = makeNode({
+      type: 'canvas',
+      title: input.title ?? '白板',
+      origin: 'library',
+    });
+    const canvas = makeCanvas(
+      { nodeId: node.id, document: input.document, revision: 1 },
+      { id: canvasIdFor(node.id), now: this.now() },
+    );
+    this.commit([...this.entityOps('node', node), ...this.entityOps('canvas', canvas)]);
+    return { node, canvas };
+  }
+
+  async getCanvas(nodeId: string): Promise<CanvasEntry | null> {
+    const canvas = this.readOne(
+      'canvas',
+      'SELECT * FROM canvases WHERE node_id = ? AND deleted_at IS NULL',
+      [nodeId],
+      canvasSchema,
+    );
+    if (!canvas) return null;
+    const node = await this.getNode(canvas.nodeId);
+    return node ? { node, canvas } : null;
+  }
+
+  /**
+   * Replaces the document. A save that changes nothing writes nothing: the
+   * editor fires on every stroke, and an op per no-op save would make the op log
+   * grow with mouse movement.
+   */
+  async updateCanvas(nodeId: string, document: Record<string, unknown>): Promise<void> {
+    const current = await this.getCanvas(nodeId);
+    if (!current) throw new Error(`no canvas for node ${nodeId}`);
+    if (JSON.stringify(current.canvas.document) === JSON.stringify(document)) return;
+    this.commit(
+      this.factory.create('canvas', current.canvas.id, {
+        document,
+        revision: current.canvas.revision + 1,
+        updatedAt: this.now(),
+      }),
+    );
   }
 
   /* ---------------------------------------------------------------- */
