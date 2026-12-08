@@ -1,3 +1,4 @@
+import { Suspense, lazy } from 'react';
 import { Rail } from './components/Rail';
 import { useRoute } from './lib/router';
 import { HomeView } from './views/Home';
@@ -8,6 +9,12 @@ import { AiView } from './views/Ai';
 import { ConnectorsView } from './views/Connectors';
 import { SyncView } from './views/Sync';
 import { DesignSystemView } from './views/DesignSystem';
+
+// The whiteboard pulls in Excalidraw (~50 MB). It must never be part of the
+// bundle a note or the home screen loads, so it is split at the route.
+const CanvasView = lazy(() =>
+  import('./canvas/CanvasView').then((module) => ({ default: module.CanvasView })),
+);
 
 export function App() {
   const { route, arg, navigate } = useRoute();
@@ -24,6 +31,18 @@ export function App() {
         {route === 'connectors' && <ConnectorsView />}
         {route === 'sync' && <SyncView />}
         {route === 'design' && <DesignSystemView />}
+        {route === 'canvas' && arg && (
+          <Suspense fallback={<div className="canvas-page" />}>
+            <CanvasView
+              nodeId={arg}
+              onBack={() => {
+                // The board is opened from a note; going back keeps the note.
+                if (window.history.length > 1) window.history.back();
+                else navigate('notes');
+              }}
+            />
+          </Suspense>
+        )}
       </main>
     </div>
   );

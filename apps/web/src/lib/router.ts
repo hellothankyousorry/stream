@@ -1,9 +1,19 @@
 import { useEffect, useState } from 'react';
 
 export type Route =
-  'home' | 'notes' | 'world' | 'library' | 'ai' | 'connectors' | 'sync' | 'design';
+  'home' | 'notes' | 'world' | 'library' | 'ai' | 'connectors' | 'sync' | 'design' | 'canvas';
 
-const ROUTES: Route[] = ['home', 'notes', 'world', 'library', 'ai', 'connectors', 'sync', 'design'];
+const ROUTES: Route[] = [
+  'home',
+  'notes',
+  'world',
+  'library',
+  'ai',
+  'connectors',
+  'sync',
+  'design',
+  'canvas',
+];
 
 interface Parsed {
   route: Route;
