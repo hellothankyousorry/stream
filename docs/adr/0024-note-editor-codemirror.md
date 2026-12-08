@@ -1,5 +1,9 @@
 # ADR-0024 — 笔记编辑器选 CodeMirror 6 + KaTeX
 
+> 2026-12 更新：**编辑内核部分已被 [ADR-0028](./0028-note-block-editor.md) 取代**。本 ADR 仍然有效的
+> 结论是「Markdown 是唯一规范存储、公式用 KaTeX、`[[Title]]` 是输入简写」；被取代的是「用
+> CodeMirror 源码视图作为编辑表面」。保留原文以便追溯当时的取舍。
+
 - 状态：已接受（2026-12）
 - 相关：`apps/web/src/notes/`、`docs/OPEN_SOURCE.md` §2.3、`docs/DATA_MODEL.md`（`notes.format = 'markdown'`）
 

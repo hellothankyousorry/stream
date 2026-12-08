@@ -6,6 +6,10 @@
 
 ```
 apps/web             React 19 + Vite 7（产品界面；同时是桌面端的 UI）
+                     src/notes/markdown  Markdown ⇄ 文档树的唯一定义
+                     src/notes/blocks    块编辑器、`/` 菜单、公式弹窗、可解析图片
+                     src/canvas          白板页面与文档信封
+                     src/i18n            界面双语（zh/en）
 apps/desktop         Tauri 2 外壳（Rust：窗口、文件、钥匙串；无业务规则）
 apps/sync-server     Hono + node:sqlite（同步服务，只搬运密文）
   │

@@ -178,6 +178,59 @@ World 第一阶段新增两类依赖：Web 侧的 HTML 安全渲染（DOMPurify�
 清理，无需引入 HTML 解析器（sanitize-html 依赖 `htmlparser2`）；Web 产物直接可用，测试环境用
 jsdom 补 `window`，生产 bundle 不引入 jsdom。
 
+### 2.6 Notes 块编辑器依赖（2026-12，WP6-C1 新增）
+
+| 依赖                                    | 版本             | 许可证 | 用途                                       | 体积（安装） |
+| --------------------------------------- | ---------------- | ------ | ------------------------------------------ | ------------ |
+| `@tiptap/core` / `pm` / `react`         | 3.35.2           | MIT    | 编辑器内核与 React 绑定                    | 约 4 MB      |
+| `@tiptap/starter-kit`                   | 3.35.2           | MIT    | 基础节点与标记                             | —            |
+| `@tiptap/markdown`                      | 3.35.2           | MIT    | Markdown ⇄ 文档树（`marked` 驱动）         | —            |
+| `@tiptap/extension-table`               | 3.35.2           | MIT    | 表格 + Markdown 双向                       | —            |
+| `@tiptap/extension-list` / `task-*`     | 3.35.2           | MIT    | 任务列表 + Markdown 双向                   | —            |
+| `@tiptap/extension-mathematics`         | 3.35.2           | MIT    | 行内/块级公式（KaTeX）                     | —            |
+| `@tiptap/extension-code-block-lowlight` | 3.35.2           | MIT    | 代码块高亮                                 | —            |
+| `@tiptap/extension-image`               | 3.35.2           | MIT    | 图片节点（本仓库扩展为可解析 `stream://`） | —            |
+| `@tiptap/extension-drag-handle-react`   | 3.35.2           | MIT    | 块拖拽手柄                                 | —            |
+| `@tiptap/suggestion`                    | 3.35.2           | MIT    | `/` 菜单的匹配与键盘                       | —            |
+| `@tiptap/extensions`                    | 3.35.2           | MIT    | Placeholder / UndoRedo / TrailingNode      | —            |
+| `lowlight`                              | 3.3.0            | MIT    | highlight.js 的 AST 封装（common 语言集）  | 约 1 MB      |
+| `i18next` / `react-i18next`             | 27.2.11 / 18.0.3 | MIT    | 界面双语                                   | 约 640 KB    |
+| `@excalidraw/excalidraw`                | 0.18.1           | MIT    | 白板（懒加载）                             | **53 MB**    |
+
+**三件必须记住的事**
+
+1. **KaTeX 从 0.19.1 降到 0.18.11。** `@tiptap/extension-mathematics@3.35.2` 的 peer 范围是
+   `^0.16.4 || ^0.17.0 || ^0.18.0`。渲染 API 未变，`apps/web/src/notes/math.ts` 的测试仍通过；
+   记录在此是因为「为什么不是最新版」以后一定会被再问一次。
+2. **React 必须单份（19.3.1）。** Excalidraw 的 radix 依赖把 React 18 带进了依赖树，与应用的
+   React 19 并存时所有 hook 报 "invalid hook call"，页面白屏。修法：根 `package.json`
+   `overrides` 锁定 `react` / `react-dom`，并在 `apps/web/vite.config.ts` 配 `resolve.dedupe`。
+   这是运行时故障，不是预防性配置。
+3. **Excalidraw 的体积必须隔离。** 53 MB 安装体积（含 mermaid、cytoscape 等图表依赖），
+   只在 `#/canvas/<nodeId>` 路由懒加载；笔记里的白板预览用保存时生成的 SVG，不加载 Excalidraw。
+
+构建影响（2026-12 实测）：主包 1,133 → 686 kB（gzip 169 kB），编辑器 chunk 165 kB，
+KaTeX 261 kB，Excalidraw 与其依赖在独立 chunk。首屏没有变重。
+
+**安全审计结果（2026-12-08，`npm audit --omit=dev`）：12 条（9 high / 1 moderate / 2 low），
+全部在 Excalidraw 的 mermaid 依赖链里，没有一条来自 Tiptap / i18next / lowlight。**
+
+| 链路                                                                                                    | 问题                             | 可达性                                                    |
+| ------------------------------------------------------------------------------------------------------- | -------------------------------- | --------------------------------------------------------- |
+| `@excalidraw/excalidraw → @excalidraw/mermaid-to-excalidraw → mermaid → langium/chevrotain → lodash-es` | 代码注入 / 原型污染（high）      | 只在白板路由加载；mermaid 仅用于「Mermaid 转图」          |
+| `@excalidraw/* → nanoid`                                                                                | 非安全生成器可无限循环（high）   | 同上，Excalidraw 内部 id 生成                             |
+| `mermaid → katex`                                                                                       | 原型污染可绕过 trust 限制（low） | mermaid 的公式渲染，本产品不使用                          |
+| 本项目直接依赖 `katex@0.18.11`                                                                          | 同上（low）                      | 笔记公式；0.19 修复，但 Tiptap 数学扩展 peer 限制在 ^0.18 |
+
+**处理状态：未修复，且 `npm audit fix` 在本环境不可用**（registry 返回
+`400 Invalid package tree`，重装 lockfile 后依旧）。可选路径：
+
+1. 等 Excalidraw 升级其 mermaid 依赖（0.18.1 是当前最新）；
+2. 放弃 Excalidraw，自建白板（代价远大于收益，见 ADR-0028 的取舍）；
+3. 把白板做成可选模块，发布时不打包（当前已是独立 chunk，但仍进安装包）。
+
+**这是 `npm run security` 从绿变红的唯一原因，必须在发布前解决或显式接受。**
+
 ## 3. 领域调研
 
 ### 3.1 笔记编辑（Notes）

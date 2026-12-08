@@ -298,3 +298,21 @@ explorer "%LOCALAPPDATA%\Stream\stream-desktop.exe"
 - 附件「有引用无字节」时的 UI 下载提示：字节拉取复用既有 blob 传输，Notes UI 未接「缺字节就提示下载」的按钮（`ROADMAP.md` Notes 缺口）。
 
 发现新的未覆盖场景时，先在这里加一行，再写测试——顺序反了就会出现"测试通过但没人知道测了什么"。
+
+## Notes 块编辑器（WP6-C1，2026-12）
+
+| 层               | 文件                                         | 证明什么                                                               |
+| ---------------- | -------------------------------------------- | ---------------------------------------------------------------------- |
+| 单元（Markdown） | `apps/web/src/notes/markdown/schema.test.ts` | 89 项：字符不丢、块结构不变、归一化幂等、二次解析不漂移、货币不误判    |
+| 单元（白板存储） | `packages/db/src/store-canvas.test.ts`       | 12 项 × 双驱动：创建/读回、幂等、revision、无变化不写 op、跨设备、墓碑 |
+| 浏览器 E2E       | `tests/browser/notes.spec.ts`                | 4 项：富文本+公式+任务+代码+刷新持久化、阅读模式、白板闭环、语言切换   |
+| 回归（同步）     | `tests/browser/sync.spec.ts`                 | 5 项：真实 passkey 建户/加入/撤销/恢复；两个 profile 双向同步          |
+
+E2E 里值得记住的两个坑（都真实发生过）：
+
+1. **Excalidraw 的工具按钮是 `<label>` 不是 `<button>`**，且标题随界面语言变化；测试要按
+   `label[title*="矩形"]`（中英都匹配）而不是按按钮角色找。
+2. **`onChange` 在选区/滚动时也会触发**，只按元素是否变化决定是否写库，否则一次拖动会写十几次。
+
+浏览器测试**不等于**桌面验证：`apps/desktop` 是同一个 Web 构建加 Tauri 外壳，但 WebView2 的行为
+与 Chromium 不同，WP6-C1 没有在安装版里点过。

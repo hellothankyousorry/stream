@@ -85,6 +85,28 @@ Membership 回答「在哪个空间里」，Relation 回答「和谁有关系」
 
 `nodeId`、`document`（JSON，编辑器原始数据）、`revision`。**保存原始可编辑数据**，导出图片只是附加产物。`revision` 是本地计数，用于发现陈旧标签页，不是同步版本。
 
+**一个节点一块白板**：`id = deterministicId('canvas:' + nodeId)`（`canvasIdFor`）。两台设备各自
+为同一条笔记建白板时，第二次创建会合并成同一条，而不是变成两块。
+
+**`document` 的信封**（`apps/web/src/canvas/document.ts`）：
+
+```json
+{
+  "format": "excalidraw",
+  "version": 2,
+  "elements": [/* Excalidraw 元素，原样保存 */],
+  "appState": { "viewBackgroundColor": "...", "scrollX": 0, "scrollY": 0, "zoom": 1 },
+  "files": {/* 白板内的图片，dataURL；受文档大小上限约束 */},
+  "preview": "<svg …>"
+}
+```
+
+- `elements` / `files` 是用户内容；`appState` 只保留能让白板「重开时长得一样」的键。
+- `preview` 是**派生数据**：保存时由 `exportToSvg` 生成，用于笔记里的预览卡片，上限 60 KB，
+  可以丢弃。缺失时笔记显示「打开白板」占位，不报错。
+- 整个文档超过 1.2 MB 时丢弃 `files` 并给出提示：宁可有可见的限制，也不写一个同步层搬不动的字段。
+- 笔记侧只存标准 Markdown 图片引用 `![白板](stream://canvas/<nodeId>)`，不复制画布数据。
+
 #### Attachment / Template / FieldDefinition / FieldValue
 
 - `Attachment`：元数据同步，字节不同步。字节按 `sha256` 内容寻址（`blobKey`），单独传输，重复文件只存一份。
