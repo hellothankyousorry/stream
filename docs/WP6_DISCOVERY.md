@@ -15,16 +15,16 @@
 
 ## 1. 页面与交互清单
 
-| 模块 | 路由 | 页面结构 | 核心组件 | 主要用户操作 |
-| --- | --- | --- | --- | --- |
-| Home | `#/home` | 单栏 `.page` | 问候区、快速捕获框、统计卡、最近笔记、空间一览 | 随手记（⌘/Ctrl+Enter 存为笔记）、点统计卡跳转 |
-| Notes | `#/notes`（可带 `/<nodeId>`） | 两栏 `.page--split`（侧栏 + 编辑器） | `NoteEditor`（CodeMirror 懒加载）、附件行、反向链接 | 新建/选择/编辑笔记、标题与正文自动保存、导入导出、附件、`[[链接]]`、删除 |
-| World | `#/world`（可带 `/<sourceId>:<externalId>`） | 三栏 `.page--triple`（订阅源/文章/阅读器） | 订阅源行、feed 列表、reader（DOMPurify 渲染）、tab 筛选 | 添加/刷新/重命名/删除订阅、读文章（标已读）、收藏、存到书房 |
-| Library | `#/library`（可带 `/<nodeId>`） | 三栏（空间树/节点列表/inspector） | `SpaceTreeItem`（递归）、面包屑、节点行、inspector chips | 新建/嵌套/重命名/移动/删除空间、新建笔记、多空间归属、双击打开 |
-| AI | `#/ai` | 单栏 | 开关、模式网格、规则列表 | 开关 AI、选模式 |
-| Connectors | `#/connectors` | 单栏 | 连接器卡片网格、实例列表 | 添加/启停连接器 |
-| Sync | `#/sync` | 单栏（多面板） | 账户/设备/恢复短语/撤销面板 | 建账户、入网、恢复、撤销 |
-| Design | `#/design` | 单栏展示页 | token/组件展示 | 仅供开发者查看 |
+| 模块       | 路由                                         | 页面结构                                   | 核心组件                                                 | 主要用户操作                                                             |
+| ---------- | -------------------------------------------- | ------------------------------------------ | -------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Home       | `#/home`                                     | 单栏 `.page`                               | 问候区、快速捕获框、统计卡、最近笔记、空间一览           | 随手记（⌘/Ctrl+Enter 存为笔记）、点统计卡跳转                            |
+| Notes      | `#/notes`（可带 `/<nodeId>`）                | 两栏 `.page--split`（侧栏 + 编辑器）       | `NoteEditor`（CodeMirror 懒加载）、附件行、反向链接      | 新建/选择/编辑笔记、标题与正文自动保存、导入导出、附件、`[[链接]]`、删除 |
+| World      | `#/world`（可带 `/<sourceId>:<externalId>`） | 三栏 `.page--triple`（订阅源/文章/阅读器） | 订阅源行、feed 列表、reader（DOMPurify 渲染）、tab 筛选  | 添加/刷新/重命名/删除订阅、读文章（标已读）、收藏、存到书房              |
+| Library    | `#/library`（可带 `/<nodeId>`）              | 三栏（空间树/节点列表/inspector）          | `SpaceTreeItem`（递归）、面包屑、节点行、inspector chips | 新建/嵌套/重命名/移动/删除空间、新建笔记、多空间归属、双击打开           |
+| AI         | `#/ai`                                       | 单栏                                       | 开关、模式网格、规则列表                                 | 开关 AI、选模式                                                          |
+| Connectors | `#/connectors`                               | 单栏                                       | 连接器卡片网格、实例列表                                 | 添加/启停连接器                                                          |
+| Sync       | `#/sync`                                     | 单栏（多面板）                             | 账户/设备/恢复短语/撤销面板                              | 建账户、入网、恢复、撤销                                                 |
+| Design     | `#/design`                                   | 单栏展示页                                 | token/组件展示                                           | 仅供开发者查看                                                           |
 
 **路由与状态传递**：hash 路由（`lib/router.ts`），`#/route/<arg>` 单段可选参数用于深层链接。
 Notes/World/Library 通过 `arg` 接收初始选中 id；状态（选中项）在各自视图的 `useState` 里，
@@ -78,20 +78,20 @@ Notes/World/Library 通过 `arg` 接收初始选中 id；状态（选中项）�
 
 ## 3. 设计系统差距（DESIGN_SYSTEM.md vs 实际）
 
-| 规范项 | 状态 | 说明 |
-| --- | --- | --- |
-| 设计原则（内容优先/编辑式排版/语义色） | ✅ 已落实 | 颜色全 token、无卡片海洋、衬线正文 |
-| 语义色 token（亮/暗成对） | ✅ 已落实 | 全仓 0 硬编码色值；暗色靠 `prefers-color-scheme` |
-| 三字体系统 + CJK fallback | ✅ 已落实 | `--font-sans/serif/mono` 已普及 |
-| 排版 scale（`--text-*`） | ⚠️ 部分落实 | 定义 + 25 处使用，但 86 处裸字号未迁移 |
-| 间距 scale（`--space-*`） | ❌ 未落实 | 定义后 0 次使用，间距仍全是裸值 |
-| 圆角/边框/阴影 scale | ✅ 已落实 | `--radius-*`/`--line`/`--shadow-*` 已普及 |
-| 布局（容器/侧栏/主区/阅读区） | ✅ 已落实 | `.page` 三种骨架 + 响应式 |
-| 基础组件（按钮/输入/chip/badge/switch） | ⚠️ 部分落实 | 有 CSS 类但无 React 组件封装；`--xs`/`--small` 命名漂移 |
-| 状态（hover/focus/disabled/loading/empty/error） | ⚠️ 部分落实 | focus/hover/empty 齐全；**disabled 无文案说明**、loading 仅 boot 页有脉冲、无统一骨架屏 |
-| 键盘/焦点/无障碍 | ⚠️ 部分落实 | 列表项是 `<button>`、有 `aria-current`/`aria-label`；但**无 roving focus / 列表方向键导航** |
-| 设计系统展示页（`#/design`） | ✅ 已落实 | 但内容较长需滚动，且仅开发期可见 |
-| **规范本身需重新讨论** | — | 见 §5 |
+| 规范项                                           | 状态        | 说明                                                                                        |
+| ------------------------------------------------ | ----------- | ------------------------------------------------------------------------------------------- |
+| 设计原则（内容优先/编辑式排版/语义色）           | ✅ 已落实   | 颜色全 token、无卡片海洋、衬线正文                                                          |
+| 语义色 token（亮/暗成对）                        | ✅ 已落实   | 全仓 0 硬编码色值；暗色靠 `prefers-color-scheme`                                            |
+| 三字体系统 + CJK fallback                        | ✅ 已落实   | `--font-sans/serif/mono` 已普及                                                             |
+| 排版 scale（`--text-*`）                         | ⚠️ 部分落实 | 定义 + 25 处使用，但 86 处裸字号未迁移                                                      |
+| 间距 scale（`--space-*`）                        | ❌ 未落实   | 定义后 0 次使用，间距仍全是裸值                                                             |
+| 圆角/边框/阴影 scale                             | ✅ 已落实   | `--radius-*`/`--line`/`--shadow-*` 已普及                                                   |
+| 布局（容器/侧栏/主区/阅读区）                    | ✅ 已落实   | `.page` 三种骨架 + 响应式                                                                   |
+| 基础组件（按钮/输入/chip/badge/switch）          | ⚠️ 部分落实 | 有 CSS 类但无 React 组件封装；`--xs`/`--small` 命名漂移                                     |
+| 状态（hover/focus/disabled/loading/empty/error） | ⚠️ 部分落实 | focus/hover/empty 齐全；**disabled 无文案说明**、loading 仅 boot 页有脉冲、无统一骨架屏     |
+| 键盘/焦点/无障碍                                 | ⚠️ 部分落实 | 列表项是 `<button>`、有 `aria-current`/`aria-label`；但**无 roving focus / 列表方向键导航** |
+| 设计系统展示页（`#/design`）                     | ✅ 已落实   | 但内容较长需滚动，且仅开发期可见                                                            |
+| **规范本身需重新讨论**                           | —           | 见 §5                                                                                       |
 
 ---
 
@@ -168,17 +168,17 @@ Notes/World/Library 通过 `arg` 接收初始选中 id；状态（选中项）�
 
 ## 7. 截图索引（均来自真实运行页面）
 
-| 截图 | 路径 | 说明 |
-| --- | --- | --- |
-| Home | `docs/screenshots/home.png` | 问候区 + 统计卡 + 最近笔记 + 空间一览 |
-| Notes 编辑态 | `docs/screenshots/notes-editing.png` | CodeMirror 源码视图 + 工具栏 |
-| Notes 阅读态 | `docs/screenshots/notes-reading.png` | 与编辑态同一界面（**无独立阅读态**，见 §4.1） |
-| World 来源列表 | `docs/screenshots/world-sources.png` | 订阅源 + 文章列表 |
-| World 文章列表 | `docs/screenshots/world-articles.png` | 文章列表 + tab 筛选 |
-| World 阅读器 | `docs/screenshots/world-reader.png` | 富 HTML 正文渲染 + 操作按钮 |
-| Library 空间树 | `docs/screenshots/library-tree.png` | 空间树嵌套 + 新建输入 |
-| Library Inspector | `docs/screenshots/library-inspector.png` | 节点详情 + 所在空间 + 加入空间 |
-| Design System | `docs/screenshots/design-system.png` | 色板 + 字体 + 排版 scale（首屏） |
+| 截图              | 路径                                     | 说明                                          |
+| ----------------- | ---------------------------------------- | --------------------------------------------- |
+| Home              | `docs/screenshots/home.png`              | 问候区 + 统计卡 + 最近笔记 + 空间一览         |
+| Notes 编辑态      | `docs/screenshots/notes-editing.png`     | CodeMirror 源码视图 + 工具栏                  |
+| Notes 阅读态      | `docs/screenshots/notes-reading.png`     | 与编辑态同一界面（**无独立阅读态**，见 §4.1） |
+| World 来源列表    | `docs/screenshots/world-sources.png`     | 订阅源 + 文章列表                             |
+| World 文章列表    | `docs/screenshots/world-articles.png`    | 文章列表 + tab 筛选                           |
+| World 阅读器      | `docs/screenshots/world-reader.png`      | 富 HTML 正文渲染 + 操作按钮                   |
+| Library 空间树    | `docs/screenshots/library-tree.png`      | 空间树嵌套 + 新建输入                         |
+| Library Inspector | `docs/screenshots/library-inspector.png` | 节点详情 + 所在空间 + 加入空间                |
+| Design System     | `docs/screenshots/design-system.png`     | 色板 + 字体 + 排版 scale（首屏）              |
 
 ---
 
