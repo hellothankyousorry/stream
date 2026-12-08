@@ -1,6 +1,6 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import type { EditorView } from '@codemirror/view';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { linksTo, noteExcerpt } from '@stream/core';
+import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery } from '../lib/hooks';
 import type { Route } from '../lib/router';
 import { resolvePlatform } from '../platform';
@@ -8,31 +8,38 @@ import {
   DownloadIcon,
   ImageIcon,
   LibraryIcon,
-  NoteIcon,
   PaperclipIcon,
   PlusIcon,
   TrashIcon,
   UploadIcon,
 } from '../components/icons';
-import type { NoteCandidate } from '../notes/editor';
+import { BookIcon, PencilIcon } from '../notes/blocks/icons';
+import type { BlockEditorHandle } from '../notes/blocks/BlockEditor';
+import type { NoteCandidateView } from '../notes/blocks/BlockEditor';
+import { attachmentLink, isImageMime, prepareAttachment } from '../notes/attachments';
+import { emptyCanvasEnvelope } from '../canvas/document';
 
-// The editor pulls in CodeMirror 6 + KaTeX (~250 KB gzipped). It is only needed
-// inside the Notes view, so it is loaded on demand to keep the main bundle small.
-const NoteEditor = lazy(() => import('../notes/editor').then((m) => ({ default: m.NoteEditor })));
-import {
-  attachmentImage,
-  attachmentLink,
-  isImageMime,
-  prepareAttachment,
-} from '../notes/attachments';
+// Both surfaces pull in the editor stack (ProseMirror, lowlight, KaTeX). They are
+// loaded on demand so the rest of the app does not pay for them.
+const BlockEditor = lazy(() =>
+  import('../notes/blocks/BlockEditor').then((m) => ({ default: m.BlockEditor })),
+);
+const ReadingView = lazy(() =>
+  import('../notes/ReadingView').then((m) => ({ default: m.ReadingView })),
+);
 
 const AUTOSAVE_MS = 600;
 
+type Mode = 'edit' | 'read';
+
 /**
- * A note's title is the single visible field that is not Markdown, so it keeps
- * its own input. The body is the editor. Both feed the same merged autosave so
- * typing a title and then a body inside one debounce window cannot drop either
- * (the bug that motivated the `pending` merge in the first place).
+ * Notes.
+ *
+ * The note's Markdown lives in `textRef`, not in state: the editor already owns
+ * what is on screen, and re-rendering the whole view on every keystroke would
+ * make typing cost more than it should. State holds what the *chrome* needs —
+ * selection, title, mode, save status — and the autosave merges title and body
+ * so a fast title-then-body edit cannot drop either.
  */
 export function NotesView({
   initialNodeId,
@@ -41,23 +48,41 @@ export function NotesView({
   initialNodeId?: string | null;
   onNavigate?: (route: Route, arg?: string) => void;
 }) {
+  const { t } = useTranslation();
   const notes = useQuery((store) => store.listNotes());
   const [selectedId, setSelectedId] = useState<string | null>(initialNodeId ?? null);
   const [title, setTitle] = useState('');
-  const [text, setText] = useState('');
+  const [mode, setMode] = useState<Mode>('edit');
+  // Bumped after a save so the reading view picks up the saved Markdown without
+  // making every keystroke a render.
+  const [revision, setRevision] = useState(0);
   const loadedFor = useRef<string | null>(null);
   const timer = useRef<number | null>(null);
-  const editorRef = useRef<EditorView | null>(null);
+  const textRef = useRef('');
+  const handleRef = useRef<BlockEditorHandle | null>(null);
   const fileImageRef = useRef<HTMLInputElement | null>(null);
   const fileAttachmentRef = useRef<HTMLInputElement | null>(null);
   const fileImportRef = useRef<HTMLInputElement | null>(null);
-  const pending = useRef<{ title?: string; text?: string }>({});
+  /**
+   * Pending writes are bound to the note they belong to, not to "whatever is
+   * selected now". A debounced save that fires after the user switched notes (or
+   * after the view remounted on a route change) would otherwise write one note's
+   * text into another — a silent, destructive bug.
+   */
+  const pending = useRef<{ nodeId: string; patch: { title?: string; text?: string } } | null>(null);
 
-  const create = useMutation((store) => store.createNote({ title: '未命名笔记', text: '' }));
+  const create = useMutation((store) =>
+    store.createNote({ title: t('common.untitled'), text: '' }),
+  );
   const save = useMutation((store, id: string, patch: { title?: string; text?: string }) =>
     store.updateNote(id, patch),
   );
   const remove = useMutation((store, id: string) => store.deleteNode(id));
+  const createCanvas = useMutation((store) =>
+    store.createCanvas({
+      document: { ...emptyCanvasEnvelope() },
+    }),
+  );
   const addAttachment = useMutation(
     (
       store,
@@ -75,12 +100,11 @@ export function NotesView({
   const entries = notes.data ?? [];
   const selectedEntry = entries.find((entry) => entry.node.id === selectedId) ?? null;
 
-  const candidates = useMemo<NoteCandidate[]>(
+  const candidates = useMemo<NoteCandidateView[]>(
     () => entries.map((entry) => ({ id: entry.node.id, title: entry.node.title })),
     [entries],
   );
 
-  // Backlinks: every other note whose body links to the selected one.
   const backlinks = useMemo(() => {
     if (!selectedId) return [];
     return entries.filter(
@@ -93,14 +117,13 @@ export function NotesView({
     [selectedId],
   );
 
-  // Load a note into the editor when the selection changes (not on every save).
   useEffect(() => {
     const entry = entries.find((item) => item.node.id === selectedId);
     if (!entry || loadedFor.current === entry.node.id) return;
     loadedFor.current = entry.node.id;
-    pending.current = {};
+    textRef.current = entry.note.text;
     setTitle(entry.node.title);
-    setText(entry.note.text);
+    setRevision((value) => value + 1);
   }, [entries, selectedId]);
 
   useEffect(() => {
@@ -113,36 +136,55 @@ export function NotesView({
     };
   }, []);
 
-  const flush = () => {
-    if (!selectedId) return;
-    const merged = pending.current;
-    pending.current = {};
-    if (Object.keys(merged).length > 0) void save(selectedId, merged);
+  /**
+   * Writes whatever is pending, to the note it was typed in. On failure the
+   * patch goes back into `pending` so the retry button (and the next keystroke)
+   * can try again — text is never discarded because a write failed.
+   */
+  const flush = async () => {
+    const entry = pending.current;
+    if (!entry) return;
+    pending.current = null;
+    const result = await save(entry.nodeId, entry.patch);
+    if (result === undefined) {
+      pending.current = entry;
+      return;
+    }
+    setRevision((value) => value + 1);
   };
 
   const schedule = (patch: { title?: string; text?: string }) => {
     if (!selectedId) return;
-    pending.current = { ...pending.current, ...patch };
+    const current = pending.current;
+    pending.current = {
+      nodeId: selectedId,
+      patch: current && current.nodeId === selectedId ? { ...current.patch, ...patch } : patch,
+    };
     if (timer.current !== null) window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(flush, AUTOSAVE_MS);
+    timer.current = window.setTimeout(() => {
+      timer.current = null;
+      void flush();
+    }, AUTOSAVE_MS);
   };
 
   const onCreate = async () => {
-    flush();
+    await flush();
     const result = await create();
     if (result) {
       loadedFor.current = result.node.id;
-      pending.current = {};
+      textRef.current = result.note.text;
       setSelectedId(result.node.id);
       setTitle(result.node.title);
-      setText(result.note.text);
+      setRevision((value) => value + 1);
+      setMode('edit');
+      if (onNavigate) onNavigate('notes', result.node.id);
     }
   };
 
   const onDelete = async () => {
     if (!selectedId) return;
-    if (!window.confirm('删除这条笔记？此操作不可撤销。')) return;
-    flush();
+    if (!window.confirm(t('common.confirmDelete'))) return;
+    await flush();
     const currentIndex = entries.findIndex((entry) => entry.node.id === selectedId);
     await remove(selectedId);
     const next = entries.filter((entry) => entry.node.id !== selectedId);
@@ -154,24 +196,10 @@ export function NotesView({
     schedule({ title: value });
   };
 
-  const insertMarkdown = (fragment: string) => {
-    const view = editorRef.current;
-    if (!view) return;
-    const { from, to } = view.state.selection.main;
-    const insert = fragment.endsWith('\n') ? fragment : `${fragment}\n`;
-    view.dispatch({
-      changes: { from, to, insert },
-      selection: { anchor: from + insert.length },
-    });
-    view.focus();
-  };
-
   /** Reads a chosen file, stores it, and inserts the Markdown that references it. */
   const ingestFile = async (file: File | null, asImage: boolean) => {
     if (!file || !selectedId) return;
     const prepared = await prepareAttachment(file);
-    // Bytes first, then the row: the UI must never reference bytes that are not
-    // stored, nor a row whose bytes are not.
     const platform = await resolvePlatform();
     const attachment = await addAttachment(selectedId, {
       fileName: prepared.fileName,
@@ -182,53 +210,78 @@ export function NotesView({
     });
     if (!attachment) return;
     await platform.attachments.put({ id: attachment.id, bytes: prepared.bytes });
-    const markdown =
-      asImage && isImageMime(prepared.mimeType)
-        ? attachmentImage(attachment.id, prepared.fileName)
-        : attachmentLink(attachment.id, prepared.fileName);
-    insertMarkdown(markdown);
+    if (asImage && isImageMime(prepared.mimeType)) {
+      handleRef.current?.insertImage(`stream://attachment/${attachment.id}`, prepared.fileName);
+      return;
+    }
+    handleRef.current?.insertMarkdown(attachmentLink(attachment.id, prepared.fileName));
+  };
+
+  const onCreateCanvas = async (): Promise<string | null> => {
+    await flush();
+    const entry = await createCanvas();
+    return entry?.node.id ?? null;
+  };
+
+  const onOpenCanvas = (nodeId: string) => {
+    void flush().then(() => onNavigate?.('canvas', nodeId));
   };
 
   const onExport = async () => {
     if (!selectedEntry) return;
-    const body = `# ${selectedEntry.node.title}\n\n${selectedEntry.note.text}\n`;
+    const body = `# ${selectedEntry.node.title}\n\n${textRef.current}\n`;
     const platform = await resolvePlatform();
-    const name = `${selectedEntry.node.title.replace(/[\\/:*?"<>|]/g, '_') || '笔记'}.md`;
+    const name = `${selectedEntry.node.title.replace(/[\\/:*?"<>|]/g, '_') || t('common.untitled')}.md`;
     await platform.saveFile(new TextEncoder().encode(body), name, 'text/markdown');
   };
 
   const onImport = async (file: File | null) => {
     if (!file) return;
     const raw = await file.text();
-    // First line `# Title` becomes the note title; the rest is the body.
     const match = /^#\s+(.+)$/m.exec(raw);
-    const title = match?.[1]?.trim() || file.name.replace(/\.md$/i, '') || '导入的笔记';
+    const nextTitle = match?.[1]?.trim() || file.name.replace(/\.md$/i, '') || t('common.untitled');
     const body = match
       ? raw.slice(raw.indexOf(match[0]) + match[0].length).replace(/^\n/, '')
       : raw;
-    flush();
+    await flush();
     const result = await create();
     if (!result) return;
-    await save(result.node.id, { title, text: body });
+    await save(result.node.id, { title: nextTitle, text: body });
     loadedFor.current = result.node.id;
-    pending.current = {};
+    textRef.current = body;
     setSelectedId(result.node.id);
-    setTitle(title);
-    setText(body);
+    setTitle(nextTitle);
+    setRevision((value) => value + 1);
+  };
+
+  const toggleMode = async () => {
+    if (mode === 'edit') {
+      await flush();
+      setRevision((value) => value + 1);
+      setMode('read');
+      return;
+    }
+    setMode('edit');
   };
 
   const list = entries.slice().sort((a, b) => (a.note.updatedAt < b.note.updatedAt ? 1 : -1));
 
   return (
-    <div className="page page--split">
-      <aside className="sidebar">
+    <div className="page page--split notes-page">
+      <aside className="sidebar notes-sidebar">
         <header className="sidebar__header">
-          <h1>笔记</h1>
-          <button type="button" className="icon-btn" onClick={onCreate} title="新建笔记">
+          <h1>{t('notes.title')}</h1>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => void onCreate()}
+            title={t('notes.newNote')}
+            aria-label={t('notes.newNote')}
+          >
             <PlusIcon />
           </button>
         </header>
-        <p className="hint sidebar__hint">写完就存在本机，随时可以放进书房。</p>
+        <p className="hint sidebar__hint">{t('notes.listHint')}</p>
         <ul className="notes">
           {list.map((entry) => (
             <li key={entry.node.id}>
@@ -236,101 +289,172 @@ export function NotesView({
                 type="button"
                 className={`notes__item${selectedId === entry.node.id ? ' is-active' : ''}`}
                 onClick={() => {
-                  flush();
+                  void flush();
+                  setMode('edit');
                   setSelectedId(entry.node.id);
                 }}
               >
-                <span className="notes__title">{entry.node.title || '未命名笔记'}</span>
-                <span className="notes__preview">{noteExcerpt(entry.note.text) || '空白笔记'}</span>
+                <span className="notes__title">{entry.node.title || t('common.untitled')}</span>
+                <span className="notes__preview">
+                  {noteExcerpt(entry.note.text) || t('notes.emptyNote')}
+                </span>
                 <span className="notes__meta">
-                  {entry.note.wordCount} 字 ·{' '}
-                  {new Date(entry.note.updatedAt).toLocaleDateString('zh-CN')}
+                  {t('notes.wordCount', { count: entry.note.wordCount })} ·{' '}
+                  {new Date(entry.note.updatedAt).toLocaleDateString()}
                 </span>
               </button>
             </li>
           ))}
         </ul>
-        {entries.length === 0 && <p className="empty">还没有笔记。</p>}
+        {entries.length === 0 && <p className="empty">{t('notes.emptyList')}</p>}
       </aside>
 
-      <section className="editor">
+      <section className={`note-surface note-surface--${mode}`}>
         {selectedId ? (
           <>
-            <input
-              className="editor__title"
-              value={title}
-              placeholder="标题"
-              onChange={(event) => onTitleChange(event.target.value)}
-            />
-            <div className="editor__meta">
-              <NoteIcon size={14} />
-              自动保存 · {save.pending ? '保存中…' : '已保存到本机'}
-            </div>
-
-            <div className="editor__toolbar">
-              <button
-                type="button"
-                className="btn btn--ghost btn--small"
-                onClick={() => fileImageRef.current?.click()}
-              >
-                <ImageIcon size={15} /> 图片
-              </button>
-              <button
-                type="button"
-                className="btn btn--ghost btn--small"
-                onClick={() => fileAttachmentRef.current?.click()}
-              >
-                <PaperclipIcon size={15} /> 附件
-              </button>
-              <span className="editor__toolbar-spacer" />
-              <button
-                type="button"
-                className="btn btn--ghost btn--small"
-                onClick={() => fileImportRef.current?.click()}
-              >
-                <UploadIcon size={15} /> 导入
-              </button>
-              <button type="button" className="btn btn--ghost btn--small" onClick={onExport}>
-                <DownloadIcon size={15} /> 导出
-              </button>
-              {onNavigate && (
+            <header className="note-head">
+              <div className="note-head__main">
+                {mode === 'edit' ? (
+                  <input
+                    className="note-title"
+                    value={title}
+                    placeholder={t('notes.titlePlaceholder')}
+                    aria-label={t('notes.titlePlaceholder')}
+                    onChange={(event) => onTitleChange(event.target.value)}
+                  />
+                ) : (
+                  <h1 className="note-title note-title--static">{title || t('common.untitled')}</h1>
+                )}
+                <p className="note-meta" role="status">
+                  {save.pending
+                    ? t('notes.saving')
+                    : save.error
+                      ? t('notes.saveFailed')
+                      : t('notes.saved')}
+                  {selectedEntry && (
+                    <>
+                      <span aria-hidden> · </span>
+                      {t('notes.wordCount', { count: selectedEntry.note.wordCount })}
+                    </>
+                  )}
+                </p>
+              </div>
+              <div className="note-head__actions">
+                {save.error && (
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--small"
+                    onClick={() => void flush()}
+                  >
+                    {t('common.retry')}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn btn--ghost btn--small"
-                  onClick={() => onNavigate('library', selectedId ?? undefined)}
-                  title="管理这条笔记所属的空间"
-                  data-testid="manage-in-library"
+                  onClick={() => void toggleMode()}
+                  data-testid="toggle-mode"
+                  aria-pressed={mode === 'read'}
                 >
-                  <LibraryIcon size={15} /> 书房
+                  {mode === 'edit' ? <BookIcon /> : <PencilIcon />}
+                  {mode === 'edit' ? t('notes.readMode') : t('notes.editMode')}
                 </button>
-              )}
-              <button
-                type="button"
-                className="btn btn--ghost btn--small editor__danger"
-                onClick={onDelete}
-                title="删除笔记"
-              >
-                <TrashIcon size={15} />
-              </button>
-            </div>
+                <span className="note-head__icon-row">
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    onClick={() => fileImageRef.current?.click()}
+                    title={t('notes.insertImage')}
+                    aria-label={t('notes.insertImage')}
+                  >
+                    <ImageIcon size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    onClick={() => fileAttachmentRef.current?.click()}
+                    title={t('notes.insertAttachment')}
+                    aria-label={t('notes.insertAttachment')}
+                  >
+                    <PaperclipIcon size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    onClick={() => fileImportRef.current?.click()}
+                    title={t('notes.importMarkdown')}
+                    aria-label={t('notes.importMarkdown')}
+                  >
+                    <UploadIcon size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    onClick={() => void onExport()}
+                    title={t('notes.exportMarkdown')}
+                    aria-label={t('notes.exportMarkdown')}
+                  >
+                    <DownloadIcon size={15} />
+                  </button>
+                  {onNavigate && (
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      onClick={() => onNavigate('library', selectedId ?? undefined)}
+                      title={t('notes.manageInLibrary')}
+                      aria-label={t('notes.manageInLibrary')}
+                      data-testid="manage-in-library"
+                    >
+                      <LibraryIcon size={15} />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="icon-btn icon-btn--danger"
+                    onClick={() => void onDelete()}
+                    title={t('notes.deleteNote')}
+                    aria-label={t('notes.deleteNote')}
+                  >
+                    <TrashIcon size={15} />
+                  </button>
+                </span>
+              </div>
+            </header>
 
-            <Suspense fallback={<div className="editor__loading" />}>
-              <NoteEditor
-                value={text}
-                candidates={candidates}
-                onChange={(markdown) => {
-                  setText(markdown);
-                  schedule({ text: markdown });
-                }}
-                editorRef={editorRef}
-              />
-            </Suspense>
+            {mode === 'edit' ? (
+              <Suspense fallback={<div className="note-prose note-prose--loading" />}>
+                <BlockEditor
+                  markdown={textRef.current}
+                  candidates={candidates}
+                  onChange={(markdown) => {
+                    textRef.current = markdown;
+                    schedule({ text: markdown });
+                  }}
+                  onOpenCanvas={onOpenCanvas}
+                  onCreateCanvas={onCreateCanvas}
+                  onPickImage={() => fileImageRef.current?.click()}
+                  onPickAttachment={() => fileAttachmentRef.current?.click()}
+                  handleRef={handleRef}
+                />
+              </Suspense>
+            ) : (
+              <Suspense fallback={<div className="note-prose note-prose--loading" />}>
+                <ReadingView
+                  key={revision}
+                  markdown={textRef.current}
+                  onOpenNote={(nodeId) => {
+                    void flush().then(() => setSelectedId(nodeId));
+                  }}
+                  onOpenCanvas={onOpenCanvas}
+                />
+              </Suspense>
+            )}
 
             {(backlinks.length > 0 || (attachments.data?.length ?? 0) > 0) && (
-              <div className="editor__footer">
+              <div className="note-footer">
                 {backlinks.length > 0 && (
-                  <div className="editor__footer-section">
-                    <h3>反向链接</h3>
+                  <div className="note-footer__section">
+                    <h3>{t('notes.backlinks')}</h3>
                     <ul className="backlinks">
                       {backlinks.map((entry) => (
                         <li key={entry.node.id}>
@@ -338,11 +462,11 @@ export function NotesView({
                             type="button"
                             className="backlinks__item"
                             onClick={() => {
-                              flush();
+                              void flush();
                               setSelectedId(entry.node.id);
                             }}
                           >
-                            {entry.node.title || '未命名笔记'}
+                            {entry.node.title || t('common.untitled')}
                           </button>
                         </li>
                       ))}
@@ -350,8 +474,8 @@ export function NotesView({
                   </div>
                 )}
                 {(attachments.data?.length ?? 0) > 0 && (
-                  <div className="editor__footer-section">
-                    <h3>附件</h3>
+                  <div className="note-footer__section">
+                    <h3>{t('notes.attachments')}</h3>
                     <ul className="attachment-list">
                       {(attachments.data ?? []).map((attachment) => (
                         <AttachmentRow
@@ -375,18 +499,18 @@ export function NotesView({
               type="file"
               accept="image/*"
               hidden
-              onChange={(e) => {
-                void ingestFile(e.target.files?.[0] ?? null, true);
-                e.target.value = '';
+              onChange={(event) => {
+                void ingestFile(event.target.files?.[0] ?? null, true);
+                event.target.value = '';
               }}
             />
             <input
               ref={fileAttachmentRef}
               type="file"
               hidden
-              onChange={(e) => {
-                void ingestFile(e.target.files?.[0] ?? null, false);
-                e.target.value = '';
+              onChange={(event) => {
+                void ingestFile(event.target.files?.[0] ?? null, false);
+                event.target.value = '';
               }}
             />
             <input
@@ -394,15 +518,18 @@ export function NotesView({
               type="file"
               accept=".md,text/markdown,text/plain"
               hidden
-              onChange={(e) => {
-                void onImport(e.target.files?.[0] ?? null);
-                e.target.value = '';
+              onChange={(event) => {
+                void onImport(event.target.files?.[0] ?? null);
+                event.target.value = '';
               }}
             />
           </>
         ) : (
-          <div className="editor__empty">
-            <p>选择左侧的笔记，或者新建一条。</p>
+          <div className="note-empty">
+            <p>{t('notes.emptyBody')}</p>
+            <button type="button" className="btn btn--primary" onClick={() => void onCreate()}>
+              <PlusIcon size={15} /> {t('notes.newNote')}
+            </button>
           </div>
         )}
       </section>
