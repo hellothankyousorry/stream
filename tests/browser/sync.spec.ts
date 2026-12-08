@@ -125,10 +125,14 @@ async function syncNow(page: Page): Promise<void> {
 
 async function writeNote(page: Page, title: string, body: string): Promise<void> {
   await page.goto('/#/notes');
-  await page.locator('.icon-btn').first().click();
-  await page.locator('.editor__title').fill(title);
-  // The editor is CodeMirror 6 now; its contenteditable surface is `.cm-content`.
-  await page.locator('.cm-content').fill(body);
+  await page
+    .getByRole('button', { name: /新建笔记|New note/ })
+    .first()
+    .click();
+  await page.locator('.note-title').fill(title);
+  // The editor is the block editor now; its surface is ProseMirror's.
+  await page.locator('.ProseMirror').first().click();
+  await page.keyboard.type(body);
   // The editor debounces autosave by 600 ms.
   await page.waitForTimeout(1200);
 }
