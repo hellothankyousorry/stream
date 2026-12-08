@@ -6,6 +6,10 @@ export default defineConfig({
   server: { port: 5173, strictPort: false },
   build: { target: 'es2022', sourcemap: true },
   resolve: {
+    // One React, always. A second copy (a dependency's own React) makes every
+    // hook call fail at runtime with "invalid hook call", which is exactly the
+    // bug a single `npm install` of a large UI dependency reintroduced once.
+    dedupe: ['react', 'react-dom'],
     alias: [
       {
         // `sql.js` exposes an ESM browser build that has no default export, while
