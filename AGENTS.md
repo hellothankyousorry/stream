@@ -153,6 +153,7 @@ prettier --check → eslint → tsc --noEmit → vitest run → build
 | 桌面外壳/数据布局  | `docs/DESKTOP.md`（构建步骤、文件位置、CSP、哪些验证还没做）                    |
 | 新依赖             | `docs/OPEN_SOURCE.md` + ADR（同步相关另记 `docs/SYNC_OPEN_SOURCE_REVIEW.md`）   |
 | 依赖漏洞/审计结果  | `docs/SECURITY_AUDIT.md`（逐条 GHSA、依赖路径、可达性、`overrides` 为什么存在） |
+| 命令与快捷键       | `docs/COMMANDS.md`（契约、作用域、分发规则、哪些动作刻意没注册）                |
 | 阶段目标           | `docs/ROADMAP.md` + `docs/PROJECT_STATUS.md`                                    |
 | 测试策略/覆盖      | `docs/TESTING.md`（新场景先登记，再写测试）                                     |
 | 交互模式           | `docs/DESIGN.md`                                                                |

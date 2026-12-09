@@ -147,6 +147,10 @@ export const zh = {
     filesTooLarge: '白板里的图片太大，这次只保存了图形和文字。',
     unsupported: '这块白板由更新版本的 Stream 创建，当前版本无法完整显示。',
   },
+  command: {
+    notesCreate: '新建笔记',
+    languageToggle: '切换界面语言',
+  },
 };
 
 /** Same shape, different language. `en` is typed against `zh` on purpose. */
@@ -285,5 +289,9 @@ export const en: Resources = {
     saveFailed: 'Save failed. Keep editing or reload to retry.',
     filesTooLarge: 'The images on this board are too large; only shapes and text were saved.',
     unsupported: 'This whiteboard was created by a newer Stream and cannot be shown fully here.',
+  },
+  command: {
+    notesCreate: 'New note',
+    languageToggle: 'Switch interface language',
   },
 };

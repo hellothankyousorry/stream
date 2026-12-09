@@ -1,5 +1,6 @@
 import { Suspense, lazy } from 'react';
 import { Rail } from './components/Rail';
+import { useCommandLayer } from './commands';
 import { useRoute } from './lib/router';
 import { HomeView } from './views/Home';
 import { NotesView } from './views/Notes';
@@ -18,6 +19,9 @@ const CanvasView = lazy(() =>
 
 export function App() {
   const { route, arg, navigate } = useRoute();
+  // Registers the commands and attaches the one global keydown listener. The
+  // returned registry is what a palette will read in C2e; nothing renders it yet.
+  useCommandLayer({ route, arg, navigate });
 
   return (
     <div className="app">
