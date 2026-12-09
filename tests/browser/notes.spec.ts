@@ -159,9 +159,28 @@ test.describe('Notes block editor', () => {
     await page.keyboard.type('窄屏下的笔记布局：列表在上，正文在下。');
     await page.keyboard.press('Enter');
     await page.keyboard.type('公式 $a^2 + b^2 = c^2$ 仍然渲染。');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('/table');
+    await expect(page.locator('.slash-menu')).toBeVisible();
+    await page.keyboard.press('Enter');
     await page.waitForTimeout(900);
     await page.screenshot({ path: `${SHOTS}/notes-narrow.png` });
     await expect(page.locator('.tiptap-mathematics-render').first()).toBeVisible();
+    await expect(page.locator('.ProseMirror table')).toBeVisible();
+
+    // No action may sit outside the viewport: the toolbar wraps instead of
+    // scrolling out of reach.
+    const viewport = page.viewportSize()!;
+    for (const button of await page.locator('.note-toolbar__button').all()) {
+      const box = await button.boundingBox();
+      if (!box) continue;
+      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+    }
+
+    // The same layout in the dark theme, which has its own contrast budget.
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${SHOTS}/notes-narrow-dark.png` });
   });
 
   test('switches the interface language without touching note content', async ({ page }) => {

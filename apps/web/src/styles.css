@@ -15,8 +15,11 @@
 
   --ink: #1b1917;
   --ink-soft: #4b4641;
-  --ink-muted: #7c746c;
-  --ink-faint: #a49b91;
+  /* Both greys are darker than v1 so that meta text and placeholders reach
+     WCAG AA (4.5:1) on the paper background; the old values measured 4.30 and
+     2.56. Hierarchy is carried by size and weight, not by making text illegible. */
+  --ink-muted: #6b635a;
+  --ink-faint: #786f65;
 
   --line: rgba(24, 22, 19, 0.1);
   --line-strong: rgba(24, 22, 19, 0.18);
@@ -95,7 +98,10 @@
     --ink: #f2ede4;
     --ink-soft: #cdc5b8;
     --ink-muted: #9a9184;
-    --ink-faint: #6f675c;
+    /* Measured against the note paper (#17150f), not the app background: this
+       token is used for word counts and canvas labels, which live on the paper.
+       4.71:1 leaves room under --ink-muted (5.87:1) so the step still reads. */
+    --ink-faint: #8a8074;
 
     --line: rgba(255, 250, 240, 0.1);
     --line-strong: rgba(255, 250, 240, 0.2);
@@ -3496,12 +3502,14 @@ button.stat:hover {
     padding-top: 0;
   }
 
+  /* Wrapping beats horizontal scrolling here: a clipped toolbar hides actions
+     with no affordance that more exist. */
   .note-toolbar {
-    overflow-x: auto;
-    scrollbar-width: none;
+    flex-wrap: wrap;
+    row-gap: 2px;
   }
 
-  .note-toolbar::-webkit-scrollbar {
+  .note-toolbar__spacer {
     display: none;
   }
 }
