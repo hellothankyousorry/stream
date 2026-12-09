@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Stream — 控件形态对比</title>
+    <style>
+      :root {
+        --paper: #f7f5f1;
+        --raised: #fffdfa;
+        --sunken: #efece6;
+        --ink: #1b1917;
+        --soft: #4b4641;
+        --muted: #635d57;
+        --faint: #726960;
+        --ghost: #8a8278;
+        --line: rgba(24, 22, 19, 0.12);
+        --line-soft: rgba(24, 22, 19, 0.07);
+        --line-strong: rgba(24, 22, 19, 0.18);
+        --accent: #2b5fd9;
+        --accent-soft: rgba(43, 95, 217, 0.08);
+        --danger: #a63a2c;
+        --sans:
+          Inter, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+        --serif: 'Iowan Old Style', 'Songti SC', Georgia, serif;
+        --mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        background: var(--sunken);
+      }
+      body {
+        margin: 0;
+        padding: 44px 36px 80px;
+        background: var(--paper);
+        color: var(--ink);
+        font-family: var(--sans);
+        font-size: 14px;
+        line-height: 1.6;
+        -webkit-font-smoothing: antialiased;
+      }
+      .wrap {
+        max-width: 1080px;
+        margin: 0 auto;
+      }
+      .eyebrow {
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--faint);
+      }
+      h1 {
+        font-family: var(--serif);
+        font-size: 32px;
+        line-height: 1.2;
+        margin: 10px 0 12px;
+        font-weight: 600;
+      }
+      .lede {
+        font-family: var(--serif);
+        font-size: 16px;
+        line-height: 1.75;
+        color: var(--soft);
+        max-width: 66ch;
+        margin: 0 0 24px;
+      }
+      h2 {
+        font-family: var(--serif);
+        font-size: 20px;
+        font-weight: 600;
+        margin: 46px 0 8px;
+      }
+      h2 .num {
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--accent);
+        margin-right: 9px;
+        font-weight: 400;
+      }
+      .sub {
+        color: var(--muted);
+        font-size: 12.5px;
+        margin: 0 0 20px;
+        max-width: 74ch;
+      }
+
+      .panel {
+        background: var(--raised);
+        border: 1px solid var(--line-soft);
+        border-radius: 11px;
+        padding: 22px 24px;
+      }
+      .panel--accent {
+        border-color: rgba(43, 95, 217, 0.35);
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        flex-wrap: wrap;
+      }
+      .note {
+        font-size: 11.5px;
+        color: var(--muted);
+        margin: 12px 0 0;
+        line-height: 1.65;
+      }
+      .note b {
+        color: var(--ink);
+      }
+      code {
+        font-family: var(--mono);
+        font-size: 11px;
+        background: var(--sunken);
+        padding: 1px 5px;
+        border-radius: 4px;
+      }
+
+      /* base specimen */
+      .b {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding: 0 12px;
+        font-size: 12px;
+        font-weight: 500;
+        border: 1px solid var(--line-strong);
+        color: var(--soft);
+        background: var(--paper);
+      }
+      .b--primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #fff;
+      }
+      .i {
+        display: grid;
+        place-items: center;
+        width: 30px;
+        height: 30px;
+        color: var(--muted);
+        border: 1px solid var(--line);
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        height: 22px;
+        padding: 0 9px;
+        border-radius: 999px;
+        background: var(--accent-soft);
+        color: #24509f;
+        font-size: 11px;
+      }
+      .sw {
+        display: inline-flex;
+        align-items: center;
+        width: 46px;
+        height: 27px;
+        padding: 3px;
+        border-radius: 999px;
+        background: var(--accent);
+      }
+      .sw span {
+        width: 21px;
+        height: 21px;
+        border-radius: 50%;
+        background: #fff;
+        margin-left: auto;
+      }
+      .inp {
+        height: 30px;
+        padding: 0 10px;
+        border: 1px solid var(--line);
+        background: var(--paper);
+        font-size: 12px;
+        color: var(--muted);
+        display: inline-flex;
+        align-items: center;
+        width: 150px;
+      }
+
+      /* shape variants */
+      .pill {
+        border-radius: 999px;
+      }
+      .rect {
+        border-radius: 8px;
+      }
+      .h37 {
+        height: 37px;
+      }
+      .h30 {
+        height: 30px;
+      }
+
+      /* height gradient */
+      .grad {
+        display: flex;
+        align-items: flex-end;
+        gap: 18px;
+        flex-wrap: wrap;
+      }
+      .grad .cell {
+        text-align: center;
+      }
+      .grad .cell .lbl {
+        font-family: var(--mono);
+        font-size: 10px;
+        color: var(--faint);
+        margin-top: 7px;
+        display: block;
+      }
+      .grad .b {
+        min-width: 52px;
+      }
+
+      /* alignment guide */
+      .guide {
+        position: relative;
+        padding: 16px 0 4px;
+      }
+      .guide::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 50%;
+        border-top: 1px dashed rgba(166, 58, 44, 0.45);
+      }
+      .guide--ok::before {
+        border-top-color: rgba(43, 95, 217, 0.45);
+      }
+
+      /* 2x2 matrix */
+      .matrix {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+      }
+      @media (max-width: 820px) {
+        .matrix {
+          grid-template-columns: 1fr;
+        }
+      }
+      .quad {
+        background: var(--raised);
+        border: 1px solid var(--line-soft);
+        border-radius: 11px;
+        padding: 16px 18px;
+      }
+      .quad h4 {
+        margin: 0 0 2px;
+        font-size: 12.5px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .quad .tag {
+        font-family: var(--mono);
+        font-size: 9.5px;
+        padding: 1px 6px;
+        border-radius: 4px;
+        background: var(--sunken);
+        color: var(--faint);
+        font-weight: 400;
+      }
+      .quad .why {
+        margin: 0 0 12px;
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .quad--now {
+        border-color: rgba(166, 58, 44, 0.3);
+      }
+      .quad--now .tag {
+        background: rgba(166, 58, 44, 0.1);
+        color: var(--danger);
+      }
+
+      /* segmented */
+      .seg {
+        display: inline-flex;
+        height: 30px;
+        border: 1px solid var(--line-strong);
+        border-radius: 8px;
+        overflow: hidden;
+        background: var(--paper);
+      }
+      .seg button {
+        height: 28px;
+        padding: 0 11px;
+        font-size: 11.5px;
+        color: var(--muted);
+        background: none;
+        border: none;
+        cursor: pointer;
+      }
+      .seg button.is-on {
+        background: var(--accent-soft);
+        color: #24509f;
+        font-weight: 500;
+        border-radius: 6px;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+        margin-top: 8px;
+      }
+      th {
+        text-align: left;
+        font-size: 10px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--faint);
+        font-weight: 600;
+        padding: 0 10px 8px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      td {
+        padding: 8px 10px 8px 0;
+        border-bottom: 1px solid var(--line-soft);
+        color: var(--soft);
+        vertical-align: top;
+      }
+      td.k {
+        color: var(--ink);
+        font-weight: 500;
+        white-space: nowrap;
+      }
+      .yes {
+        color: var(--accent);
+        font-weight: 600;
+      }
+      .no {
+        color: var(--danger);
+        font-weight: 600;
+      }
+      footer {
+        margin-top: 44px;
+        padding-top: 16px;
+        border-top: 1px solid var(--line);
+        font-size: 11px;
+        color: var(--ghost);
+        font-family: var(--mono);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <p class="eyebrow">WP7 · Controls</p>
+      <h1>控件形态：两个可以分开决定的事</h1>
+      <p class="lede">
+        「按钮多高」和「按钮多圆」是两件独立的事，但过去被混在一个决定里。 这一页把它们拆开，用 2×2
+        呈现四种组合，你可以只改一个。
+      </p>
+
+      <h2><span class="num">01</span>高度梯度</h2>
+      <p class="sub">
+        现状没有梯度：按钮约 37px、图标按钮 30px、工具栏按钮 28px、开关 27px，各自为政。
+        提案给一条明确的梯度，每个尺寸对应一种使用场景。
+      </p>
+      <div class="panel">
+        <div class="grad">
+          <div class="cell">
+            <span class="b rect" style="height: 24px; padding: 0 9px; font-size: 11px">24</span
+            ><span class="lbl">行内</span>
+          </div>
+          <div class="cell">
+            <span class="b rect" style="height: 28px">28</span><span class="lbl">工具栏</span>
+          </div>
+          <div class="cell">
+            <span class="b rect" style="height: 30px">30</span><span class="lbl">默认</span>
+          </div>
+          <div class="cell">
+            <span class="b rect" style="height: 36px">36</span><span class="lbl">表单 / 设置</span>
+          </div>
+          <div class="cell">
+            <span class="b rect" style="height: 44px; padding: 0 16px">44</span
+            ><span class="lbl">触控</span>
+          </div>
+        </div>
+        <p class="note">
+          <b>规则：</b>高度由 token 固定，不随字号或行高漂移。 现在 <code>.btn</code> 用
+          <code>padding: 7px 14px</code>，高度是由内容算出来的——所以字号一改，整排就歪。
+        </p>
+      </div>
+
+      <h2><span class="num">02</span>按钮与图标按钮的对齐</h2>
+      <p class="sub">
+        这是当前最刺眼的问题：同一排里按钮 37px、图标按钮 30px，基线对不上。
+        下面两条虚线是同一条水平线。
+      </p>
+      <div class="panel">
+        <div class="guide">
+          <div class="row">
+            <span class="b pill h37 b--primary">存为笔记</span>
+            <span class="i" style="border-radius: 7px">⋯</span>
+            <span class="b pill h37">导出</span>
+            <span class="i" style="border-radius: 7px">＋</span>
+          </div>
+        </div>
+        <p class="note">
+          <span class="no">现状</span> · 按钮 37px / 图标按钮 30px。差值 7px，肉眼可见的"高低不平"。
+        </p>
+
+        <div class="guide guide--ok" style="margin-top: 22px">
+          <div class="row">
+            <span class="b rect h30 b--primary">存为笔记</span>
+            <span class="i" style="border-radius: 8px">⋯</span>
+            <span class="b rect h30">导出</span>
+            <span class="i" style="border-radius: 8px">＋</span>
+          </div>
+        </div>
+        <p class="note">
+          <span class="yes">提案</span> · 按钮 30px / 图标按钮 30px，高度差 0。
+          <b>只统一高度就能解决"不平"</b>，不需要动圆角。
+        </p>
+      </div>
+
+      <h2><span class="num">03</span>圆角：pill 与 8px</h2>
+      <p class="sub">
+        同样高度下，两种圆角的差别。注意 pill 与 chip 同形——用户分不出"能点"和"只是状态"。
+      </p>
+      <div class="panel">
+        <div class="row" style="gap: 26px; align-items: flex-start">
+          <div>
+            <div class="row">
+              <span class="b pill h30 b--primary">存为笔记</span>
+              <span class="b pill h30">导出</span>
+            </div>
+            <div class="row" style="margin-top: 10px">
+              <span class="chip">已收藏</span><span class="chip">空间</span>
+            </div>
+            <p class="note" style="width: 220px">
+              <b>pill</b><br />按钮与 chip 同形，形状不携带"可点"的信息。
+            </p>
+          </div>
+          <div>
+            <div class="row">
+              <span class="b rect h30 b--primary">存为笔记</span>
+              <span class="b rect h30">导出</span>
+            </div>
+            <div class="row" style="margin-top: 10px">
+              <span class="chip">已收藏</span><span class="chip">空间</span>
+            </div>
+            <p class="note" style="width: 220px">
+              <b>8px</b><br />按钮是矩形、chip 是胶囊，形状本身说明能不能点。
+            </p>
+          </div>
+          <div>
+            <div class="row">
+              <span class="b rect h30 b--primary" style="border-radius: 6px">存为笔记</span>
+              <span class="b rect h30" style="border-radius: 6px">导出</span>
+            </div>
+            <div class="row" style="margin-top: 10px">
+              <span class="chip">已收藏</span><span class="chip">空间</span>
+            </div>
+            <p class="note" style="width: 220px">
+              <b>8px + 6px 混用</b><br />不推荐：同一排两种圆角，正是当前的问题。
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <h2><span class="num">04</span>2×2：四种组合</h2>
+      <p class="sub">
+        高度和圆角是两条独立的轴。你可以只统一高度（B），只改圆角（C），或两个都改（D）。
+        每一格都是可交付的完整方案，不存在"必须一起改"。
+      </p>
+      <div class="matrix">
+        <div class="quad quad--now">
+          <h4>A · 现状 <span class="tag">37px + pill</span></h4>
+          <p class="why">不改。保留 7px 高度差与形状混淆。</p>
+          <div class="row">
+            <span class="b pill h37 b--primary">存为笔记</span>
+            <span class="i" style="border-radius: 7px">⋯</span>
+          </div>
+        </div>
+
+        <div class="quad">
+          <h4>B · 只统一高度 <span class="tag">30px + pill</span></h4>
+          <p class="why">改动最小，解决"高低不平"；形状混淆仍在。</p>
+          <div class="row">
+            <span class="b pill h30 b--primary">存为笔记</span>
+            <span class="i" style="border-radius: 8px">⋯</span>
+          </div>
+        </div>
+
+        <div class="quad">
+          <h4>C · 只改圆角 <span class="tag">37px + 8px</span></h4>
+          <p class="why">形状语义解决，但高低仍不平。不推荐单独使用。</p>
+          <div class="row">
+            <span class="b rect h37 b--primary">存为笔记</span>
+            <span class="i" style="border-radius: 8px">⋯</span>
+          </div>
+        </div>
+
+        <div class="quad" style="border-color: rgba(43, 95, 217, 0.35)">
+          <h4>D · 两个都改 <span class="tag">30px + 8px</span></h4>
+          <p class="why">提案方案。高度齐、形状有语义、可拼分段控件。</p>
+          <div class="row">
+            <span class="b rect h30 b--primary">存为笔记</span>
+            <span class="i" style="border-radius: 8px">⋯</span>
+          </div>
+        </div>
+      </div>
+
+      <h2><span class="num">05</span>分段控件（Settings 需要，当前不存在）</h2>
+      <p class="sub">
+        设置页的"三选一"没有现成控件。它只有做成矩形才能拼起来——这是圆角决定的一个实际后果。
+      </p>
+      <div class="panel">
+        <div class="row" style="gap: 22px">
+          <span style="font-size: 12px; color: var(--muted); width: 84px">主题</span>
+          <span class="seg"
+            ><button class="is-on">跟随系统</button><button>浅色</button><button>深色</button></span
+          >
+          <span style="font-size: 12px; color: var(--muted); width: 84px">界面密度</span>
+          <span class="seg"><button class="is-on">标准</button><button>紧凑</button></span>
+        </div>
+        <p class="note">
+          30px 高，8px 外圆角，6px 段圆角。用 pill 做不出这个控件——相邻两段之间会出现两个圆角相切。
+        </p>
+      </div>
+
+      <h2><span class="num">06</span>迁移代价</h2>
+      <table>
+        <tr>
+          <th>项</th>
+          <th>影响</th>
+          <th>代价</th>
+        </tr>
+        <tr>
+          <td class="k">统一高度</td>
+          <td><code>.btn</code> 加 <code>height:30px</code></td>
+          <td class="yes">低：只改一条规则，布局不重排</td>
+        </tr>
+        <tr>
+          <td class="k">圆角 8px</td>
+          <td>50 处 <code>.btn</code> 调用、全站可见</td>
+          <td class="no">中：截图基线全部失效</td>
+        </tr>
+        <tr>
+          <td class="k">分段控件</td>
+          <td>新增组件</td>
+          <td class="yes">低：无既有用法受影响</td>
+        </tr>
+        <tr>
+          <td class="k">焦点环</td>
+          <td>8px 圆角下 2px 外描边</td>
+          <td class="yes">低：需确认不被父容器裁切</td>
+        </tr>
+      </table>
+
+      <footer>
+        WP7 · prototypes/wp7/controls.html · 规范 docs/WP7_CONTROLS.md · 两项独立待确认
+      </footer>
+    </div>
+  </body>
+</html>

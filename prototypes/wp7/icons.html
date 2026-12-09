@@ -214,6 +214,17 @@
         line-height: 1.6;
         color: var(--muted);
       }
+      .adapt {
+        margin-top: 9px;
+        font-size: 11px;
+        color: var(--muted);
+        padding-top: 8px;
+        border-top: 1px solid var(--line-soft);
+      }
+      .adapt b {
+        color: var(--accent);
+        font-weight: 600;
+      }
       .risk {
         margin-top: 9px;
         font-size: 11px;
@@ -326,6 +337,13 @@
             <button data-surface="light">浅色</button
             ><button data-surface="dark" class="is-on">深色</button>
             <button data-surface="photo">复杂</button>
+          </span>
+        </div>
+        <div class="ctl">
+          <span class="ctl__l">小尺寸</span>
+          <span class="seg" id="segStrategy">
+            <button data-strategy="scale">等比缩放</button
+            ><button data-strategy="small" class="is-on">专用小图</button>
           </span>
         </div>
       </div>
@@ -443,59 +461,69 @@
           {
             id: 'a',
             file: 'stream-icon-a-bars-baseline.svg',
+            small: 'stream-icon-a-bars-small.svg',
             name: 'A · Bars',
             sub: 'baseline',
-            concept: '三条递减横线。当前线上版本，列在此处只作为对照基线。',
-            risk: '16px 下与「段落 / 列表」类功能图标无法区分。',
+            concept: '三条递减横线。当前线上版本，只作基线对照。',
+            adapt: '小图把条高从 2.5 提到 3 单位，间距改为 6，保证 16px 下是 1.5px 实线。',
+            risk: '16px 下仍与「段落 / 列表」类功能图标无法区分。',
           },
           {
             id: 'b',
             file: 'stream-icon-b-current.svg',
+            small: 'stream-icon-b-current-small.svg',
             name: 'B · Current',
             sub: '流',
             concept: '一笔连续的 S，既是水流也是字母；尾端圆点是「正在移动的那一端」。',
-            risk: '字母联想强于产品联想，品牌扩展性一般。',
+            adapt: '小图压平曲线、去掉上卷尾（它只有 3px 宽，栅格化必失），描边 66→4 单位。',
+            risk: '32px 与 16px 下都读作数字「2」；修尾端在 128px 有效、在 32px 无效。',
           },
           {
             id: 'c',
             file: 'stream-icon-c-confluence.svg',
+            small: 'stream-icon-c-confluence-small.svg',
             name: 'C · Confluence',
             sub: '汇',
             concept: '两条来源从左汇成一条。语义最准：多源进入一个个人空间。',
-            risk: '16px 下两条线并成一条粗线，语义丢失。',
+            adapt: '小图把两条输入拉开到 12 单位、汇合点右移到 x=20，尽量保住「两条线」。',
+            risk: '16px 下两条线仍会并成一条粗线，语义基本丢失。',
           },
           {
             id: 'd',
             file: 'stream-icon-d-portal.svg',
+            small: 'stream-icon-d-portal-small.svg',
             name: 'D · Portal',
             sub: '门',
             concept: '可进入的空间加一条门槛。轮廓最简单，最不像文档工具。',
-            risk: '偏「入口」，弱化「流」；也容易被读成文件夹。',
+            adapt: '小图把门槛从 2.75 加到 3 单位，避免 16px 下缝隙闭合；拱顶用整数坐标。',
+            risk: '偏「入口」，弱化「流」；也容易被读成锁或文件夹。',
           },
           {
             id: 'e',
             file: 'stream-icon-e-nested.svg',
+            small: 'stream-icon-e-nested-small.svg',
             name: 'E · Nested',
             sub: '容',
             concept: '外框是环境，内实心块是其中的对象。表达「空间容纳内容」。',
-            risk: '像相册或容器；内块位置稍有偏差重心就歪。',
+            adapt: '小图把内块放大到 8 单位、边框 3 单位，框与块的间隙在所有尺寸保持 3 单位。',
+            risk: '像相册或「录制」按钮；语义中性到接近没有语义。',
           },
           {
             id: 'f',
             file: 'stream-icon-f-wave.svg',
+            small: 'stream-icon-f-wave-small.svg',
             name: 'F · Wave',
             sub: '波',
             concept: '三条竖向波纹，长度不同，形成行进方向。竖向以避免被读成段落。',
-            risk: '16px 下像条形码；竖向节奏与 rail 的横向标签不一致。',
+            adapt: '小图从三条减到两条：16px 下三条相距 3.5px 会读成纹理而不是波纹。',
+            risk: '减到两条后与 B 的问题接近；大尺寸的「三」在小尺寸消失。',
           },
         ];
 
-        let size = 32,
-          surface = 'dark';
+        let size = 32;
+        let surface = 'dark';
+        let strategy = 'small';
 
-        // A 16px icon inside a 190px card is invisible, so for small sizes we also show a
-        // pixel-accurate 4x blow-up: the SVG is rasterised at the real size first, then
-        // scaled with smoothing off. That is what the taskbar actually gets.
         function drawPixel(img, canvas, scale) {
           const off = document.createElement('canvas');
           off.width = size;
@@ -510,40 +538,50 @@
           c2.drawImage(off, 0, 0, canvas.width, canvas.height);
         }
 
+        function fileFor(ic) {
+          return strategy === 'small' && size <= 32 ? ic.small : ic.file;
+        }
+
         function render() {
           const stageClass = surface === 'light' ? '' : surface === 'dark' ? 'dark' : 'photo';
           const zoom = size <= 32 ? 4 : 0;
+          const usingSmall = strategy === 'small' && size <= 32;
 
           document.getElementById('grid').innerHTML = ICONS.map(
             (ic) => `
-      <div class="card">
-        <div class="stage ${stageClass}">
-          <span class="tag">${size}px</span>
-          <img src="icons/${ic.file}" width="${size}" height="${size}" alt="${ic.name}" data-px="${ic.id}">
-        </div>
-        ${
-          zoom
-            ? `<div class="pixelrow">
-          <canvas data-canvas="${ic.id}" width="${size * zoom}" height="${size * zoom}"></canvas>
-          <span>实际 ${size}px<br>放大 ${zoom}×</span>
-        </div>`
-            : ''
-        }
-        <div class="body">
-          <h3>${ic.name} <span>${ic.sub}</span></h3>
-          <p>${ic.concept}</p>
-          <p class="risk"><b>风险</b> ${ic.risk}</p>
-        </div>
-      </div>`,
+            <div class="card">
+              <div class="stage ${stageClass}">
+                <span class="tag">${size}px${usingSmall ? ' · 小图' : ' · 主图'}</span>
+                <img src="icons/${fileFor(ic)}" width="${size}" height="${size}" alt="${ic.name}" data-px="${ic.id}">
+              </div>
+              ${
+                zoom
+                  ? `<div class="pixelrow">
+                <canvas data-canvas="${ic.id}" width="${size * zoom}" height="${size * zoom}"></canvas>
+                <span>实际 ${size}px<br>放大 ${zoom}×</span>
+              </div>`
+                  : ''
+              }
+              <div class="body">
+                <h3>${ic.name} <span>${ic.sub}</span></h3>
+                <p>${ic.concept}</p>
+                <p class="adapt"><b>小尺寸适配</b> ${ic.adapt}</p>
+                <p class="risk"><b>风险</b> ${ic.risk}</p>
+              </div>
+            </div>`,
           ).join('');
 
           document.getElementById('sizecheck').innerHTML = ICONS.map(
             (ic) => `
-      <div class="cell">
-        <img src="icons/${ic.file}" width="16" height="16" alt="">
-        <img src="icons/${ic.file}" width="32" height="32" alt="">
-        <span>${ic.name}</span>
-      </div>`,
+            <div class="cell">
+              <img src="icons/${ic.file}" width="128" height="128" alt="">
+              <span>${ic.name}<br>128 主图</span>
+            </div>
+            <div class="cell">
+              <img src="icons/${strategy === 'small' ? ic.small : ic.file}" width="32" height="32" alt="">
+              <img src="icons/${strategy === 'small' ? ic.small : ic.file}" width="16" height="16" alt="">
+              <span>32 / 16<br>${strategy === 'small' ? '小图' : '等比'}</span>
+            </div>`,
           ).join('');
 
           if (zoom) {
@@ -556,24 +594,25 @@
           }
         }
 
-        document.getElementById('segSize').addEventListener('click', (e) => {
-          const b = e.target.closest('[data-size]');
-          if (!b) return;
-          size = +b.dataset.size;
-          document
-            .querySelectorAll('#segSize button')
-            .forEach((x) => x.classList.toggle('is-on', x === b));
-          render();
-        });
-        document.getElementById('segSurface').addEventListener('click', (e) => {
-          const b = e.target.closest('[data-surface]');
-          if (!b) return;
-          surface = b.dataset.surface;
-          document
-            .querySelectorAll('#segSurface button')
-            .forEach((x) => x.classList.toggle('is-on', x === b));
-          render();
-        });
+        function seg(id, attr, apply) {
+          document.getElementById(id).addEventListener('click', (e) => {
+            const b = e.target.closest('[' + attr + ']');
+            if (!b) return;
+            apply(
+              b.dataset[
+                attr === 'data-size' ? 'size' : attr === 'data-surface' ? 'surface' : 'strategy'
+              ],
+            );
+            document
+              .querySelectorAll('#' + id + ' button')
+              .forEach((x) => x.classList.toggle('is-on', x === b));
+            render();
+          });
+        }
+
+        seg('segSize', 'data-size', (v) => (size = +v));
+        seg('segSurface', 'data-surface', (v) => (surface = v));
+        seg('segStrategy', 'data-strategy', (v) => (strategy = v));
 
         render();
       })();

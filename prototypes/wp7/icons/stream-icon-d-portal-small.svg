@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="Portal, small">
+  <!-- 32 grid: the arch keeps whole-pixel edges; the slot grows from 2.75 to 3 units so
+       it stays a slot at 16px instead of closing up. -->
+  <rect width="32" height="32" rx="7" fill="#191A1D"/>
+  <path d="M8 25V17A8 8 0 0 1 24 17V25Z" fill="#FFFDF8"/>
+  <rect x="12" y="19" width="8" height="3" rx="1.5" fill="#8FB2FF"/>
+</svg>

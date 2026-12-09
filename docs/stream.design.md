@@ -1163,23 +1163,25 @@ G 依赖 B 的快捷键基础设施。
 
 ## 附录 A — 原型与视觉资产位置
 
-| 文件                             | 内容                                                                             |
-| -------------------------------- | -------------------------------------------------------------------------------- |
-| `prototypes/wp7/app.html`        | 可交互原型：四环境 × 四模式、AI 双形态、命令面板、rail 三分组、状态记忆          |
-| `prototypes/wp7/board.html`      | 视觉板：颜色/对比度、字体、间距、图标四方向（128/32/16）、布局对比图、导航架构图 |
-| `prototypes/wp7/icons/*.svg`     | 三个原创图标方向 + 当前基线                                                      |
-| `docs/WP7_REFERENCE_RESEARCH.md` | 参考证据与「未验证项」                                                           |
-| `docs/WP7_REUSE_AUDIT.md`        | 依赖决策与实测体积                                                               |
-| `docs/WP7_TOKEN_DECISIONS.md`    | **文字 token 的最终值、用途分类与对比度矩阵（数值以它为准）**                    |
-| `docs/WP7_COMMAND_PALETTE.md`    | WP7-G 命令面板完整交互规范                                                       |
-| `docs/WP7_AI_COMPANION.md`       | AI Companion / Workspace 设计规范                                                |
-| `docs/WP7_COORDINATION.md`       | WP7 × WP6-C2 协同整理（决策清单、职责分工、工程问题）                            |
-| `docs/WP7_DECISION_LOG.md`       | **统一决策台账：现在到底定了什么、什么被推翻**                                   |
-| `docs/WP7_ICONS.md`              | 六个图标方向的探索与像素级评估（未定案）                                         |
-| `docs/WP7_CONTROLS.md`           | 控件形态、圆角、高度与迁移表                                                     |
-| `docs/WP7_SETTINGS_IA.md`        | Settings 六子页与路由方案                                                        |
-| `prototypes/wp7/icons.html`      | 图标比较页（尺寸/底色切换 + 像素级放大）                                         |
-| `docs/WP7_HANDOFF_2026-12-09.md` | 第 3 轮工程交接（含设计侧已修订的歧义）                                          |
-| `docs/WP7_FINAL_REPORT.md`       | 上一轮最终汇报                                                                   |
+| 文件                                | 内容                                                                             |
+| ----------------------------------- | -------------------------------------------------------------------------------- |
+| `prototypes/wp7/app.html`           | 可交互原型：四环境 × 四模式、AI 双形态、命令面板、rail 三分组、状态记忆          |
+| `prototypes/wp7/board.html`         | 视觉板：颜色/对比度、字体、间距、图标四方向（128/32/16）、布局对比图、导航架构图 |
+| `prototypes/wp7/icons/*.svg`        | 三个原创图标方向 + 当前基线                                                      |
+| `docs/WP7_REFERENCE_RESEARCH.md`    | 参考证据与「未验证项」                                                           |
+| `docs/WP7_REUSE_AUDIT.md`           | 依赖决策与实测体积                                                               |
+| `docs/WP7_TOKEN_DECISIONS.md`       | **文字 token 的最终值、用途分类与对比度矩阵（数值以它为准）**                    |
+| `docs/WP7_COMMAND_PALETTE.md`       | WP7-G 命令面板完整交互规范                                                       |
+| `docs/WP7_AI_COMPANION.md`          | AI Companion / Workspace 设计规范                                                |
+| `docs/WP7_COORDINATION.md`          | WP7 × WP6-C2 协同整理（决策清单、职责分工、工程问题）                            |
+| `docs/WP7_DECISION_LOG.md`          | **统一决策台账：现在到底定了什么、什么被推翻**                                   |
+| `docs/WP7_ICONS.md`                 | 六个图标方向的探索与像素级评估（未定案）                                         |
+| `docs/WP7_CONTROLS.md`              | 控件形态、圆角、高度与迁移表                                                     |
+| `docs/WP7_SETTINGS_IA.md`           | Settings 六子页与路由方案                                                        |
+| `prototypes/wp7/icons.html`         | 图标比较页（尺寸/底色切换 + 像素级放大）                                         |
+| `docs/WP7_HANDOFF_2026-12-09.md`    | 第 3 轮工程交接（含设计侧已修订的歧义）                                          |
+| `docs/WP7_HANDOFF_2026-12-09_R4.md` | 第 4 轮工程交接（一致性审计、工程契约对齐）                                      |
+| `prototypes/wp7/controls.html`      | 控件对比：高度梯度、对齐、pill vs 8px、2×2 决策矩阵                              |
+| `docs/WP7_FINAL_REPORT.md`          | 上一轮最终汇报                                                                   |
 
 原型是**零依赖静态 HTML**，直接双击打开即可，不参与构建、不读写真实数据。

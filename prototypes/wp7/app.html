@@ -489,9 +489,76 @@
 
       /* ---------------- settings ---------------- */
       .settings {
-        max-width: 720px;
+        display: flex;
+        gap: 28px;
+        max-width: 1000px;
         margin: 0 auto;
-        padding: 40px 32px 80px;
+        padding: 32px 32px 80px;
+        align-items: flex-start;
+      }
+      .set-nav {
+        width: 188px;
+        flex: none;
+        position: sticky;
+        top: 24px;
+      }
+      .set-nav__g {
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--faint);
+        padding: 14px 10px 5px;
+      }
+      .set-nav__g:first-child {
+        padding-top: 0;
+      }
+      .set-nav__i {
+        display: block;
+        width: 100%;
+        text-align: left;
+        height: 30px;
+        padding: 0 10px;
+        border-radius: 8px;
+        font-size: 12.5px;
+        color: var(--soft);
+      }
+      .set-nav__i:hover {
+        background: var(--bg-hover, rgba(24, 22, 19, 0.045));
+      }
+      .set-nav__i.is-on {
+        background: var(--raised);
+        color: var(--ink);
+        font-weight: 500;
+        box-shadow: var(--shadow-1, 0 1px 2px rgba(24, 22, 19, 0.06));
+      }
+      .settings__body {
+        flex: 1;
+        min-width: 0;
+        max-width: 660px;
+      }
+      @media (max-width: 900px) {
+        .settings {
+          display: block;
+        }
+        .set-nav {
+          width: auto;
+          position: static;
+          display: flex;
+          gap: 4px;
+          overflow-x: auto;
+          padding-bottom: 12px;
+          border-bottom: 1px solid var(--line);
+          margin-bottom: 8px;
+        }
+        .set-nav__g {
+          display: none;
+        }
+        .set-nav__i {
+          width: auto;
+          white-space: nowrap;
+          border: 1px solid var(--line);
+        }
       }
       .settings h2 {
         font-family: var(--serif);
@@ -1440,6 +1507,40 @@
         text-transform: uppercase;
         color: var(--faint);
       }
+      .palette__item--content {
+        align-items: flex-start;
+        padding-top: 7px;
+        padding-bottom: 7px;
+      }
+      .palette__hit {
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+        min-width: 0;
+      }
+      .palette__hit-t {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .palette__hit-s {
+        font-size: 10.5px;
+        color: var(--faint);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .palette__item.is-sel .palette__hit-s {
+        color: var(--accent);
+        opacity: 0.75;
+      }
+      .palette__badge {
+        font-size: 9.5px;
+        padding: 1px 6px;
+        border-radius: 4px;
+        border: 1px solid var(--line);
+        color: var(--faint);
+      }
       .palette__sect em {
         font-style: normal;
         letter-spacing: 0;
@@ -1951,6 +2052,7 @@
           sourcesOpen: true,
           inspectorOpen: false,
           paletteOpen: false,
+          settingsPage: 'appearance',
           paletteState: 'ok', // ok | error | offline —— 原型用底部按钮切换，便于验收异常态
           sel: 0,
           // AI is one system with two shapes: the companion dock and the workspace.
@@ -2522,67 +2624,154 @@
         }
 
         /* ------------------------------------------------------------ settings */
+        const SETTINGS_NAV = [
+          {
+            group: '偏好',
+            items: [
+              { id: 'appearance', label: '外观' },
+              { id: 'language', label: '语言' },
+            ],
+          },
+          {
+            group: '能力',
+            items: [
+              { id: 'ai', label: 'AI' },
+              { id: 'connectors', label: '连接器' },
+            ],
+          },
+          {
+            group: '系统',
+            items: [
+              { id: 'sync', label: '数据与同步' },
+              { id: 'about', label: '关于' },
+            ],
+          },
+        ];
+
+        const SETTINGS_TITLE = {
+          appearance: '外观',
+          language: '语言',
+          ai: 'AI',
+          connectors: '连接器',
+          sync: '数据与同步',
+          about: '关于',
+        };
+
+        function seg(label, desc, opts) {
+          return `
+      <div class="set-row">
+        <span class="set-row__k">${label}${desc ? `<span class="set-row__d">${desc}</span>` : ''}</span>
+        <span class="set-seg">${opts
+          .map((o, i) => `<button${i === 0 ? ' class="is-on"' : ''}>${o}</button>`)
+          .join('')}</span>
+      </div>`;
+        }
+
+        function settingsPage(id) {
+          if (id === 'appearance') {
+            return `
+        ${seg('主题', '当前跟随系统（prefers-color-scheme）', ['跟随系统', '浅色', '深色'])}
+        ${seg('界面密度', '只影响间距，不影响字号与行宽；紧凑需重排整套间距', ['标准', '紧凑'])}
+        ${seg('减少动效', '系统偏好已可表达；这里是手动覆盖', ['跟随系统', '始终减少'])}`;
+          }
+          if (id === 'language') {
+            return `
+        ${seg('界面语言', '术语保留英文原词（RSS、Space、Node），不硬译', ['简体中文', 'English'])}
+        <p class="hint" style="margin-top:14px">语言开关从 rail 底部移到这里——它是低频操作，不该占用导航。</p>`;
+          }
+          if (id === 'ai') {
+            return `
+        ${seg('启用 AI', '关掉它，笔记、书房、世界照常工作', ['开', '关'])}
+        ${seg('默认形态', '两种形态是同一个系统，共享对话与上下文', ['伴随面板', '工作区'])}
+        ${seg('默认读取范围', '扩大范围总是逐次确认', ['当前对象', '当前列表'])}
+        <div class="set-group" style="margin-top:18px">
+          <div class="set-group__t">行为边界 · 只读</div>
+          <p class="hint" style="margin:0 0 6px"><b style="color:var(--ink)">不静默改写</b> · AI 可以建议整理方案，但不会在你不知情时移动、合并或删除内容。</p>
+          <p class="hint" style="margin:0 0 6px"><b style="color:var(--ink)">逐次授权</b> · 读取正文、调用云端模型，都需要明确的动作触发。</p>
+          <p class="hint" style="margin:0"><b style="color:var(--ink)">可审查</b> · AI 产生的条目以普通笔记写入，带来源标记。</p>
+        </div>`;
+          }
+          if (id === 'connectors') {
+            return `
+        <div class="set-group" style="border-top:none;padding-top:0">
+          <div class="set-group__t">已安装</div>
+          <div class="set-row"><span class="set-row__k">RSS<span class="set-row__d">3 个订阅源</span></span><button class="btn btn--ghost">移除</button></div>
+          <div class="set-row"><span class="set-row__k">YouTube<span class="set-row__d">1 个频道</span></span><button class="btn btn--ghost">移除</button></div>
+        </div>
+        <div class="set-group">
+          <div class="set-group__t">添加</div>
+          <div class="set-row"><span class="set-row__k">添加一个实例<span class="set-row__d">非 RSS 来源通过连接器进入世界</span></span><button class="btn btn--primary">添加</button></div>
+        </div>`;
+          }
+          if (id === 'sync') {
+            return `
+        <div class="set-group" style="border-top:none;padding-top:0">
+          <div class="set-group__t">账户</div>
+          <div class="set-row"><span class="set-row__k">账户名<span class="set-row__d">用于区分同一份数据的不同身份</span></span><span class="set-row__v mono">dada</span></div>
+          <div class="set-row"><span class="set-row__k">恢复词<span class="set-row__d">24 个词 · 只显示这一次，无法恢复</span></span><span class="set-row__v">已抄写</span></div>
+          <div class="set-row"><span class="set-row__k">账户密钥<span class="set-row__d">AES-GCM 包裹，包裹密钥不可导出</span></span><span class="set-row__v">本机保管</span></div>
+        </div>
+        <div class="set-group">
+          <div class="set-group__t">这台设备</div>
+          <div class="set-row"><span class="set-row__k">设备名<span class="set-row__d">浏览器 · 密钥由本机保管</span></span><span class="set-row__v mono">device-a</span></div>
+          <div class="set-row"><span class="set-row__k">上次同步<span class="set-row__d">本地改动会在几秒后自动上传</span></span><span class="set-row__v">2 分钟前</span></div>
+        </div>
+        <div class="set-group">
+          <div class="set-group__t">已授权设备</div>
+          <div class="set-row"><span class="set-row__k">MacBook · device-b<span class="set-row__d">撤销后，它已下载的密文仍可被解开</span></span><button class="btn btn--ghost">撤销</button></div>
+          <div class="set-row"><span class="set-row__k">批准新设备<span class="set-row__d">需要在这台设备上确认</span></span><button class="btn">批准</button></div>
+        </div>
+        <details class="set-group">
+          <summary class="set-group__t" style="cursor:pointer">高级 · 排障用，默认收起</summary>
+          <div class="set-row"><span class="set-row__k">同步诊断<span class="set-row__d">推送 / 合并 / 重复投递被跳过</span></span><span class="set-row__v">查看</span></div>
+          <div class="set-row"><span class="set-row__k">中继服务<span class="set-row__d">留空则使用默认地址</span></span><span class="set-row__v mono">默认</span></div>
+        </details>`;
+          }
+          return `
+        <div class="set-group" style="border-top:none;padding-top:0">
+          <div class="set-group__t">版本</div>
+          <div class="set-row"><span class="set-row__k">Stream<span class="set-row__d">本地优先的个人数字环境</span></span><span class="set-row__v mono">0.1.0</span></div>
+          <div class="set-row"><span class="set-row__k">检查更新<span class="set-row__d">当前没有更新源，所以按钮不可用——不放假按钮</span></span><button class="btn" disabled>不可用</button></div>
+        </div>
+        <div class="set-group">
+          <div class="set-group__t">其他</div>
+          <div class="set-row"><span class="set-row__k">开源许可<span class="set-row__d">依赖清单与许可证</span></span><span class="set-row__v">查看</span></div>
+          <div class="set-row"><span class="set-row__k">导出诊断信息<span class="set-row__d">不含正文，只含版本与运行状态</span></span><button class="btn">导出</button></div>
+        </div>`;
+        }
+
         function settingsHTML() {
+          const page = state.settingsPage || 'appearance';
+          const nav = SETTINGS_NAV.map(
+            (g) => `
+        <div class="set-nav__g">${g.group}</div>
+        ${g.items
+          .map(
+            (i) =>
+              `<button class="set-nav__i${i.id === page ? ' is-on' : ''}" data-page="${i.id}">${i.label}</button>`,
+          )
+          .join('')}`,
+          ).join('');
+
           return `
     <div class="settings">
-      <h2>设置</h2>
-      <p class="settings__lead">系统管理入口。这里放的是「这个环境怎么运转」，不是内容——内容只属于四个环境。</p>
-
-      <div class="set-group">
-        <div class="set-group__t">外观</div>
-        <div class="set-row">
-          <span class="set-row__k">主题<span class="set-row__d">当前跟随系统（prefers-color-scheme）</span></span>
-          <span class="set-seg">
-            <button class="is-on">跟随系统</button><button>浅色</button><button>深色</button>
-          </span>
-        </div>
-        <div class="set-row">
-          <span class="set-row__k">界面密度<span class="set-row__d">只影响间距，不影响字号与行宽</span></span>
-          <span class="set-seg"><button class="is-on">标准</button><button>紧凑</button></span>
-        </div>
+      <nav class="set-nav" aria-label="设置分区">${nav}</nav>
+      <div class="settings__body">
+        <h2>${SETTINGS_TITLE[page]}</h2>
+        <p class="settings__lead">${page === 'appearance' ? '只影响呈现，不影响数据与同步。' : page === 'sync' ? '账户、设备与诊断。数据默认不上传。' : page === 'ai' ? 'AI 是可选能力，不是产品的前提。' : page === 'connectors' ? '外部来源通过连接器进入世界。' : page === 'language' ? '界面语言，术语保留英文原词。' : '版本、许可与诊断。'}</p>
+        ${settingsPage(page)}
+        <p class="hint" style="margin-top:24px">原型：这里的开关不保存，也不连接真实设置。</p>
       </div>
-
-      <div class="set-group">
-        <div class="set-group__t">语言</div>
-        <div class="set-row">
-          <span class="set-row__k">界面语言<span class="set-row__d">术语保留英文原词，不硬译</span></span>
-          <span class="set-seg"><button class="is-on">简体中文</button><button>English</button></span>
-        </div>
-      </div>
-
-      <div class="set-group">
-        <div class="set-group__t">AI</div>
-        <div class="set-row">
-          <span class="set-row__k">启用 AI<span class="set-row__d">关闭后不影响读写与整理</span></span>
-          <span class="set-seg"><button class="is-on">开</button><button>关</button></span>
-        </div>
-        <div class="set-row">
-          <span class="set-row__k">默认形态<span class="set-row__d">两种形态是同一个系统，共享对话与上下文</span></span>
-          <span class="set-seg"><button class="is-on">伴随面板</button><button>工作区</button></span>
-        </div>
-        <div class="set-row">
-          <span class="set-row__k">默认读取范围<span class="set-row__d">扩大范围总是逐次确认</span></span>
-          <span class="set-seg"><button class="is-on">当前对象</button><button>当前列表</button></span>
-        </div>
-      </div>
-
-      <div class="set-group">
-        <div class="set-group__t">数据</div>
-        <div class="set-row">
-          <span class="set-row__k">存储<span class="set-row__d">本机 SQLite · 设备密钥在系统钥匙串</span></span>
-          <span class="set-row__v mono">本地优先</span>
-        </div>
-        <div class="set-row">
-          <span class="set-row__k">导出<span class="set-row__d">Markdown 是无损格式，随时可带走</span></span>
-          <button class="btn">导出全部</button>
-        </div>
-      </div>
-
-      <p class="hint" style="margin-top:22px">原型：这里的开关不保存，也不连接真实设置。</p>
     </div>`;
         }
 
         function bindSettings() {
+          stage.querySelectorAll('.set-nav__i').forEach((b) =>
+            b.addEventListener('click', () => {
+              state.settingsPage = b.dataset.page;
+              render();
+            }),
+          );
           stage.querySelectorAll('.set-seg button').forEach((b) =>
             b.addEventListener('click', () => {
               b.parentElement
@@ -2959,6 +3148,8 @@
               kind: 'content',
               label: n.title,
               hint: '笔记',
+              matchedIn: '标题',
+              snippet: n.body.replace(/<[^>]+>/g, ' ').slice(0, 46) + '…',
               run: () => {
                 go('notes');
                 state.selected.notes = n.id;
@@ -2969,6 +3160,8 @@
               kind: 'content',
               label: e.title,
               hint: '阅读',
+              matchedIn: '正文',
+              snippet: e.summary,
               run: () => {
                 go('worlds');
                 state.selected.worlds = e.id;
@@ -2977,7 +3170,7 @@
             }));
             const hits = notes.concat(arts);
             if (hits.length) {
-              rows.push({ header: '内容', em: '原型数据 · 全文搜索尚未实现' });
+              rows.push({ header: '内容', em: 'C2 · 标题 + 正文' });
               hits.forEach((h) => rows.push(h));
             }
           }
@@ -3058,11 +3251,23 @@
               return;
             }
             const i = paletteRows.indexOf(r);
-            html += `<button class="palette__item${i === state.sel ? ' is-sel' : ''}" data-i="${i}"
+            if (r.kind === 'content') {
+              // Mirrors SearchHit: the snippet explains why this row matched, and the
+              // badge says whether the match is in the title or the body.
+              html += `<button class="palette__item palette__item--content${i === state.sel ? ' is-sel' : ''}" data-i="${i}"
+          id="pal-opt-${i}" role="option" aria-selected="${i === state.sel}">
+          <span class="palette__hit">
+            <span class="palette__hit-t">${r.label}</span>
+            <span class="palette__hit-s">${r.snippet || ''}</span>
+          </span>
+          <span class="k"><span class="palette__badge">${r.matchedIn}</span></span></button>`;
+            } else {
+              html += `<button class="palette__item${i === state.sel ? ' is-sel' : ''}" data-i="${i}"
           id="pal-opt-${i}" role="option" aria-selected="${i === state.sel}">
           <span>${r.label}</span>${
             r.hint ? `<span class="k"><span class="kbd">${r.hint}</span></span>` : ''
           }</button>`;
+            }
           });
 
           if (!paletteRows.length) {
@@ -3071,8 +3276,8 @@
               ? '<div class="palette__empty">没有匹配的命令</div>' +
                 '<div class="palette__note">内容检索当前不可用，这次只搜了命令。</div>'
               : '<div class="palette__empty">没有匹配的命令或内容</div>' +
-                '<div class="palette__note">⌘K 同时检索命令与内容。若要找的是一段正文，' +
-                '本地全文搜索尚未实现——这里不会假装搜到了。</div>';
+                '<div class="palette__note">⌘K 同时检索命令与内容。内容结果来自本机派生索引，' +
+                '不会上传，也不假装能搜到没有的东西。</div>';
           }
 
           $('paletteList').innerHTML = paletteAlert() + html;
