@@ -1,0 +1,1277 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Stream — WP7 Visual Board</title>
+    <style>
+      :root {
+        --paper: #f7f5f1;
+        --paper-2: #fffdfa;
+        --sunken: #efece6;
+        --ink: #1b1917;
+        --soft: #4b4641;
+        --muted: #6b645c;
+        --faint: #8a8278;
+        --line: rgba(24, 22, 19, 0.12);
+        --line-soft: rgba(24, 22, 19, 0.07);
+        --accent: #2b5fd9;
+        --accent-soft: rgba(43, 95, 217, 0.09);
+        --accent-ink: #fff;
+        --rail: #191a1d;
+        --rail-ink: rgba(255, 252, 246, 0.62);
+        --rail-strong: #fffdf8;
+        --danger: #a63a2c;
+        --sans:
+          Inter, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+        --serif: 'Iowan Old Style', 'Songti SC', Georgia, serif;
+        --mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Consolas, monospace;
+        --r-sm: 7px;
+        --r: 11px;
+        --r-lg: 16px;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        background: var(--sunken);
+      }
+      body {
+        margin: 0;
+        padding: 56px 40px 96px;
+        background: var(--paper);
+        color: var(--ink);
+        font-family: var(--sans);
+        font-size: 14px;
+        line-height: 1.6;
+        -webkit-font-smoothing: antialiased;
+      }
+      .wrap {
+        max-width: 1080px;
+        margin: 0 auto;
+      }
+      header.doc {
+        border-bottom: 1px solid var(--line);
+        padding-bottom: 28px;
+        margin-bottom: 44px;
+      }
+      .eyebrow {
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--faint);
+      }
+      h1 {
+        font-family: var(--serif);
+        font-size: 38px;
+        line-height: 1.15;
+        letter-spacing: -0.01em;
+        margin: 10px 0 12px;
+        font-weight: 600;
+      }
+      .lede {
+        font-family: var(--serif);
+        font-size: 17px;
+        line-height: 1.75;
+        color: var(--soft);
+        max-width: 64ch;
+        margin: 0;
+      }
+      .meta {
+        margin-top: 18px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .tag {
+        font-family: var(--mono);
+        font-size: 11px;
+        padding: 3px 9px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        color: var(--muted);
+      }
+
+      section {
+        margin: 0 0 64px;
+      }
+      h2 {
+        font-family: var(--serif);
+        font-size: 24px;
+        font-weight: 600;
+        margin: 0 0 6px;
+        letter-spacing: -0.005em;
+      }
+      h2 .num {
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--accent);
+        margin-right: 10px;
+        letter-spacing: 0;
+        font-weight: 400;
+      }
+      .sub {
+        color: var(--muted);
+        font-size: 13px;
+        margin: 0 0 24px;
+        max-width: 72ch;
+      }
+      h3 {
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--faint);
+        margin: 32px 0 14px;
+      }
+
+      .grid2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+      }
+      .grid4 {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 14px;
+      }
+      @media (max-width: 820px) {
+        .grid2,
+        .grid4 {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .card {
+        background: var(--paper-2);
+        border: 1px solid var(--line-soft);
+        border-radius: var(--r);
+        padding: 20px;
+      }
+      .card.dark {
+        background: #14130f;
+        border-color: rgba(255, 250, 240, 0.1);
+        color: #f2ede4;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12.5px;
+      }
+      th {
+        text-align: left;
+        font-weight: 600;
+        font-size: 10.5px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--faint);
+        padding: 0 0 8px;
+        border-bottom: 1px solid var(--line);
+      }
+      td {
+        padding: 7px 0;
+        border-bottom: 1px solid var(--line-soft);
+        vertical-align: middle;
+      }
+      tr:last-child td {
+        border-bottom: none;
+      }
+      .mono {
+        font-family: var(--mono);
+        font-size: 11.5px;
+      }
+      .sw {
+        display: inline-block;
+        width: 14px;
+        height: 14px;
+        border-radius: 4px;
+        vertical-align: -2px;
+        margin-right: 7px;
+        border: 1px solid rgba(0, 0, 0, 0.08);
+      }
+      .pass,
+      .fail {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        padding: 1px 6px;
+        border-radius: 4px;
+        font-weight: 600;
+      }
+      .pass {
+        background: rgba(43, 95, 217, 0.1);
+        color: #24509f;
+      }
+      .fail {
+        background: rgba(166, 58, 44, 0.12);
+        color: var(--danger);
+      }
+      .fixed {
+        background: rgba(43, 95, 217, 0.1);
+        color: #24509f;
+      }
+
+      /* type specimen */
+      .spec {
+        display: flex;
+        align-items: baseline;
+        gap: 16px;
+        padding: 9px 0;
+        border-bottom: 1px solid var(--line-soft);
+      }
+      .spec:last-child {
+        border: none;
+      }
+      .spec .k {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        color: var(--faint);
+        width: 104px;
+        flex: none;
+      }
+      .spec .v {
+        color: var(--ink);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      /* icons */
+      .icons {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 14px;
+      }
+      @media (max-width: 820px) {
+        .icons {
+          grid-template-columns: 1fr 1fr;
+        }
+      }
+      .icon-card {
+        background: var(--paper-2);
+        border: 1px solid var(--line-soft);
+        border-radius: var(--r);
+        overflow: hidden;
+      }
+      .icon-stage {
+        display: flex;
+        align-items: flex-end;
+        gap: 16px;
+        padding: 22px 18px 18px;
+        background: var(--sunken);
+      }
+      .icon-stage.onDark {
+        background: #0f1013;
+      }
+      .icon-stage img {
+        display: block;
+        border-radius: 22%;
+      }
+      .icon-body {
+        padding: 14px 16px 16px;
+      }
+      .icon-body h4 {
+        margin: 0 0 3px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .icon-body p {
+        margin: 0;
+        font-size: 11.5px;
+        line-height: 1.5;
+        color: var(--muted);
+      }
+      .verdict {
+        display: inline-block;
+        margin-top: 9px;
+        font-family: var(--mono);
+        font-size: 10px;
+        padding: 2px 7px;
+        border-radius: 4px;
+        background: var(--accent-soft);
+        color: #24509f;
+      }
+      .verdict.warn {
+        background: rgba(166, 58, 44, 0.1);
+        color: var(--danger);
+      }
+
+      /* diagrams */
+      .diagram {
+        background: var(--paper-2);
+        border: 1px solid var(--line-soft);
+        border-radius: var(--r);
+        padding: 18px 18px 12px;
+        margin-bottom: 16px;
+      }
+      .diagram .cap {
+        font-size: 11.5px;
+        color: var(--muted);
+        margin: 8px 2px 0;
+      }
+      .diagram svg {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+      .mode-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 16px;
+      }
+      @media (max-width: 820px) {
+        .mode-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+      .mode {
+        border: 1px solid var(--line-soft);
+        border-radius: var(--r);
+        padding: 16px;
+        background: var(--paper-2);
+      }
+      .mode h4 {
+        margin: 0 0 8px;
+        font-size: 13px;
+      }
+      .mode ul {
+        margin: 0;
+        padding-left: 16px;
+        font-size: 12px;
+        color: var(--muted);
+        line-height: 1.7;
+      }
+      .mode li b {
+        color: var(--ink);
+        font-weight: 500;
+      }
+
+      .callout {
+        border-left: 3px solid var(--accent);
+        background: var(--accent-soft);
+        padding: 14px 18px;
+        border-radius: 0 var(--r-sm) var(--r-sm) 0;
+        font-size: 13px;
+        color: var(--soft);
+        margin: 20px 0;
+      }
+      .callout b {
+        color: var(--ink);
+      }
+      footer.doc {
+        border-top: 1px solid var(--line);
+        margin-top: 56px;
+        padding-top: 20px;
+        font-size: 11.5px;
+        color: var(--faint);
+        font-family: var(--mono);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="doc">
+        <p class="eyebrow">WP7 · Visual Deliverables</p>
+        <h1>Stream 视觉与空间参考板</h1>
+        <p class="lede">
+          这一页不是效果图，而是规范的可视化载体：颜色、字号、间距、图标方向、模块空间结构与交互模式都在这里以真实尺寸呈现。所有数值与
+          <span class="mono">docs/stream.design.md</span> 一一对应。
+        </p>
+        <div class="meta">
+          <span class="tag">baseline 1b97510</span>
+          <span class="tag">branch design/wp7-stream-design-language</span>
+          <span class="tag">2026-12-09</span>
+        </div>
+      </header>
+
+      <!-- ============ 1 COLOR ============ -->
+      <section>
+        <h2><span class="num">01</span>颜色与对比度</h2>
+        <p class="sub">
+          对比度不是估算值，是逐项计算的 WCAG 2.1 结果。原先
+          <span class="mono">--ink-muted</span> 与
+          <span class="mono">--ink-faint</span> 在浅色下未达标，本版给出修正值（标记为「修正」）。
+        </p>
+
+        <div class="grid2">
+          <div class="card">
+            <h3 style="margin-top: 0">Light — 暖纸</h3>
+            <table>
+              <tr>
+                <th>Token</th>
+                <th>值</th>
+                <th>对比</th>
+              </tr>
+              <tr>
+                <td><span class="sw" style="background: #1b1917"></span>ink</td>
+                <td class="mono">#1b1917</td>
+                <td><span class="pass">16.10</span></td>
+              </tr>
+              <tr>
+                <td><span class="sw" style="background: #4b4641"></span>ink-soft</td>
+                <td class="mono">#4b4641</td>
+                <td><span class="pass">8.57</span></td>
+              </tr>
+              <tr>
+                <td><span class="sw" style="background: #6b645c"></span>ink-muted</td>
+                <td class="mono">#6b645c</td>
+                <td><span class="pass">5.35</span> <span class="fixed">修正</span></td>
+              </tr>
+              <tr>
+                <td><span class="sw" style="background: #8a8278"></span>ink-faint</td>
+                <td class="mono">#8a8278</td>
+                <td><span class="pass">3.48</span> <span class="fixed">修正</span></td>
+              </tr>
+              <tr>
+                <td><span class="sw" style="background: #2b5fd9"></span>accent</td>
+                <td class="mono">#2b5fd9</td>
+                <td><span class="pass">5.15</span></td>
+              </tr>
+              <tr>
+                <td><span class="sw" style="background: #a63a2c"></span>danger</td>
+                <td class="mono">#a63a2c</td>
+                <td><span class="pass">5.91</span></td>
+              </tr>
+            </table>
+            <p style="font-size: 11.5px; color: var(--muted); margin: 12px 0 0">
+              修正前：muted <span class="mono">#7c746c</span> = 4.22（<span class="fail">FAIL</span
+              >）；faint <span class="mono">#a49b91</span> = 2.51（<span class="fail">FAIL</span
+              >）。
+            </p>
+          </div>
+
+          <div class="card dark">
+            <h3 style="margin-top: 0; color: rgba(255, 250, 240, 0.45)">Dark — 暖墨</h3>
+            <table>
+              <tr>
+                <th
+                  style="color: rgba(255, 250, 240, 0.45); border-color: rgba(255, 250, 240, 0.14)"
+                >
+                  Token
+                </th>
+                <th
+                  style="color: rgba(255, 250, 240, 0.45); border-color: rgba(255, 250, 240, 0.14)"
+                >
+                  值
+                </th>
+                <th
+                  style="color: rgba(255, 250, 240, 0.45); border-color: rgba(255, 250, 240, 0.14)"
+                >
+                  对比
+                </th>
+              </tr>
+              <tr>
+                <td style="border-color: rgba(255, 250, 240, 0.08)">
+                  <span class="sw" style="background: #f2ede4"></span>ink
+                </td>
+                <td class="mono" style="border-color: rgba(255, 250, 240, 0.08)">#f2ede4</td>
+                <td style="border-color: rgba(255, 250, 240, 0.08)">
+                  <span class="pass" style="background: rgba(143, 178, 255, 0.18); color: #c9dcff"
+                    >15.94</span
+                  >
+                </td>
+              </tr>
+              <tr>
+                <td style="border-color: rgba(255, 250, 240, 0.08)">
+                  <span class="sw" style="background: #cdc5b8"></span>ink-soft
+                </td>
+                <td class="mono" style="border-color: rgba(255, 250, 240, 0.08)">#cdc5b8</td>
+                <td style="border-color: rgba(255, 250, 240, 0.08)">
+                  <span class="pass" style="background: rgba(143, 178, 255, 0.18); color: #c9dcff"
+                    >10.86</span
+                  >
+                </td>
+              </tr>
+              <tr>
+                <td style="border-color: rgba(255, 250, 240, 0.08)">
+                  <span class="sw" style="background: #9a9184"></span>ink-muted
+                </td>
+                <td class="mono" style="border-color: rgba(255, 250, 240, 0.08)">#9a9184</td>
+                <td style="border-color: rgba(255, 250, 240, 0.08)">
+                  <span class="pass" style="background: rgba(143, 178, 255, 0.18); color: #c9dcff"
+                    >5.98</span
+                  >
+                </td>
+              </tr>
+              <tr>
+                <td style="border-color: rgba(255, 250, 240, 0.08)">
+                  <span class="sw" style="background: #6f675c"></span>ink-faint
+                </td>
+                <td class="mono" style="border-color: rgba(255, 250, 240, 0.08)">#6f675c</td>
+                <td style="border-color: rgba(255, 250, 240, 0.08)">
+                  <span class="pass" style="background: rgba(143, 178, 255, 0.18); color: #c9dcff"
+                    >3.34</span
+                  >
+                </td>
+              </tr>
+              <tr>
+                <td style="border-color: rgba(255, 250, 240, 0.08)">
+                  <span class="sw" style="background: #8fb2ff"></span>accent
+                </td>
+                <td class="mono" style="border-color: rgba(255, 250, 240, 0.08)">#8fb2ff</td>
+                <td style="border-color: rgba(255, 250, 240, 0.08)">
+                  <span class="pass" style="background: rgba(143, 178, 255, 0.18); color: #c9dcff"
+                    >8.83</span
+                  >
+                </td>
+              </tr>
+              <tr>
+                <td style="border-color: rgba(255, 250, 240, 0.08)">
+                  <span class="sw" style="background: #e08272"></span>danger
+                </td>
+                <td class="mono" style="border-color: rgba(255, 250, 240, 0.08)">#e08272</td>
+                <td style="border-color: rgba(255, 250, 240, 0.08)">
+                  <span class="pass" style="background: rgba(143, 178, 255, 0.18); color: #c9dcff"
+                    >6.73</span
+                  >
+                </td>
+              </tr>
+            </table>
+            <p style="font-size: 11.5px; color: rgba(255, 250, 240, 0.55); margin: 12px 0 0">
+              暗色全部达标，无需修正。
+            </p>
+          </div>
+        </div>
+
+        <h3>蓝色：一个主色，三个层级</h3>
+        <div class="grid4">
+          <div class="card" style="padding: 0; overflow: hidden">
+            <div style="height: 72px; background: #2b5fd9"></div>
+            <div style="padding: 12px 14px">
+              <div class="mono" style="font-size: 11px">accent · 实心</div>
+              <div style="font-size: 11px; color: var(--muted); margin-top: 2px">
+                主操作、当前项。一屏至多一处。
+              </div>
+            </div>
+          </div>
+          <div class="card" style="padding: 0; overflow: hidden">
+            <div style="height: 72px; background: rgba(43, 95, 217, 0.1)"></div>
+            <div style="padding: 12px 14px">
+              <div class="mono" style="font-size: 11px">accent-soft</div>
+              <div style="font-size: 11px; color: var(--muted); margin-top: 2px">
+                选中底、块高亮。不可点击。
+              </div>
+            </div>
+          </div>
+          <div class="card" style="padding: 0; overflow: hidden">
+            <div style="height: 72px; background: rgba(43, 95, 217, 0.055)"></div>
+            <div style="padding: 12px 14px">
+              <div class="mono" style="font-size: 11px">accent-quiet</div>
+              <div style="font-size: 11px; color: var(--muted); margin-top: 2px">
+                表头、代码行、极淡分区。
+              </div>
+            </div>
+          </div>
+          <div class="card" style="padding: 0; overflow: hidden">
+            <div style="height: 72px; background: #191a1d; display: grid; place-items: center">
+              <span style="font-family: var(--serif); font-size: 20px; color: #8fb2ff">S</span>
+            </div>
+            <div style="padding: 12px 14px">
+              <div class="mono" style="font-size: 11px">rail 深边</div>
+              <div style="font-size: 11px; color: var(--muted); margin-top: 2px">
+                唯一一条深色边，分隔导航与内容。
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 2 TYPE ============ -->
+      <section>
+        <h2><span class="num">02</span>字体与排版</h2>
+        <p class="sub">
+          界面无衬线、内容衬线、机器文本等宽。字号不靠 webfont，靠比例、行高与字距——中文 webfont
+          的体积代价至今没有变。
+        </p>
+        <div class="card">
+          <div class="spec">
+            <span class="k">display 2rem</span
+            ><span class="v" style="font-family: var(--serif); font-size: 32px; line-height: 1.2"
+              >本地优先的个人环境</span
+            >
+          </div>
+          <div class="spec">
+            <span class="k">title 1.6rem</span
+            ><span class="v" style="font-family: var(--serif); font-size: 25.6px; line-height: 1.25"
+              >空间不是文件夹</span
+            >
+          </div>
+          <div class="spec">
+            <span class="k">read 1.05rem</span
+            ><span class="v" style="font-family: var(--serif); font-size: 16.8px; line-height: 1.8"
+              >正文用衬线，行高 1.78，每行 34–40 个汉字。读一篇与用工具，在字形上就该分开。</span
+            >
+          </div>
+          <div class="spec">
+            <span class="k">md .95rem</span
+            ><span class="v" style="font-size: 15.2px">面板标题与强调段落用无衬线，保持工具感</span>
+          </div>
+          <div class="spec">
+            <span class="k">base .86rem</span
+            ><span class="v" style="font-size: 13.8px">列表正文、控件默认字号</span>
+          </div>
+          <div class="spec">
+            <span class="k">sm .8rem</span
+            ><span class="v" style="font-size: 12.8px; color: var(--muted)"
+              >辅助说明、hint、按钮小字</span
+            >
+          </div>
+          <div class="spec">
+            <span class="k">xs .72rem</span
+            ><span class="v" style="font-size: 11.5px; color: var(--faint); letter-spacing: 0.02em"
+              >元信息 · 时间戳 · 标签</span
+            >
+          </div>
+          <div class="spec">
+            <span class="k">mono</span
+            ><span class="v mono" style="font-size: 12.8px">stream://note/01HX… · 1,204 字</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 3 SPACE ============ -->
+      <section>
+        <h2><span class="num">03</span>间距、圆角与层级</h2>
+        <p class="sub">
+          层级靠背景梯度和 1px
+          描边表达，不靠阴影。阴影只用于「真的浮起来了」的东西：菜单、弹层、拖拽中的块。
+        </p>
+        <div class="grid2">
+          <div class="card">
+            <h3 style="margin-top: 0">4px 基准间距</h3>
+            <div style="display: flex; align-items: flex-end; gap: 6px; height: 96px">
+              <div
+                style="width: 4px; height: 4px; background: var(--accent); border-radius: 2px"
+              ></div>
+              <div
+                style="width: 8px; height: 8px; background: var(--accent); border-radius: 2px"
+              ></div>
+              <div
+                style="width: 12px; height: 12px; background: var(--accent); border-radius: 2px"
+              ></div>
+              <div
+                style="width: 16px; height: 16px; background: var(--accent); border-radius: 3px"
+              ></div>
+              <div
+                style="width: 20px; height: 20px; background: var(--accent); border-radius: 3px"
+              ></div>
+              <div
+                style="width: 24px; height: 24px; background: var(--accent); border-radius: 4px"
+              ></div>
+              <div
+                style="width: 32px; height: 32px; background: var(--accent); border-radius: 5px"
+              ></div>
+              <div
+                style="width: 40px; height: 40px; background: var(--accent); border-radius: 6px"
+              ></div>
+            </div>
+            <p class="mono" style="font-size: 10.5px; color: var(--faint); margin: 10px 0 0">
+              4 · 8 · 12 · 16 · 20 · 24 · 32 · 40
+            </p>
+          </div>
+          <div class="card">
+            <h3 style="margin-top: 0">表面梯度（浅色）</h3>
+            <div
+              style="
+                display: flex;
+                border-radius: var(--r-sm);
+                overflow: hidden;
+                height: 44px;
+                border: 1px solid var(--line-soft);
+              "
+            >
+              <div
+                style="
+                  flex: 1;
+                  background: #efece6;
+                  display: grid;
+                  place-items: center;
+                  font-size: 10.5px;
+                  color: var(--muted);
+                "
+              >
+                sunken
+              </div>
+              <div
+                style="
+                  flex: 1;
+                  background: #f7f5f1;
+                  display: grid;
+                  place-items: center;
+                  font-size: 10.5px;
+                  color: var(--muted);
+                "
+              >
+                bg
+              </div>
+              <div
+                style="
+                  flex: 1;
+                  background: #fffdfa;
+                  display: grid;
+                  place-items: center;
+                  font-size: 10.5px;
+                  color: var(--muted);
+                "
+              >
+                raised
+              </div>
+              <div
+                style="
+                  flex: 1;
+                  background: #191a1d;
+                  display: grid;
+                  place-items: center;
+                  font-size: 10.5px;
+                  color: rgba(255, 252, 246, 0.6);
+                "
+              >
+                rail
+              </div>
+            </div>
+            <p style="font-size: 11.5px; color: var(--muted); margin: 12px 0 0">
+              四层足够。第五层说明结构没想清楚，不是颜色不够用。
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 4 ICONS ============ -->
+      <section>
+        <h2><span class="num">04</span>应用图标：三个原创方向</h2>
+        <p class="sub">
+          同一套几何在 128 / 32 / 16 三个尺寸、浅底与深底上同时呈现。16px
+          不是缩小版，是另一个设计——所以三个方向都必须能「一个形状说清自己」。
+        </p>
+
+        <div class="icons">
+          <div class="icon-card">
+            <div class="icon-stage onDark">
+              <img src="icons/stream-icon-b-current.svg" width="88" height="88" alt="" />
+              <img src="icons/stream-icon-b-current.svg" width="24" height="24" alt="" />
+              <img src="icons/stream-icon-b-current.svg" width="14" height="14" alt="" />
+            </div>
+            <div class="icon-body">
+              <h4>B · Current 流</h4>
+              <p>
+                一笔连续的 S
+                形。既是水流，也是字母。尾端一个小圆点是「正在移动的那一端」。单形状，16px 仍可辨。
+              </p>
+              <span class="verdict">推荐</span>
+            </div>
+          </div>
+
+          <div class="icon-card">
+            <div class="icon-stage onDark">
+              <img src="icons/stream-icon-c-confluence.svg" width="88" height="88" alt="" />
+              <img src="icons/stream-icon-c-confluence.svg" width="24" height="24" alt="" />
+              <img src="icons/stream-icon-c-confluence.svg" width="14" height="14" alt="" />
+            </div>
+            <div class="icon-body">
+              <h4>C · Confluence 汇</h4>
+              <p>
+                两条来源从左汇成一条。语义最准——多源进入一个个人空间。但 16px
+                下两条线会并成一条粗线。
+              </p>
+              <span class="verdict warn">小尺寸有损</span>
+            </div>
+          </div>
+
+          <div class="icon-card">
+            <div class="icon-stage onDark">
+              <img src="icons/stream-icon-d-portal.svg" width="88" height="88" alt="" />
+              <img src="icons/stream-icon-d-portal.svg" width="24" height="24" alt="" />
+              <img src="icons/stream-icon-d-portal.svg" width="14" height="14" alt="" />
+            </div>
+            <div class="icon-body">
+              <h4>D · Portal 门</h4>
+              <p>
+                一个可进入的空间，加一条门槛。轮廓最简单、最不像文档工具。语义偏「入口」，弱化了「流」。
+              </p>
+              <span class="verdict">备选</span>
+            </div>
+          </div>
+
+          <div class="icon-card">
+            <div class="icon-stage onDark">
+              <img src="icons/stream-icon-a-bars-baseline.svg" width="88" height="88" alt="" />
+              <img src="icons/stream-icon-a-bars-baseline.svg" width="24" height="24" alt="" />
+              <img src="icons/stream-icon-a-bars-baseline.svg" width="14" height="14" alt="" />
+            </div>
+            <div class="icon-body">
+              <h4>A · Bars 三条</h4>
+              <p>
+                当前线上版本。三条递减横线，在 16px 下与「段落 / 列表」类功能图标无法区分，且与 rail
+                的衬线 S 不是同一个标志。
+              </p>
+              <span class="verdict warn">建议替换</span>
+            </div>
+          </div>
+        </div>
+
+        <h3>浅底与深底</h3>
+        <div class="grid2">
+          <div
+            class="icon-stage"
+            style="background: #f7f5f1; border-radius: var(--r); border: 1px solid var(--line-soft)"
+          >
+            <img src="icons/stream-icon-b-current.svg" width="72" height="72" alt="" />
+            <img src="icons/stream-icon-d-portal.svg" width="72" height="72" alt="" />
+            <span style="font-size: 11.5px; color: var(--muted); margin-left: 8px"
+              >浅色桌面 / Dock 浅底</span
+            >
+          </div>
+          <div class="icon-stage onDark" style="border-radius: var(--r)">
+            <img src="icons/stream-icon-b-current.svg" width="72" height="72" alt="" />
+            <img src="icons/stream-icon-d-portal.svg" width="72" height="72" alt="" />
+            <span style="font-size: 11.5px; color: rgba(255, 250, 240, 0.55); margin-left: 8px"
+              >深色桌面 / 任务栏深底</span
+            >
+          </div>
+        </div>
+        <p class="callout">
+          图标自带深色方形容器，因此<b>不依赖系统底色</b>：无论浅色还是深色任务栏，图标都是同一个深色块。代价是它不会像原生图标那样随系统明暗变化——这是刻意的取舍，换来跨平台一致。
+        </p>
+      </section>
+
+      <!-- ============ 5 LAYOUT ============ -->
+      <section>
+        <h2><span class="num">05</span>空间结构：拥挤的根因</h2>
+        <p class="sub">
+          下面每一组按 1280px 窗口等比绘制。上半是当前实现，下半是提案。<span
+            style="color: var(--danger)"
+            >红色</span
+          >是「承载内容却最窄」的列，<span style="color: var(--accent)">蓝色</span
+          >是提案中被释放给内容的空间。
+        </p>
+
+        <!-- WORLDS -->
+        <div class="diagram">
+          <svg viewBox="0 0 660 210" role="img" aria-label="Worlds 布局对比">
+            <text x="0" y="12" font-size="10" font-family="monospace" fill="#8a8278">
+              WORLDS · NOW
+            </text>
+            <g>
+              <rect x="0" y="20" width="44" height="56" fill="#191a1d" rx="4" />
+              <text
+                x="22"
+                y="52"
+                font-size="8"
+                fill="#fffdf8"
+                text-anchor="middle"
+                font-family="monospace"
+              >
+                88
+              </text>
+              <rect x="44" y="20" width="134" height="56" fill="#efece6" stroke="#d8d2c8" />
+              <text x="111" y="52" font-size="9" fill="#6b645c" text-anchor="middle">来源 268</text>
+              <rect x="178" y="20" width="322" height="56" fill="#f7f5f1" stroke="#d8d2c8" />
+              <text x="339" y="52" font-size="9" fill="#6b645c" text-anchor="middle">列表 1fr</text>
+              <rect x="500" y="20" width="150" height="56" fill="#fdeceb" stroke="#a63a2c" />
+              <text x="575" y="48" font-size="9" fill="#a63a2c" text-anchor="middle">阅读 300</text>
+              <text x="575" y="62" font-size="8" fill="#a63a2c" text-anchor="middle">
+                正文仅 220px
+              </text>
+            </g>
+            <text x="0" y="106" font-size="10" font-family="monospace" fill="#24509f">
+              WORLDS · PROPOSED
+            </text>
+            <g>
+              <rect x="0" y="114" width="44" height="56" fill="#191a1d" rx="4" />
+              <rect x="44" y="114" width="110" height="56" fill="#efece6" stroke="#d8d2c8" />
+              <text x="99" y="146" font-size="9" fill="#6b645c" text-anchor="middle">
+                来源 240 可收
+              </text>
+              <rect x="154" y="114" width="146" height="56" fill="#f7f5f1" stroke="#d8d2c8" />
+              <text x="227" y="146" font-size="9" fill="#6b645c" text-anchor="middle">
+                列表 300
+              </text>
+              <rect x="300" y="114" width="350" height="56" fill="#eef3ff" stroke="#2b5fd9" />
+              <text x="475" y="140" font-size="9" fill="#24509f" text-anchor="middle">
+                阅读 1fr（≥560）
+              </text>
+              <text x="475" y="154" font-size="8" fill="#24509f" text-anchor="middle">
+                正文 680px 上限 · 34–40 汉字/行
+              </text>
+            </g>
+            <text x="0" y="196" font-size="8.5" fill="#8a8278" font-family="monospace">
+              阅读是主任务，却拿到最窄的列 —— 这是结构问题，不是字号问题。
+            </text>
+          </svg>
+        </div>
+
+        <!-- LIBRARY -->
+        <div class="diagram">
+          <svg viewBox="0 0 660 210" role="img" aria-label="Library 布局对比">
+            <text x="0" y="12" font-size="10" font-family="monospace" fill="#8a8278">
+              LIBRARY · NOW
+            </text>
+            <g>
+              <rect x="0" y="20" width="44" height="56" fill="#191a1d" rx="4" />
+              <rect x="44" y="20" width="134" height="56" fill="#efece6" stroke="#d8d2c8" />
+              <text x="111" y="52" font-size="9" fill="#6b645c" text-anchor="middle">
+                空间树 268
+              </text>
+              <rect x="178" y="20" width="322" height="56" fill="#f7f5f1" stroke="#d8d2c8" />
+              <text x="339" y="52" font-size="9" fill="#6b645c" text-anchor="middle">内容 1fr</text>
+              <rect x="500" y="20" width="150" height="56" fill="#fdeceb" stroke="#a63a2c" />
+              <text x="575" y="48" font-size="9" fill="#a63a2c" text-anchor="middle">
+                检查器 300
+              </text>
+              <text x="575" y="62" font-size="8" fill="#a63a2c" text-anchor="middle">常驻占位</text>
+            </g>
+            <text x="0" y="106" font-size="10" font-family="monospace" fill="#24509f">
+              LIBRARY · PROPOSED
+            </text>
+            <g>
+              <rect x="0" y="114" width="44" height="56" fill="#191a1d" rx="4" />
+              <rect x="44" y="114" width="110" height="56" fill="#efece6" stroke="#d8d2c8" />
+              <text x="99" y="146" font-size="9" fill="#6b645c" text-anchor="middle">
+                空间 240 可收
+              </text>
+              <rect x="154" y="114" width="496" height="56" fill="#eef3ff" stroke="#2b5fd9" />
+              <text x="402" y="140" font-size="9" fill="#24509f" text-anchor="middle">
+                画布 / 列表 1fr —— 可切到全屏图谱
+              </text>
+              <rect
+                x="470"
+                y="150"
+                width="170"
+                height="14"
+                fill="#fffdfa"
+                stroke="#2b5fd9"
+                stroke-dasharray="3 2"
+              />
+              <text x="555" y="160" font-size="7.5" fill="#24509f" text-anchor="middle">
+                检查器 · 浮层按需
+              </text>
+            </g>
+            <text x="0" y="196" font-size="8.5" fill="#8a8278" font-family="monospace">
+              300px 常驻面板只显示一句「请选择左侧内容」—— 空间没有换来信息。
+            </text>
+          </svg>
+        </div>
+
+        <!-- NOTES -->
+        <div class="diagram">
+          <svg viewBox="0 0 660 260" role="img" aria-label="Notes 布局与专注模式">
+            <text x="0" y="12" font-size="10" font-family="monospace" fill="#8a8278">
+              NOTES · NOW（标题行 7 个控件常驻）
+            </text>
+            <g>
+              <rect x="0" y="20" width="44" height="52" fill="#191a1d" rx="4" />
+              <rect x="44" y="20" width="144" height="52" fill="#efece6" stroke="#d8d2c8" />
+              <text x="116" y="50" font-size="9" fill="#6b645c" text-anchor="middle">列表 288</text>
+              <rect x="188" y="20" width="412" height="52" fill="#f7f5f1" stroke="#d8d2c8" />
+              <rect x="228" y="30" width="330" height="12" fill="#fdeceb" stroke="#a63a2c" />
+              <text x="393" y="40" font-size="8" fill="#a63a2c" text-anchor="middle">
+                标题 + 保存态 + 阅读切换 + 6 个图标按钮
+              </text>
+              <rect x="228" y="50" width="330" height="14" fill="#fffdfa" stroke="#d8d2c8" />
+              <text x="393" y="60" font-size="7.5" fill="#6b645c" text-anchor="middle">
+                块工具栏（第二排控件）
+              </text>
+            </g>
+            <text x="0" y="104" font-size="10" font-family="monospace" fill="#24509f">
+              NOTES · FOCUS（工具栏按需，导航退到边缘）
+            </text>
+            <g>
+              <rect x="0" y="112" width="12" height="52" fill="#191a1d" rx="3" />
+              <rect x="12" y="112" width="648" height="52" fill="#fbf7ef" stroke="#d8d2c8" />
+              <rect x="140" y="124" width="380" height="10" fill="#fffdfa" stroke="#d8d2c8" />
+              <text x="330" y="132" font-size="8" fill="#6b645c" text-anchor="middle">
+                760px 正文栏 · 居中 · 无侧栏
+              </text>
+              <rect
+                x="140"
+                y="140"
+                width="380"
+                height="14"
+                fill="none"
+                stroke="#2b5fd9"
+                stroke-dasharray="3 2"
+              />
+              <text x="330" y="150" font-size="7.5" fill="#24509f" text-anchor="middle">
+                工具栏：hover / 选区出现，2 秒后淡出
+              </text>
+            </g>
+            <text x="0" y="196" font-size="10" font-family="monospace" fill="#24509f">
+              NOTES · IMMERSIVE（全窗口，返回路径仍在）
+            </text>
+            <g>
+              <rect x="0" y="204" width="660" height="44" fill="#fbf7ef" stroke="#d8d2c8" />
+              <rect x="200" y="214" width="260" height="8" fill="#fffdfa" stroke="#d8d2c8" />
+              <text x="330" y="221" font-size="7.5" fill="#6b645c" text-anchor="middle">
+                全宽书写
+              </text>
+              <rect x="8" y="212" width="34" height="12" fill="#191a1d" rx="3" />
+              <text x="25" y="221" font-size="6.5" fill="#fffdf8" text-anchor="middle">ESC</text>
+              <text x="640" y="221" font-size="6.5" fill="#8a8278" text-anchor="end">状态条</text>
+            </g>
+          </svg>
+        </div>
+      </section>
+
+      <!-- ============ 6 MODES ============ -->
+      <section>
+        <h2><span class="num">06</span>四种交互模式</h2>
+        <p class="sub">
+          模式不是皮肤，是「谁在占用屏幕」的契约。每一种都有明确的进入条件、退出方式与记忆规则。
+        </p>
+
+        <div class="diagram">
+          <svg viewBox="0 0 660 120" role="img" aria-label="四种模式的空间占用">
+            <g font-family="monospace" font-size="9">
+              <rect x="0" y="0" width="150" height="66" fill="#191a1d" rx="4" />
+              <text x="75" y="28" fill="#fffdf8" text-anchor="middle" font-size="10">GLOBAL</text>
+              <text x="75" y="46" fill="rgba(255,252,246,.6)" text-anchor="middle" font-size="7.5">
+                rail + 模块头
+              </text>
+              <text x="75" y="58" fill="rgba(255,252,246,.4)" text-anchor="middle" font-size="7">
+                Home 默认
+              </text>
+
+              <rect x="170" y="0" width="150" height="66" fill="#efece6" stroke="#d8d2c8" rx="4" />
+              <text x="245" y="28" fill="#1b1917" text-anchor="middle" font-size="10">
+                WORKSPACE
+              </text>
+              <text x="245" y="46" fill="#6b645c" text-anchor="middle" font-size="7.5">
+                rail + 索引 + 内容
+              </text>
+              <text x="245" y="58" fill="#8a8278" text-anchor="middle" font-size="7">
+                各模块默认
+              </text>
+
+              <rect
+                x="340"
+                y="0"
+                width="150"
+                height="66"
+                fill="#fbf7ef"
+                stroke="#2b5fd9"
+                stroke-width="1.5"
+                rx="4"
+              />
+              <text x="415" y="28" fill="#24509f" text-anchor="middle" font-size="10">FOCUS</text>
+              <text x="415" y="46" fill="#24509f" text-anchor="middle" font-size="7.5">
+                内容居中 · 索引隐藏
+              </text>
+              <text x="415" y="58" fill="#8a8278" text-anchor="middle" font-size="7">
+                Notes / Worlds
+              </text>
+
+              <rect x="510" y="0" width="150" height="66" fill="#eef3ff" stroke="#2b5fd9" rx="4" />
+              <text x="585" y="28" fill="#24509f" text-anchor="middle" font-size="10">
+                IMMERSIVE
+              </text>
+              <text x="585" y="46" fill="#24509f" text-anchor="middle" font-size="7.5">
+                全窗口 · 控件浮层
+              </text>
+              <text x="585" y="58" fill="#8a8278" text-anchor="middle" font-size="7">
+                四模块均可
+              </text>
+            </g>
+            <g stroke="#8a8278" stroke-width="1" fill="none">
+              <path d="M150 33H168M320 33H338M490 33H508" />
+            </g>
+            <text x="0" y="92" font-size="8.5" font-family="monospace" fill="#8a8278">
+              Esc 永远向上一层：Immersive → Focus → Workspace。没有任何模式吃掉返回路径。
+            </text>
+            <text x="0" y="108" font-size="8.5" font-family="monospace" fill="#8a8278">
+              每个模块独立记忆自己的模式；切换模块再回来，恢复到离开时的状态。
+            </text>
+          </svg>
+        </div>
+
+        <div class="mode-grid">
+          <div class="mode">
+            <h4>Global</h4>
+            <ul>
+              <li><b>进入：</b>启动、点击 rail 的 Home、<span class="mono">1</span></li>
+              <li><b>占用：</b>rail 88px + 内容，无模块索引</li>
+              <li><b>退出：</b>选择任一模块</li>
+              <li><b>快捷键：</b><span class="mono">1–4</span> 直接跳模块</li>
+            </ul>
+          </div>
+          <div class="mode">
+            <h4>Workspace</h4>
+            <ul>
+              <li><b>进入：</b>进入 Notes / Worlds / Library</li>
+              <li><b>占用：</b>rail + 可收索引 + 内容；检查器按需</li>
+              <li><b>退出：</b>回 Home，或升到 Focus</li>
+              <li>
+                <b>快捷键：</b><span class="mono">⌘\</span> 收索引，<span class="mono">⌘I</span>
+                检查器
+              </li>
+            </ul>
+          </div>
+          <div class="mode">
+            <h4>Focus</h4>
+            <ul>
+              <li><b>进入：</b><span class="mono">F</span>（Notes / Worlds 有选中内容时）</li>
+              <li><b>占用：</b>12px 边缘条 + 居中内容；工具栏按需</li>
+              <li><b>退出：</b><span class="mono">Esc</span> / 再按 <span class="mono">F</span></li>
+              <li><b>记忆：</b>按模块保存，跨会话恢复</li>
+            </ul>
+          </div>
+          <div class="mode">
+            <h4>Immersive</h4>
+            <ul>
+              <li><b>进入：</b><span class="mono">⇧F</span>，或图谱/白板的全屏按钮</li>
+              <li><b>占用：</b>整个窗口；控件浮在内容上，静止 2.4s 淡出</li>
+              <li><b>退出：</b><span class="mono">Esc</span>，或把指针移到顶边唤出</li>
+              <li><b>约束：</b>永不隐藏「当前位置」与「返回」</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 7 ATMOSPHERES ============ -->
+      <section>
+        <h2><span class="num">07</span>四个模块的氛围</h2>
+        <p class="sub">
+          同一套
+          token，不同的密度与温度。差异来自「内容占多大比例、界面出现多少」，不是来自换一套颜色。
+        </p>
+        <div class="grid2">
+          <div class="card" style="background: #f7f5f1">
+            <div class="eyebrow" style="color: #8a8278">HOME</div>
+            <h4 style="font-family: var(--serif); font-size: 19px; margin: 6px 0 8px">
+              开放、清晰、空间入口
+            </h4>
+            <p style="font-size: 12.5px; color: var(--muted); margin: 0 0 14px">
+              一个输入框、最近的三件事、四个空间的入口。没有仪表盘，没有 KPI。
+            </p>
+            <div style="display: flex; gap: 6px">
+              <div
+                style="
+                  flex: 2;
+                  height: 34px;
+                  background: #fffdfa;
+                  border: 1px solid var(--line-soft);
+                  border-radius: 6px;
+                "
+              ></div>
+              <div style="flex: 1; height: 34px; background: #efece6; border-radius: 6px"></div>
+            </div>
+            <p class="mono" style="font-size: 10px; color: var(--faint); margin: 10px 0 0">
+              density 1.0 · 单栏 1020 · 无侧栏
+            </p>
+          </div>
+
+          <div class="card" style="background: #fbf7ef">
+            <div class="eyebrow" style="color: #8a8278">NOTES</div>
+            <h4 style="font-family: var(--serif); font-size: 19px; margin: 6px 0 8px">
+              安静、专注、编辑式
+            </h4>
+            <p style="font-size: 12.5px; color: var(--muted); margin: 0 0 14px">
+              纸张质感，760px 正文，衬线，行高 1.82。写的时候只剩字。
+            </p>
+            <div
+              style="
+                height: 34px;
+                background: #f7f1e6;
+                border: 1px solid rgba(24, 22, 19, 0.08);
+                border-radius: 6px;
+                display: flex;
+                align-items: center;
+                padding: 0 10px;
+              "
+            >
+              <div
+                style="
+                  height: 6px;
+                  width: 60%;
+                  background: rgba(24, 22, 19, 0.18);
+                  border-radius: 3px;
+                "
+              ></div>
+            </div>
+            <p class="mono" style="font-size: 10px; color: var(--faint); margin: 10px 0 0">
+              density 0.8 · 纸面 token · 工具栏按需
+            </p>
+          </div>
+
+          <div class="card" style="background: #f7f5f1">
+            <div class="eyebrow" style="color: #8a8278">WORLDS</div>
+            <h4 style="font-family: var(--serif); font-size: 19px; margin: 6px 0 8px">
+              探索、沉浸、流动
+            </h4>
+            <p style="font-size: 12.5px; color: var(--muted); margin: 0 0 14px">
+              列表到正文是同一段阅读的两种密度。来源可以收起，正文不能变窄。
+            </p>
+            <div style="display: flex; gap: 6px">
+              <div style="flex: 1; height: 34px; background: #efece6; border-radius: 6px"></div>
+              <div
+                style="
+                  flex: 3;
+                  height: 34px;
+                  background: #fffdfa;
+                  border: 1px solid var(--line-soft);
+                  border-radius: 6px;
+                "
+              ></div>
+            </div>
+            <p class="mono" style="font-size: 10px; color: var(--faint); margin: 10px 0 0">
+              density 1.1 · 正文 1fr · 来源可收
+            </p>
+          </div>
+
+          <div class="card" style="background: #f7f5f1">
+            <div class="eyebrow" style="color: #8a8278">LIBRARY</div>
+            <h4 style="font-family: var(--serif); font-size: 19px; margin: 6px 0 8px">
+              结构、知识、空间感
+            </h4>
+            <p style="font-size: 12.5px; color: var(--muted); margin: 0 0 14px">
+              空间是容器，也是视图。图谱可以吃满整个窗口，详情浮在上面。
+            </p>
+            <div
+              style="
+                position: relative;
+                height: 34px;
+                background: #fffdfa;
+                border: 1px solid var(--line-soft);
+                border-radius: 6px;
+                overflow: hidden;
+              "
+            >
+              <svg viewBox="0 0 200 34" style="width: 100%; height: 100%">
+                <circle cx="40" cy="17" r="4" fill="#2b5fd9" opacity=".7" />
+                <circle cx="80" cy="9" r="3" fill="#2b5fd9" opacity=".35" />
+                <circle cx="78" cy="26" r="3" fill="#2b5fd9" opacity=".35" />
+                <circle cx="120" cy="17" r="3" fill="#2b5fd9" opacity=".35" />
+                <circle cx="160" cy="11" r="2.5" fill="#2b5fd9" opacity=".25" />
+                <path
+                  d="M40 17L80 9M40 17L78 26M80 9L120 17M78 26L120 17M120 17L160 11"
+                  stroke="#2b5fd9"
+                  stroke-opacity=".18"
+                />
+              </svg>
+              <div
+                style="
+                  position: absolute;
+                  right: 4px;
+                  top: 4px;
+                  width: 54px;
+                  height: 26px;
+                  background: #fffdfa;
+                  border: 1px dashed #2b5fd9;
+                  border-radius: 4px;
+                "
+              ></div>
+            </div>
+            <p class="mono" style="font-size: 10px; color: var(--faint); margin: 10px 0 0">
+              density 0.9 · 画布优先 · 详情浮层
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <footer class="doc">
+        WP7 · generated 2026-12-09 · tokens mirror docs/stream.design.md §4 · icons in
+        prototypes/wp7/icons/
+      </footer>
+    </div>
+  </body>
+</html>

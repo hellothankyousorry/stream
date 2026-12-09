@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Stream icon concept C — Confluence">
+  <!-- Concept C "Confluence": two sources enter from the left, merge, and leave as one line.
+       Encodes the product thesis: many inputs, one personal environment. -->
+  <path d="M112 0H400A112 112 0 0 1 512 112V400A112 112 0 0 1 400 512H112A112 112 0 0 1 0 400V112A112 112 0 0 1 112 0Z" fill="#191A1D"/>
+  <path d="M112 168H200C264 168 264 256 328 256H400" fill="none" stroke="#FFFDF8" stroke-width="56" stroke-linecap="round"/>
+  <path d="M112 344H200C264 344 264 256 328 256H400" fill="none" stroke="#8FB2FF" stroke-width="56" stroke-linecap="round"/>
+</svg>

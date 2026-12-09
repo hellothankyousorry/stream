@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Current shipped icon — three bars">
+  <!-- Baseline: the icon currently produced by apps/desktop/icons/generate-icons.mjs.
+       Reproduced here only for comparison, not as a proposal. -->
+  <path d="M112 0H400A112 112 0 0 1 512 112V400A112 112 0 0 1 400 512H112A112 112 0 0 1 0 400V112A112 112 0 0 1 112 0Z" fill="#0F1115"/>
+  <rect x="120" y="168" width="272" height="40" rx="20" fill="#E8EAED"/>
+  <rect x="120" y="244" width="196" height="40" rx="20" fill="#7AA2F7"/>
+  <rect x="120" y="320" width="120" height="40" rx="20" fill="#E8EAED"/>
+</svg>
