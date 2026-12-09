@@ -301,12 +301,17 @@ explorer "%LOCALAPPDATA%\Stream\stream-desktop.exe"
 
 ## Notes 块编辑器（WP6-C1，2026-12）
 
-| 层               | 文件                                         | 证明什么                                                               |
-| ---------------- | -------------------------------------------- | ---------------------------------------------------------------------- |
-| 单元（Markdown） | `apps/web/src/notes/markdown/schema.test.ts` | 89 项：字符不丢、块结构不变、归一化幂等、二次解析不漂移、货币不误判    |
-| 单元（白板存储） | `packages/db/src/store-canvas.test.ts`       | 12 项 × 双驱动：创建/读回、幂等、revision、无变化不写 op、跨设备、墓碑 |
-| 浏览器 E2E       | `tests/browser/notes.spec.ts`                | 4 项：富文本+公式+任务+代码+刷新持久化、阅读模式、白板闭环、语言切换   |
-| 回归（同步）     | `tests/browser/sync.spec.ts`                 | 5 项：真实 passkey 建户/加入/撤销/恢复；两个 profile 双向同步          |
+| 层               | 文件                                         | 证明什么                                                                        |
+| ---------------- | -------------------------------------------- | ------------------------------------------------------------------------------- |
+| 单元（Markdown） | `apps/web/src/notes/markdown/schema.test.ts` | 89 项：字符不丢、块结构不变、归一化幂等、二次解析不漂移、货币不误判             |
+| 单元（白板存储） | `packages/db/src/store-canvas.test.ts`       | 12 项 × 双驱动：创建/读回、幂等、revision、无变化不写 op、跨设备、墓碑          |
+| 浏览器 E2E       | `tests/browser/notes.spec.ts`                | 5 项：富文本+公式+任务+代码+刷新持久化、阅读模式、白板闭环、窄屏+深色、语言切换 |
+| 回归（同步）     | `tests/browser/sync.spec.ts`                 | 5 项：真实 passkey 建户/加入/撤销/恢复；两个 profile 双向同步                   |
+
+窄屏那条 E2E 除了布局，还断言了**每个 `.note-toolbar__button` 的右边界都不超过视口宽度**，
+并同时截浅色/深色两张图（`docs/screenshots/notes-narrow.png`、`notes-narrow-dark.png`）。
+断言写成几何判断而不是「看起来对」，是因为工具栏从横向滚动改成换行之前，截图看着还行，
+实际有两个按钮在视口外。
 
 E2E 里值得记住的两个坑（都真实发生过）：
 
@@ -314,5 +319,15 @@ E2E 里值得记住的两个坑（都真实发生过）：
    `label[title*="矩形"]`（中英都匹配）而不是按按钮角色找。
 2. **`onChange` 在选区/滚动时也会触发**，只按元素是否变化决定是否写库，否则一次拖动会写十几次。
 
+### 安装版的交互验收怎么做（WP6-C1.1，2026-12-09）
+
 浏览器测试**不等于**桌面验证：`apps/desktop` 是同一个 Web 构建加 Tauri 外壳，但 WebView2 的行为
-与 Chromium 不同，WP6-C1 没有在安装版里点过。
+与 Chromium 不同。WP6-C1.1 补了安装版的真实点击验收，方法记录在 `docs/DESKTOP.md` §2.8：
+
+- 应用由 **Explorer 启动**（自动化上下文里 WebView2 起不来，§2.6）；
+- 窗口像素用 `PrintWindow(hwnd, hdc, PW_RENDERFULLCONTENT)` 取，因为屏幕截图在这个窗口站上是空白；
+- 点击与输入用 `PostMessage` 直接投给 `Chrome_RenderWidgetHostHWND`（`WM_LBUTTONDOWN` / `WM_CHAR`）。
+
+这不是替代 Playwright 的方案——它慢、只能按坐标、没有断言库。它只回答一个 Playwright 回答不了
+的问题：**同一份产物装到用户机器上、在 WebView2 里，这些功能是否真的可用。** 验收脚本不留在
+仓库里（`SKILL` 之外的临时工具），结论与截图留在 `docs/screenshots/desktop-*.png`。

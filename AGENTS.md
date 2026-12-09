@@ -142,18 +142,19 @@ prettier --check → eslint → tsc --noEmit → vitest run → build
 
 以下变更必须同时改文档，否则视为未完成：
 
-| 变更               | 必改                                                                          |
-| ------------------ | ----------------------------------------------------------------------------- |
-| 实体字段/关系      | `docs/DATA_MODEL.md`                                                          |
-| 模块边界/分层      | `docs/ARCHITECTURE.md`                                                        |
-| 同步协议           | `docs/SYNC.md` + ADR                                                          |
-| 密钥/认证/威胁模型 | `docs/SECURITY.md` + ADR                                                      |
-| 服务端接口/运维    | `docs/SYNC_SERVICE.md`                                                        |
-| 同步管理界面/文案  | `docs/WEB_SYNC.md`（含几条「必须原样保留」的安全说明，改文案等于改承诺）      |
-| 桌面外壳/数据布局  | `docs/DESKTOP.md`（构建步骤、文件位置、CSP、哪些验证还没做）                  |
-| 新依赖             | `docs/OPEN_SOURCE.md` + ADR（同步相关另记 `docs/SYNC_OPEN_SOURCE_REVIEW.md`） |
-| 阶段目标           | `docs/ROADMAP.md` + `docs/PROJECT_STATUS.md`                                  |
-| 测试策略/覆盖      | `docs/TESTING.md`（新场景先登记，再写测试）                                   |
-| 交互模式           | `docs/DESIGN.md`                                                              |
+| 变更               | 必改                                                                            |
+| ------------------ | ------------------------------------------------------------------------------- |
+| 实体字段/关系      | `docs/DATA_MODEL.md`                                                            |
+| 模块边界/分层      | `docs/ARCHITECTURE.md`                                                          |
+| 同步协议           | `docs/SYNC.md` + ADR                                                            |
+| 密钥/认证/威胁模型 | `docs/SECURITY.md` + ADR                                                        |
+| 服务端接口/运维    | `docs/SYNC_SERVICE.md`                                                          |
+| 同步管理界面/文案  | `docs/WEB_SYNC.md`（含几条「必须原样保留」的安全说明，改文案等于改承诺）        |
+| 桌面外壳/数据布局  | `docs/DESKTOP.md`（构建步骤、文件位置、CSP、哪些验证还没做）                    |
+| 新依赖             | `docs/OPEN_SOURCE.md` + ADR（同步相关另记 `docs/SYNC_OPEN_SOURCE_REVIEW.md`）   |
+| 依赖漏洞/审计结果  | `docs/SECURITY_AUDIT.md`（逐条 GHSA、依赖路径、可达性、`overrides` 为什么存在） |
+| 阶段目标           | `docs/ROADMAP.md` + `docs/PROJECT_STATUS.md`                                    |
+| 测试策略/覆盖      | `docs/TESTING.md`（新场景先登记，再写测试）                                     |
+| 交互模式           | `docs/DESIGN.md`                                                                |
 
 文档里写「已实现」的东西必须真的能跑；写「计划中」的必须真的没做。

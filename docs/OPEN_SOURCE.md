@@ -212,24 +212,30 @@ jsdom 补 `window`，生产 bundle 不引入 jsdom。
 构建影响（2026-12 实测）：主包 1,133 → 686 kB（gzip 169 kB），编辑器 chunk 165 kB，
 KaTeX 261 kB，Excalidraw 与其依赖在独立 chunk。首屏没有变重。
 
-**安全审计结果（2026-12-08，`npm audit --omit=dev`）：12 条（9 high / 1 moderate / 2 low），
-全部在 Excalidraw 的 mermaid 依赖链里，没有一条来自 Tiptap / i18next / lowlight。**
+**安全审计结果（2026-12-08 初次审计 → 2026-12-09 修复后复测）：12 条（9 high / 1 moderate / 2 low）→ 0 条。**
+全部在 Excalidraw 的 mermaid 依赖链里，没有一条来自 Tiptap / i18next / lowlight。
 
-| 链路                                                                                                    | 问题                             | 可达性                                                    |
-| ------------------------------------------------------------------------------------------------------- | -------------------------------- | --------------------------------------------------------- |
-| `@excalidraw/excalidraw → @excalidraw/mermaid-to-excalidraw → mermaid → langium/chevrotain → lodash-es` | 代码注入 / 原型污染（high）      | 只在白板路由加载；mermaid 仅用于「Mermaid 转图」          |
-| `@excalidraw/* → nanoid`                                                                                | 非安全生成器可无限循环（high）   | 同上，Excalidraw 内部 id 生成                             |
-| `mermaid → katex`                                                                                       | 原型污染可绕过 trust 限制（low） | mermaid 的公式渲染，本产品不使用                          |
-| 本项目直接依赖 `katex@0.18.11`                                                                          | 同上（low）                      | 笔记公式；0.19 修复，但 Tiptap 数学扩展 peer 限制在 ^0.18 |
+| 链路                                                                                                    | 问题                             | 可达性                                            | 修复方式                                                     |
+| ------------------------------------------------------------------------------------------------------- | -------------------------------- | ------------------------------------------------- | ------------------------------------------------------------ |
+| `@excalidraw/excalidraw → @excalidraw/mermaid-to-excalidraw → mermaid → langium/chevrotain → lodash-es` | 代码注入 / 原型污染（high）      | 只在白板路由加载；mermaid 仅用于「Mermaid 转图」  | `@excalidraw/mermaid-to-excalidraw` 覆盖到 `3.6.0`，整链消失 |
+| `@excalidraw/* → nanoid`                                                                                | 非安全生成器可无限循环（high）   | 同上，Excalidraw 内部 id 生成                     | 随上一条消失；另加 `nanoid@3.3.20` 兜底覆盖                  |
+| `mermaid → katex`                                                                                       | 原型污染可绕过 trust 限制（low） | mermaid 的公式渲染，本产品不使用                  | 随 mermaid 链消失                                            |
+| 本项目直接依赖 `katex@0.18.11`                                                                          | 同上（low）                      | 笔记公式；0.19 修复，但 Tiptap 数学扩展 peer 限制 | `overrides` 提到 `^0.18.11`（该线已回补修复）                |
 
-**处理状态：未修复，且 `npm audit fix` 在本环境不可用**（registry 返回
-`400 Invalid package tree`，重装 lockfile 后依旧）。可选路径：
+**处理状态：已修复，`npm run security` → `found 0 vulnerabilities`。**
+`npm audit fix` 在本环境仍不可用（registry 返回 `400 Invalid package tree`），因此改用根
+`package.json` 的 `overrides` 定点替换 + `@excalidraw/mermaid-to-excalidraw` 降级，把整条
+mermaid/langium/chevrotain/lodash 依赖链从树里移除——这同时让 `dist` 从 41 MB 降到 28 MB。
 
-1. 等 Excalidraw 升级其 mermaid 依赖（0.18.1 是当前最新）；
-2. 放弃 Excalidraw，自建白板（代价远大于收益，见 ADR-0028 的取舍）；
-3. 把白板做成可选模块，发布时不打包（当前已是独立 chunk，但仍进安装包）。
+代价与残留风险（完整记录见 `docs/SECURITY_AUDIT.md`）：
 
-**这是 `npm run security` 从绿变红的唯一原因，必须在发布前解决或显式接受。**
+1. **覆盖需要维护**。上游 Excalidraw 升级后要复查 `overrides` 是否仍有必要，不能一直挂着。
+2. **`@excalidraw/mermaid-to-excalidraw@3.6.0` 未经上游验证**。它是 Excalidraw 0.18.1 声明的
+   旧版本，白板回归测试（创建 → 绘制 → 保存 → 预览 → 重开）通过，但「Mermaid 转图」按钮
+   属于 Excalidraw 内置 UI，本产品不暴露该入口，因此这条路径实际不可达。
+3. **devDependencies 仍有 `tinypool` 告警**（2 critical + 1 moderate）。它只在 vitest 的 worker
+   进程里，不进发布产物；`npm run security` 用 `--omit=dev` 是发布门禁口径，这一点在
+   `SECURITY_AUDIT.md` 里单列，不假装它不存在。
 
 ## 3. 领域调研
 

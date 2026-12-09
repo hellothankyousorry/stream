@@ -1,14 +1,17 @@
 # PROJECT_STATUS.md — 当前状态
 
 > 只记录**验证过**的事实。写「已实现」的都有对应测试或可运行产物；写「未实现」的确实没做。
-> 更新时间：2026-12-08（WP6-C1 笔记块编辑器——之后）
+> 更新时间：2026-12-09（WP6-C1.1 笔记加固与跨平台验收——之后）
 
 ## 1. 一句话
 
-Stream 的 Notes 现在是**块编辑器**：标题/列表/任务/表格/代码/公式都能在真实界面里写、拖、改，
+Stream 的 Notes 现在是**块编辑器**，并且已经在**安装版里真实点过一遍**：新建、输入、斜杠菜单、
+任务列表、行内公式、白板绘制、返回预览、阅读模式、中英切换、重启持久化、单实例——15 步全部通过，
+写盘结果在 SQLite 里逐项核对过。生产依赖审计从 12 条降到 **0 条**，代价是四条 `overrides`
+需要在上游升级时复查。
+
 Markdown 仍是唯一规范存储（`notes.text` 不变），阅读模式是独立的只读视图，白板作为独立
-`canvas` 节点从笔记里创建、编辑、保存、重开，笔记里只留一个标准 Markdown 图片引用。双语
-（中/英）已落到 Notes 与全局导航。
+`canvas` 节点从笔记里创建、编辑、保存、重开，笔记里只留一个标准 Markdown 图片引用。
 
 在此之前，Stream 有了**第一个真正可用的 Library**：空间可嵌套、可移动（带循环防护），一条内容可同时属于
 多个空间（Membership 不复制内容），笔记与文章都能从 Library 打开；从 World 存进书房的文章是
@@ -37,17 +40,21 @@ v1**（`docs/DESIGN_SYSTEM.md` + `#/design` 可运行展示页），把散落的
 
 ### 2.1 依赖审计
 
-| 时间点                                    | 结果                                                             |
-| ----------------------------------------- | ---------------------------------------------------------------- |
-| 安装 `@tauri-apps/api` 时（npm 自动审计） | **`found 0 vulnerabilities`**                                    |
-| 收尾复跑 `npm run security`（×3）         | `audit endpoint returned an error`（502 / connection timed out） |
+| 时间点                                                       | 结果                                                                              |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| 安装 `@tauri-apps/api` 时（npm 自动审计）                    | `found 0 vulnerabilities`                                                         |
+| Library 工作包收尾复跑 `npm run security`（×3）              | `audit endpoint returned an error`（502 / connection timed out），registry 侧故障 |
+| WP6-C1 后（2026-12-08）                                      | **12 条**（9 high / 1 moderate / 2 low），全部在 Excalidraw 的 mermaid 依赖链     |
+| WP6-C1.1 修复后（2026-12-09，`npm run security --omit=dev`） | **`found 0 vulnerabilities`**                                                     |
+| 同一次全量 `npm audit`（含 devDependencies）                 | 仅剩 `tinypool` 3 条（2 critical + 1 moderate），dev-only，不进发布产物           |
 
-`npm run security` 只看生产依赖。本工作包**没有新增任何 npm 依赖**——Library 与设计系统
-完全复用既有栈（zod、DOMPurify、React、@stream/*），Rust 依赖不变，故依赖面与上工作包一致。
+修复手段是根 `package.json` 的 `overrides` 定点替换，不是 `npm audit fix`（后者在本环境返回
+`400 Invalid package tree`）：`lodash-es@4.18.1`、`katex@^0.18.11`、`nanoid@3.3.20`，
+并把 `@excalidraw/mermaid-to-excalidraw` 钉到 `3.6.0`——后者把整条
+mermaid → langium → chevrotain → lodash 依赖链从树里移除，`dist` 因此从 41 MB 降到 28 MB。
+逐条 GHSA、完整依赖路径、可达性判断与残留风险见 `docs/SECURITY_AUDIT.md`。
 
-**全量** `npm audit`（含 devDependencies）报出 3 条 `tinypool` 原型污染 RCE（2 critical + 1 moderate），
-它是 `vitest` 的传递依赖、dev-only、不随产品发布；修复需要 vitest 3→5 的破坏性升级，
-单独列为任务（`OPEN_SOURCE.md` §2.3 与 §7 第 12 项），不混进本工作包。
+`tinypool` 仍需 vitest 3→5 的破坏性升级才能修，不混进本工作包（`OPEN_SOURCE.md` §2.3 与 §7）。
 
 ### 2.2 安装包（本工作包，2026-12）
 
@@ -131,7 +138,7 @@ v1**（`docs/DESIGN_SYSTEM.md` + `#/design` 可运行展示页），把散落的
 | 双语                            | i18n zh/en；默认中文（不改老用户），rail 底部切换；用户内容不翻译                                                      |
 | 浏览器 E2E                      | `tests/browser/notes.spec.ts` **4 passed**；`sync.spec.ts` **5 passed**（选择器已随新编辑器更新）                      |
 | 构建                            | 通过。主包 1,133 → **686 kB**（gzip 169 kB）；编辑器 chunk 165 kB、KaTeX 261 kB、Excalidraw 独立 chunk                 |
-| 依赖漏洞审计 `npm run security` | 见 §2.1（registry 端点不可达，与上工作包一致）；`npm audit` 仍只有 `tinypool` dev-only 三条                            |
+| 依赖漏洞审计 `npm run security` | 见 §2.1（当时 registry 端点不可达）；已在 WP6-C1.1 修复到 0 条                                                         |
 
 **本工作包修掉的一个真 bug（浏览器撞出来的）**：自动保存的 `flush()` 用的是「当前选中 id」，而
 待保存内容来自上一次输入。新建笔记后切到白板再返回，一条笔记的正文会被写进另一条笔记——白板
@@ -140,6 +147,33 @@ v1**（`docs/DESIGN_SYSTEM.md` + `#/design` 可运行展示页），把散落的
 
 **明确未做**：块级多选、嵌套块内拖拽、白板内图片超过文档上限时的丢弃策略（有提示）、
 Desktop 端的真实运行验证（本工作包只跑了 Web 浏览器）。
+
+### 2.7 Notes 加固与跨平台验收（WP6-C1.1，2026-12-09）
+
+| 检查                          | 结果                                                                                                                          |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| 安全依赖审计                  | 生产依赖 **12 条 → 0 条**（`npm run security` → `found 0 vulnerabilities`）；逐条 GHSA 见 `SECURITY_AUDIT.md`                 |
+| 修复手段                      | 根 `overrides` 定点替换 + `@excalidraw/mermaid-to-excalidraw@3.6.0`；`npm audit fix` 仍报 `400`，未使用                       |
+| 依赖树副作用                  | mermaid / langium / chevrotain / lodash 整链移出，`dist` 41 MB → **28 MB**，产物里不再有 mermaid chunk                        |
+| 单元/集成测试                 | **35 文件 / 484 项通过**（含 `schema.test.ts` 89 项、`store-canvas.test.ts` 12×2 驱动）                                       |
+| 浏览器 E2E                    | **14 项通过**（`notes.spec.ts` 5 + `sync.spec.ts` 5 + 其余 4）                                                                |
+| 生产构建                      | 通过；主包 686 kB（gzip 169 kB），KaTeX / Excalidraw 仍在独立 chunk                                                           |
+| 深色主题对比度（WCAG 2.2 AA） | 逐项实测；修掉 3 个不合格 token（浅色 4.30 / 2.56，深色 3.28），改后最低 4.61（浅）/ 4.71（深）                               |
+| 窄屏                          | 420×860 工具栏改**换行**（原横向滚动会藏起 2 个按钮），E2E 断言无按钮越界；900×600 桌面最小窗同样通过                         |
+| Rust 单元测试                 | **29 passed**（`cargo test --lib`）                                                                                           |
+| 桌面构建                      | `tauri build` 退出码 0（24 分 25 秒），`stream-desktop.exe` 16,524,288 字节，NSIS 10.40 MiB                                   |
+| 桌面安装                      | 静默安装退出码 0，`%LOCALAPPDATA%\Stream` 二进制被替换，ARP 0.1.0 / per-user；数据文件哈希不变                                |
+| 桌面启动                      | 进程存活、窗口 `Stream`、6 个 `msedgewebview2.exe`、日志 `shell started` → `cmd db_load`                                      |
+| 桌面交互                      | **15 步真实点击通过**（新建→输入→斜杠菜单→任务→公式→白板→绘制→预览→阅读模式→EN→重启持久化→单实例）                            |
+| 桌面写盘核对                  | `notes.text` 仍是纯 Markdown；`canvases` 一行 `revision=3`、envelope 含 1 个 240×180 rectangle + 1,086 B SVG；`ops` 141 → 200 |
+
+**方法上的一个发现**：在这个自动化上下文里，屏幕截图是空白的（窗口不在可见桌面上），
+直接启动的实例也没有 WebView2 子进程。真正可行的是 **Explorer 启动 + `PrintWindow(PW_RENDERFULLCONTENT)`
+取像素 + `PostMessage` 投递 `WM_LBUTTONDOWN`/`WM_CHAR` 给 `Chrome_RenderWidgetHostHWND`**。
+细节与四层结论（构建 / 安装 / 启动 / 交互）见 `DESKTOP.md` §2.8。
+
+**明确未做**：桌面端的滚轮缩放、右键菜单、原生文件对话框、系统深色主题切换未逐项点过；
+块级多选与嵌套拖拽仍未实现（已进 `ROADMAP.md`）。
 
 ## 3. 基线核对（先验证再动手）
 
@@ -322,11 +356,12 @@ Chromium 在同一上下文里 `chromiumSandbox: true` 同样崩溃、`false` �
 6. **服务端元数据可见**（设备数、频率、数据量）。
 7. **撤销只断未来**，已下载数据收不回。
 8. **桌面端未签名**：SmartScreen 会拦，安装包哈希只证明“与构建一致”，不证明发布者。
-9. **生产依赖审计变红（2026-12-08）**：`npm audit --omit=dev` 报 12 条（9 high / 1 moderate / 2 low），
-   全部来自 `@excalidraw/excalidraw → mermaid → langium/chevrotain/lodash-es/nanoid`，以及 mermaid 自带的
-   `katex`。它们只在白板路由的懒加载 chunk 里，笔记编辑路径不加载；但确实进安装包。
-   `npm audit fix` 在本环境返回 `400 Invalid package tree`，无法自动修。发布前必须解决或显式接受，
-   详见 `OPEN_SOURCE.md` §2.6。
+9. **依赖审计靠 `overrides` 维持绿色（2026-12-09 起）**：12 条生产依赖告警已全部修掉
+   （`npm run security` → `found 0 vulnerabilities`），但手段是根 `package.json` 的定点覆盖：
+   `@excalidraw/mermaid-to-excalidraw@3.6.0`（移除整条 mermaid 链）+ `lodash-es` / `nanoid` / `katex`
+   的版本钉死。风险是**上游升级后覆盖可能失效或互相冲突**，每次动 Excalidraw 必须重跑
+   `npm run security` 与白板 E2E。`@excalidraw/mermaid-to-excalidraw@3.6.0` 未经上游对该组合的验证，
+   但「Mermaid 转图」入口本产品不暴露，该路径不可达。详见 `docs/SECURITY_AUDIT.md`。
 
 ## 10. 下一步（按优先级）
 
