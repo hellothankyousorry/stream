@@ -15,11 +15,15 @@
 
   --ink: #1b1917;
   --ink-soft: #4b4641;
-  /* Both greys are darker than v1 so that meta text and placeholders reach
-     WCAG AA (4.5:1) on the paper background; the old values measured 4.30 and
-     2.56. Hierarchy is carried by size and weight, not by making text illegible. */
-  --ink-muted: #6b635a;
-  --ink-faint: #786f65;
+  /* Measured on the worst surface each token can land on, not on the page
+     background: `--bg-sunken` (inspector, sidebar) is the darkest light
+     surface, so it decides the floor. Values are the WP7 decision
+     (docs/WP7_TOKEN_DECISIONS.md); the previous #6b635a / #786f65 measured
+     4.18 on sunken and did not reach AA. Hierarchy is carried by size and
+     weight, not by making text illegible. */
+  --ink-muted: #635d57; /* worst 5.51 — information */
+  --ink-faint: #726960; /* worst 4.56 — information, must stay AA */
+  --ink-ghost: #8a8278; /* worst 3.21 — decoration and disabled only */
 
   --line: rgba(24, 22, 19, 0.1);
   --line-strong: rgba(24, 22, 19, 0.18);
@@ -97,11 +101,11 @@
 
     --ink: #f2ede4;
     --ink-soft: #cdc5b8;
-    --ink-muted: #9a9184;
-    /* Measured against the note paper (#17150f), not the app background: this
-       token is used for word counts and canvas labels, which live on the paper.
-       4.71:1 leaves room under --ink-muted (5.87:1) so the step still reads. */
-    --ink-faint: #8a8074;
+    /* Dark floor is `--bg-raised` (#1c1a16), the lightest dark surface. The
+       previous #8a8074 measured 4.48 there — under AA by 0.02. */
+    --ink-muted: #9a9184; /* worst 5.59 */
+    --ink-faint: #8d8377; /* worst 4.67 — information, must stay AA */
+    --ink-ghost: #6f675c; /* worst 3.12 — decoration and disabled only */
 
     --line: rgba(255, 250, 240, 0.1);
     --line-strong: rgba(255, 250, 240, 0.2);
@@ -402,7 +406,7 @@ a {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--ink-faint);
+  background: var(--ink-ghost);
 }
 
 .dot--ok {
@@ -1163,7 +1167,7 @@ button.stat:hover {
   height: 34px;
   border-radius: var(--radius-sm);
   background: var(--bg-sunken);
-  color: var(--ink-faint);
+  color: var(--ink-ghost);
 }
 
 .attachment-row__name {
@@ -2578,7 +2582,7 @@ button.stat:hover {
 }
 
 .breadcrumb__sep {
-  color: var(--ink-faint);
+  color: var(--ink-ghost);
   margin: 0 4px;
 }
 
@@ -2889,7 +2893,7 @@ button.stat:hover {
   gap: 1px;
   padding: 2px;
   border-radius: var(--radius-sm);
-  color: var(--ink-faint);
+  color: var(--ink-ghost);
   background: transparent;
   transition: opacity 120ms ease;
   opacity: 0.55;
@@ -3006,7 +3010,7 @@ button.stat:hover {
 .note-prose ul[data-type='taskList'] li[data-checked='true'] > div {
   color: var(--ink-muted);
   text-decoration: line-through;
-  text-decoration-color: var(--ink-faint);
+  text-decoration-color: var(--ink-ghost);
 }
 
 .note-prose blockquote {
