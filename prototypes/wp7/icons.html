@@ -281,6 +281,86 @@
         color: var(--faint);
       }
 
+      .ctxwrap {
+        display: grid;
+        grid-template-columns: 1fr 1.4fr;
+        gap: 16px;
+      }
+      @media (max-width: 820px) {
+        .ctxwrap {
+          grid-template-columns: 1fr;
+        }
+      }
+      .ctxcard {
+        background: var(--raised);
+        border: 1px solid var(--line-soft);
+        border-radius: 11px;
+        overflow: hidden;
+      }
+      .ctxlabel {
+        font-family: var(--mono);
+        font-size: 9.5px;
+        color: var(--ghost);
+        padding: 9px 12px;
+        border-bottom: 1px solid var(--line-soft);
+      }
+      .ctxbody {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        background: var(--sunken);
+        min-height: 96px;
+      }
+      #railctx {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        justify-content: center;
+      }
+      #taskctx {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        align-items: center;
+        width: 100%;
+      }
+      .railbox {
+        width: 88px;
+        padding: 12px 0;
+        border-radius: 10px;
+        background: #191a1d;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+      }
+      .railbox img {
+        border-radius: 22%;
+      }
+      .railbox .ghostitem {
+        width: 26px;
+        height: 26px;
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.08);
+      }
+      .taskbar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 14px;
+        border-radius: 10px;
+        background: #191a1d;
+      }
+      .taskbar img {
+        border-radius: 18%;
+      }
+      .taskbar .other {
+        width: 32px;
+        height: 32px;
+        border-radius: 6px;
+        background: rgba(255, 255, 255, 0.1);
+      }
       .sizecheck {
         display: flex;
         align-items: center;
@@ -352,6 +432,26 @@
 
       <h2>在真实尺寸下并排看</h2>
       <div class="sizecheck" id="sizecheck"></div>
+
+      <h2>语境预览</h2>
+      <p class="sub">
+        图标不会单独出现。左边是 rail 的 30×30 位置，右边是 Windows 任务栏里的 32px 位置
+        （两侧是中性占位，用来判断它会不会被"读成别的应用"）。
+      </p>
+      <div class="ctxwrap">
+        <div class="ctxcard">
+          <div class="ctxlabel">Rail · 30×30</div>
+          <div class="ctxbody">
+            <div id="railctx"></div>
+          </div>
+        </div>
+        <div class="ctxcard">
+          <div class="ctxlabel">Windows 任务栏 · 32px</div>
+          <div class="ctxbody">
+            <div id="taskctx"></div>
+          </div>
+        </div>
+      </div>
 
       <h2>评估矩阵</h2>
       <table>
@@ -581,6 +681,25 @@
               <img src="icons/${strategy === 'small' ? ic.small : ic.file}" width="32" height="32" alt="">
               <img src="icons/${strategy === 'small' ? ic.small : ic.file}" width="16" height="16" alt="">
               <span>32 / 16<br>${strategy === 'small' ? '小图' : '等比'}</span>
+            </div>`,
+          ).join('');
+
+          // Rail and taskbar context: the icon never appears alone.
+          const pick = (ic) => (strategy === 'small' && size <= 32 ? ic.small : ic.file);
+          document.getElementById('railctx').innerHTML = ICONS.map(
+            (ic) => `
+            <div class="railbox" title="${ic.name}">
+              <img src="icons/${pick(ic)}" width="30" height="30" alt="">
+              <span class="ghostitem"></span>
+              <span class="ghostitem"></span>
+            </div>`,
+          ).join('');
+          document.getElementById('taskctx').innerHTML = ICONS.map(
+            (ic) => `
+            <div class="taskbar">
+              <span class="other"></span>
+              <img src="icons/${pick(ic)}" width="32" height="32" alt="${ic.name}">
+              <span class="other"></span>
             </div>`,
           ).join('');
 

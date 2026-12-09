@@ -470,8 +470,8 @@
 
       <h2><span class="num">04</span>2×2：四种组合</h2>
       <p class="sub">
-        高度和圆角是两条独立的轴。你可以只统一高度（B），只改圆角（C），或两个都改（D）。
-        每一格都是可交付的完整方案，不存在"必须一起改"。
+        高度和圆角是两条独立的轴：<b>A</b> 现状 · <b>B</b> 只改圆角 · <b>C</b> 只统一高度 ·
+        <b>D</b> 两个都改。每一格都是可交付的完整方案，不存在"必须一起改"。
       </p>
       <div class="matrix">
         <div class="quad quad--now">
@@ -484,19 +484,19 @@
         </div>
 
         <div class="quad">
-          <h4>B · 只统一高度 <span class="tag">30px + pill</span></h4>
-          <p class="why">改动最小，解决"高低不平"；形状混淆仍在。</p>
+          <h4>B · 只改圆角 <span class="tag">37px + 8px</span></h4>
+          <p class="why">形状语义解决，但高低仍不平。不推荐单独使用。</p>
           <div class="row">
-            <span class="b pill h30 b--primary">存为笔记</span>
+            <span class="b rect h37 b--primary">存为笔记</span>
             <span class="i" style="border-radius: 8px">⋯</span>
           </div>
         </div>
 
         <div class="quad">
-          <h4>C · 只改圆角 <span class="tag">37px + 8px</span></h4>
-          <p class="why">形状语义解决，但高低仍不平。不推荐单独使用。</p>
+          <h4>C · 只统一高度 <span class="tag">30px + pill</span></h4>
+          <p class="why">改动最小，解决"高低不平"；形状混淆仍在。</p>
           <div class="row">
-            <span class="b rect h37 b--primary">存为笔记</span>
+            <span class="b pill h30 b--primary">存为笔记</span>
             <span class="i" style="border-radius: 8px">⋯</span>
           </div>
         </div>
@@ -555,6 +555,81 @@
           <td class="k">焦点环</td>
           <td>8px 圆角下 2px 外描边</td>
           <td class="yes">低：需确认不被父容器裁切</td>
+        </tr>
+      </table>
+
+      <h2><span class="num">07</span>两个决定各自的工程范围</h2>
+      <p class="sub">这是"为什么必须分开答"的实际依据——两者影响的东西完全不同。</p>
+      <table>
+        <tr>
+          <th>项</th>
+          <th>统一高度（30px）</th>
+          <th>圆角改 8px</th>
+        </tr>
+        <tr>
+          <td class="k">改的规则</td>
+          <td><code>.btn</code> 加 <code>height</code> + <code>padding: 0 12px</code>（1 条）</td>
+          <td><code>border-radius</code>（1 条，但作用于 50 处调用）</td>
+        </tr>
+        <tr>
+          <td class="k">布局是否重排</td>
+          <td class="yes">否，只收缩 7px 高度</td>
+          <td class="yes">否，形状不占位</td>
+        </tr>
+        <tr>
+          <td class="k">截图基线</td>
+          <td class="no">局部失效（含按钮的截图）</td>
+          <td class="no">全部失效（所有含按钮的界面）</td>
+        </tr>
+        <tr>
+          <td class="k">e2e 断言</td>
+          <td>可能有高度断言需要更新</td>
+          <td class="yes">不受影响（不断言圆角）</td>
+        </tr>
+        <tr>
+          <td class="k">可回滚</td>
+          <td class="yes">是，改回一条规则</td>
+          <td class="yes">是，但基线要重新采一次</td>
+        </tr>
+        <tr>
+          <td class="k">解决什么</td>
+          <td>按钮与图标按钮 7px 高低差</td>
+          <td>按钮与 chip 同形，形状不表达"可点"</td>
+        </tr>
+      </table>
+
+      <h2><span class="num">08</span>pill 应该保留在哪些组件</h2>
+      <p class="sub">即使选了 8px，pill 也不是全部消失——它只是从"控件"退到"状态"。</p>
+      <table>
+        <tr>
+          <th>组件</th>
+          <th>形态</th>
+          <th>理由</th>
+        </tr>
+        <tr>
+          <td class="k">按钮 / 图标按钮 / 输入 / 选择器 / 树项 / 菜单项</td>
+          <td class="yes">8px</td>
+          <td>可点击的控件用矩形</td>
+        </tr>
+        <tr>
+          <td class="k">chip / badge / 状态标签</td>
+          <td class="yes">pill</td>
+          <td>只读状态，pill 表达"这是一个标记"</td>
+        </tr>
+        <tr>
+          <td class="k">开关轨道（switch）</td>
+          <td class="yes">pill</td>
+          <td>轨道本身是滑动路径，不是按钮</td>
+        </tr>
+        <tr>
+          <td class="k">头像 / 圆形计数</td>
+          <td class="yes">50%</td>
+          <td>圆形是内容，不是控件</td>
+        </tr>
+        <tr>
+          <td class="k">分段控件</td>
+          <td class="no">必须矩形</td>
+          <td>相邻两段若都是 pill，圆角相切会断成两个按钮</td>
         </tr>
       </table>
 

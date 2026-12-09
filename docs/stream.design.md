@@ -931,8 +931,11 @@ Global ──选择模块──▶ Workspace ──F──▶ Focus ──⇧F�
 ### 9.4 Library — 结构、知识、空间感
 
 - **布局**：索引（空间）240 + 画布 `1fr`；**检查器默认不占布局**，`⌘I` 打开为浮层。
-- **图谱**：SVG，`viewBox` 固定坐标 + `preserveAspectRatio="xMidYMid meet"`（**不能用 `none`**，
-  会把圆形拉成椭圆——原型踩到过）。节点半径与标签字号在图坐标内定义。
+- **图谱**：**当前不存在**（工程确认 Library 没有图谱组件、没有 SVG、没有 viewBox）。
+  以下是**未来图谱功能的设计约束**，不是对现有组件的修复：
+  若将来实现，用固定 `viewBox` + `preserveAspectRatio="xMidYMid meet"`（**不能用 `none`**，
+  会把圆形拉成椭圆——原型踩到过）；节点半径与标签字号在图坐标内定义。
+  是否要做图谱属于产品决策，未定。
 - **列表视图**：表格；列宽固定；行高 40px。
 - **详情**：浮层抽屉 320，从右侧滑入；不挤压画布。
 - **Immersive**：图谱全屏，HUD 退到左下角（视图切换 + 计数 + `Esc` 提示）。
@@ -1181,6 +1184,7 @@ G 依赖 B 的快捷键基础设施。
 | `prototypes/wp7/icons.html`         | 图标比较页（尺寸/底色切换 + 像素级放大）                                         |
 | `docs/WP7_HANDOFF_2026-12-09.md`    | 第 3 轮工程交接（含设计侧已修订的歧义）                                          |
 | `docs/WP7_HANDOFF_2026-12-09_R4.md` | 第 4 轮工程交接（一致性审计、工程契约对齐）                                      |
+| `docs/WP7_HANDOFF_2026-12-09_R5.md` | 第 5 轮工程交接（工程事实核对、搜索展示规范）                                    |
 | `prototypes/wp7/controls.html`      | 控件对比：高度梯度、对齐、pill vs 8px、2×2 决策矩阵                              |
 | `docs/WP7_FINAL_REPORT.md`          | 上一轮最终汇报                                                                   |
 

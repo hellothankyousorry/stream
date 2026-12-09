@@ -1534,7 +1534,19 @@
         color: var(--accent);
         opacity: 0.75;
       }
+      .palette__mark {
+        background: none;
+        color: var(--accent);
+        font-weight: 600;
+        box-shadow: inset 0 -1px 0 var(--accent);
+      }
+      .palette__item--bare {
+        padding-top: 6px;
+        padding-bottom: 6px;
+      }
       .palette__badge {
+        white-space: nowrap;
+        flex: none;
         font-size: 9.5px;
         padding: 1px 6px;
         border-radius: 4px;
@@ -2835,6 +2847,27 @@
           return html;
         }
 
+        // Highlight only where the match actually is. A title-only hit still returns a
+        // body snippet (the store centres it on the first match, or takes the first 70
+        // characters when there is none), so highlighting it would claim a match that
+        // is not there.
+        function hl(text, needle) {
+          const safe = esc(text);
+          if (!needle) return safe;
+          const at = safe.toLowerCase().indexOf(esc(needle).toLowerCase());
+          if (at === -1) return safe;
+          const len = esc(needle).length;
+          return (
+            safe.slice(0, at) +
+            '<mark class="palette__mark">' +
+            safe.slice(at, at + len) +
+            '</mark>' +
+            safe.slice(at + len)
+          );
+        }
+
+        const MATCH_LABEL = { title: '标题', body: '正文', both: '标题+正文' };
+
         function esc(s) {
           return String(s).replace(
             /[&<>"']/g,
@@ -3144,30 +3177,43 @@
           }
 
           if (key.length >= 1) {
-            const notes = NOTES.filter((n) => n.title.toLowerCase().includes(key)).map((n) => ({
-              kind: 'content',
-              label: n.title,
-              hint: '笔记',
-              matchedIn: '标题',
-              snippet: n.body.replace(/<[^>]+>/g, ' ').slice(0, 46) + '…',
-              run: () => {
-                go('notes');
-                state.selected.notes = n.id;
-                render();
-              },
-            }));
-            const arts = ENTRIES.filter((e) => e.title.toLowerCase().includes(key)).map((e) => ({
-              kind: 'content',
-              label: e.title,
-              hint: '阅读',
-              matchedIn: '正文',
-              snippet: e.summary,
-              run: () => {
-                go('worlds');
-                state.selected.worlds = e.id;
-                render();
-              },
-            }));
+            const plain = (n) => n.body.replace(/<[^>]+>/g, ' ');
+            const notes = NOTES.filter(
+              (n) => n.title.toLowerCase().includes(key) || plain(n).toLowerCase().includes(key),
+            ).map((n) => {
+              const inTitle = n.title.toLowerCase().includes(key);
+              const inBody = plain(n).toLowerCase().includes(key);
+              return {
+                kind: 'content',
+                label: n.title,
+                hint: '笔记',
+                matchedIn: inTitle && inBody ? 'both' : inTitle ? 'title' : 'body',
+                snippet: plain(n).trim().slice(0, 46) + '…',
+                run: () => {
+                  go('notes');
+                  state.selected.notes = n.id;
+                  render();
+                },
+              };
+            });
+            const arts = ENTRIES.filter(
+              (e) => e.title.toLowerCase().includes(key) || e.summary.toLowerCase().includes(key),
+            ).map((e) => {
+              const inTitle = e.title.toLowerCase().includes(key);
+              const inBody = e.summary.toLowerCase().includes(key);
+              return {
+                kind: 'content',
+                label: e.title,
+                hint: '阅读',
+                matchedIn: inTitle && inBody ? 'both' : inTitle ? 'title' : 'body',
+                snippet: e.summary,
+                run: () => {
+                  go('worlds');
+                  state.selected.worlds = e.id;
+                  render();
+                },
+              };
+            });
             const hits = notes.concat(arts);
             if (hits.length) {
               rows.push({ header: '内容', em: 'C2 · 标题 + 正文' });
@@ -3252,15 +3298,22 @@
             }
             const i = paletteRows.indexOf(r);
             if (r.kind === 'content') {
-              // Mirrors SearchHit: the snippet explains why this row matched, and the
-              // badge says whether the match is in the title or the body.
-              html += `<button class="palette__item palette__item--content${i === state.sel ? ' is-sel' : ''}" data-i="${i}"
+              // Mirrors SearchHit. The badge names where the match is; the snippet is
+              // highlighted only when the body actually matched.
+              const inTitle = r.matchedIn === 'title' || r.matchedIn === 'both';
+              const inBody = r.matchedIn === 'body' || r.matchedIn === 'both';
+              const snip = r.snippet ? hl(r.snippet, inBody ? q.trim() : '') : '';
+              html += `<button class="palette__item palette__item--content${
+                r.snippet ? '' : ' palette__item--bare'
+              }${i === state.sel ? ' is-sel' : ''}" data-i="${i}"
           id="pal-opt-${i}" role="option" aria-selected="${i === state.sel}">
           <span class="palette__hit">
-            <span class="palette__hit-t">${r.label}</span>
-            <span class="palette__hit-s">${r.snippet || ''}</span>
+            <span class="palette__hit-t">${inTitle ? hl(r.label, q.trim()) : esc(r.label)}</span>
+            ${r.snippet ? `<span class="palette__hit-s">${snip}</span>` : ''}
           </span>
-          <span class="k"><span class="palette__badge">${r.matchedIn}</span></span></button>`;
+          <span class="k"><span class="palette__badge">${
+            MATCH_LABEL[r.matchedIn] || r.matchedIn
+          }</span></span></button>`;
             } else {
               html += `<button class="palette__item${i === state.sel ? ' is-sel' : ''}" data-i="${i}"
           id="pal-opt-${i}" role="option" aria-selected="${i === state.sel}">
