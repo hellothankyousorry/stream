@@ -6,7 +6,7 @@ import { createSqlJsDriver } from './driver/sqljs.js';
 import type { SqlDriver } from './driver/types.js';
 import { migrate, schemaVersion } from './migrate.js';
 import { SqlStore } from './store.js';
-import { tableSpec } from './schema.js';
+import { MIGRATIONS, tableSpec } from './schema.js';
 import { applyOp } from './apply.js';
 
 const require = createRequire(import.meta.url);
@@ -49,13 +49,12 @@ describe.each(FACTORIES)('storage on $name', ({ open }) => {
     driver = await open();
     expect(schemaVersion(driver)).toBe(0);
     const first = migrate(driver);
+    const expected = MIGRATIONS.map((entry) => `${entry.version}_${entry.name}`);
     expect(first.from).toBe(0);
-    expect(first.to).toBe(3);
-    expect(first.applied).toEqual([
-      '1_baseline',
-      '2_association-uniqueness',
-      '3_world-article-state',
-    ]);
+    // Derived from the migration list rather than hardcoded, so adding a
+    // migration cannot leave this test asserting yesterday's schema.
+    expect(first.to).toBe(MIGRATIONS.at(-1)?.version);
+    expect(first.applied).toEqual(expected);
 
     const second = migrate(driver);
     expect(second.applied).toEqual([]);

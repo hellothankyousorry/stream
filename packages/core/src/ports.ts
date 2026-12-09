@@ -26,6 +26,30 @@ export interface NoteEntry {
   note: Note;
 }
 
+/**
+ * One search result.
+ *
+ * `matchedIn` exists because the palette has to be honest about *why* a row is
+ * there: a title-only match and a body match are different promises to the user.
+ */
+export interface SearchHit {
+  nodeId: string;
+  title: string;
+  /** A window of the body around the first match, already trimmed. */
+  snippet: string;
+  score: number;
+  matchedIn: 'title' | 'body' | 'both';
+}
+
+/**
+ * How much content search this build can honestly claim.
+ *
+ * Defined by the design spec (WP7_COMMAND_PALETTE §8) so the palette can label
+ * its result group without knowing how search is implemented. C0 = commands
+ * only, C1 = titles, C2 = full text with snippets, C3 = C2 plus filters.
+ */
+export type SearchCapability = 'C0' | 'C1' | 'C2' | 'C3';
+
 /** A whiteboard: its own `canvas` node plus the editable document behind it. */
 export interface CanvasEntry {
   node: Node;
@@ -105,6 +129,17 @@ export interface StreamStore {
   createNote(input: CreateNoteInput): Promise<NoteEntry>;
   listNotes(): Promise<NoteEntry[]>;
   updateNote(nodeId: string, patch: { title?: string; text?: string }): Promise<void>;
+
+  /**
+   * Full-text search over note titles and bodies.
+   *
+   * Backed by a derived, local-only index: it is rebuilt from the notes each
+   * device already has, so it never travels over sync and can be dropped at any
+   * time. Empty query returns no hits rather than everything.
+   */
+  searchNotes(query: string, options?: { limit?: number }): Promise<SearchHit[]>;
+  /** Rebuilds the derived index from scratch. Returns how many notes it covered. */
+  rebuildSearchIndex(): Promise<number>;
 
   /**
    * Creates a whiteboard as its own `canvas` node plus a `canvases` row.

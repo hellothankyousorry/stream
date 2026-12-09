@@ -639,8 +639,26 @@ CREATE TABLE IF NOT EXISTS article_states (
 CREATE INDEX IF NOT EXISTS article_states_pair ON article_states(source_id, external_id);
 `;
 
+/**
+ * Derived, local-only index for note search.
+ *
+ * Deliberately **not** in `TABLE_SPECS`: this is not an entity. It is never
+ * written to the op log, never synced, never encrypted into a batch. Every
+ * device rebuilds it from the notes it already has, which is why it can be
+ * dropped and recreated at any time without losing user data.
+ */
+const MIGRATION_4 = `
+CREATE TABLE IF NOT EXISTS note_search (
+  node_id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+`;
+
 export const MIGRATIONS: { version: number; name: string; sql: string }[] = [
   { version: 1, name: 'baseline', sql: MIGRATION_1 },
   { version: 2, name: 'association-uniqueness', sql: MIGRATION_2 },
   { version: 3, name: 'world-article-state', sql: MIGRATION_3 },
+  { version: 4, name: 'note-search-index', sql: MIGRATION_4 },
 ];

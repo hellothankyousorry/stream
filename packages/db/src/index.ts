@@ -12,5 +12,5 @@ export type { SqlDriver, SqlParam } from './driver/types.js';
 export { asBoolean, asNumber, asString } from './driver/types.js';
 export { applyOp } from './apply.js';
 export { migrate, schemaVersion } from './migrate.js';
-export { SqlStore, type SqlStoreOptions } from './store.js';
+export { SqlStore, SEARCH_CAPABILITY, type SqlStoreOptions } from './store.js';
 export { MIGRATIONS, TABLE_SPECS, tableSpec } from './schema.js';
