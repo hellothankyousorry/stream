@@ -130,20 +130,29 @@ Defender 判为可疑并拒绝读取，处理方式是**不落盘做流式哈希
   基线变动和桌面端改动混进同一个提交，出问题时无法二分。
 - 记为独立任务（见第 7 节），触发条件：下一次依赖复核，或 vitest 5 稳定后。
 
-### 2.4 笔记编辑器依赖（2026-12，本工作包新增）
+### 2.4 笔记编辑器依赖（CodeMirror 6，**已被 ADR-0028 取代**）
 
-Notes 第一阶段把 `textarea` 换成 CodeMirror 6，并接入 KaTeX 做数学公式行内渲染（ADR-0024）。
-这些依赖只进 Web 产物（`apps/web`），不进桌面 Rust 侧，也不改变同步/加密的供应链。
+> **状态：已移除（WP6-C2b，2026-12-09）。** Notes 第一阶段把 `textarea` 换成 CodeMirror 6；
+> WP6-C1 又把编辑表面换成 Tiptap + `@tiptap/markdown`（ADR-0028），CodeMirror 的
+> `notes/editor.tsx`、`notes/math.ts` 成为无人引用的孤儿模块。C2b 删除了这两个模块、下表全部
+> 8 个依赖，以及 `styles.css` 里 90 行失效规则（`.note-editor` / `.cm-*` / `.editor__*`）。
+> 保留本节是因为"为什么当初选它、为什么后来换掉"仍值得读；**下面这张表不再是当前依赖**。
 
-| 依赖                                | 用途                             | 许可证 | 维护状态 | 退出策略                                             |
-| ----------------------------------- | -------------------------------- | ------ | -------- | ---------------------------------------------------- |
-| `@codemirror/state` / `view`        | 编辑器状态与视图内核             | MIT    | 活跃     | 源码即纯文本，换内核只删 `notes/editor.tsx`          |
-| `@codemirror/language` / `commands` | 语法树、bracketMatching、快捷键  | MIT    | 活跃     | 同上                                                 |
-| `@codemirror/lang-markdown`         | Markdown 增量解析与高亮          | MIT    | 活跃     | 同上                                                 |
-| `@codemirror/language-data`         | 代码块按 fence 语言高亮          | MIT    | 活跃     | 语言包是**动态 import**，不进主包，可按需裁剪        |
-| `@codemirror/autocomplete`          | `[[Title]]` 内部链接补全         | MIT    | 活跃     | 补全逻辑在 `notes/links.ts`，纯函数可独立测试        |
-| `@lezer/highlight`                  | 高亮样式（`lang-markdown` 传递） | MIT    | 活跃     | 传递依赖                                             |
-| `katex` 0.19                        | `$…$`/`$$…$$` 行内数学渲染       | MIT    | 活跃     | 只做"读得懂"级排版，可换 MathJax（同步渲染配置更重） |
+当时的取舍（2026-12）：只进 Web 产物（`apps/web`），不进桌面 Rust 侧，也不改变同步/加密的供应链。
+
+| 依赖（已移除）                      | 当时的用途                       | 许可证 | 退出策略                                      |
+| ----------------------------------- | -------------------------------- | ------ | --------------------------------------------- |
+| `@codemirror/state` / `view`        | 编辑器状态与视图内核             | MIT    | 源码即纯文本，换内核只删 `notes/editor.tsx`   |
+| `@codemirror/language` / `commands` | 语法树、bracketMatching、快捷键  | MIT    | 同上                                          |
+| `@codemirror/lang-markdown`         | Markdown 增量解析与高亮          | MIT    | 同上                                          |
+| `@codemirror/language-data`         | 代码块按 fence 语言高亮          | MIT    | 语言包是**动态 import**，不进主包             |
+| `@codemirror/autocomplete`          | `[[Title]]` 内部链接补全         | MIT    | 补全逻辑在 `notes/links.ts`，纯函数可独立测试 |
+| `@lezer/highlight`                  | 高亮样式（`lang-markdown` 传递） | MIT    | 传递依赖                                      |
+| `katex`                             | `$…$`/`$$…$$` 行内数学渲染       | MIT    | 仍在用，现由 Tiptap 数学扩展驱动              |
+
+**退出策略被验证了**：当时写的"换内核只删 `notes/editor.tsx`"确实成立——C2b 删除后，
+`tsc`、484 项测试、14 项 E2E 全绿，没有一行业务代码需要改。这是"编辑表面与存储格式分离"
+这个决定最实在的回报。
 
 **为什么是 CodeMirror 6 而不是 ProseMirror/Tiptap/Milkdown**：这些是 WYSIWYG 路线，以**私有
 JSON 文档树**为存储（见 ADR-0024 与 §3.1）。Markdown 作为规范存储要求正文永远是纯文本，
