@@ -12,8 +12,9 @@
         --sunken: #efece6;
         --ink: #1b1917;
         --soft: #4b4641;
-        --muted: #6b645c;
-        --faint: #8a8278;
+        --muted: #635d57;
+        --faint: #726960;
+        --ghost: #8a8278;
         --line: rgba(24, 22, 19, 0.1);
         --line-strong: rgba(24, 22, 19, 0.18);
         --accent: #2b5fd9;
@@ -46,7 +47,8 @@
           --ink: #f2ede4;
           --soft: #cdc5b8;
           --muted: #9a9184;
-          --faint: #6f675c;
+          --faint: #8d8377;
+          --ghost: #6f675c;
           --line: rgba(255, 250, 240, 0.1);
           --line-strong: rgba(255, 250, 240, 0.2);
           --accent: #8fb2ff;
@@ -187,6 +189,347 @@
       .rail__mini:hover {
         background: rgba(255, 255, 255, 0.08);
         color: var(--rail-strong);
+      }
+
+      /* AI sits in its own group: a capability, not a fifth environment. */
+      .rail__divider {
+        width: 22px;
+        height: 1px;
+        background: rgba(255, 255, 255, 0.12);
+        margin: 2px 0;
+        flex: none;
+      }
+      .rail__items--ai {
+        margin-top: 0;
+      }
+      .rail__item--ai.is-active {
+        background: var(--accent-soft);
+        color: var(--accent);
+      }
+      .rail__minis {
+        display: flex;
+        gap: 3px;
+        justify-content: center;
+        flex-wrap: nowrap;
+        padding-top: 2px;
+      }
+      .rail__minis .rail__mini {
+        min-width: 0;
+        padding: 2px 5px;
+        font-size: 9.5px;
+        line-height: 1.2;
+      }
+      .rail__foot {
+        gap: 6px;
+      }
+
+      /* ---------------- AI companion dock ---------------- */
+      .shell {
+        --ai-w: 0px;
+      }
+      .shell[data-ai='dock'] {
+        --ai-w: 384px;
+      }
+      .ai-dock {
+        flex: none;
+        width: var(--ai-w);
+        border-left: 1px solid var(--line);
+        background: var(--raised);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        transition: width 240ms cubic-bezier(0.2, 0.7, 0.2, 1);
+      }
+      .shell[data-mode='focus'] .ai-dock,
+      .shell[data-mode='immersive'] .ai-dock {
+        width: 0;
+        border-left: none;
+      }
+      .ai-dock__inner {
+        width: 384px;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+      }
+      .ai-head {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 11px 12px;
+        border-bottom: 1px solid var(--line);
+        flex: none;
+      }
+      .ai-head__t {
+        font-size: 12.5px;
+        font-weight: 600;
+      }
+      .ai-scope {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        height: 22px;
+        padding: 0 8px;
+        border-radius: 999px;
+        border: 1px solid var(--line-strong);
+        font-size: 10.5px;
+        color: var(--muted);
+        background: var(--bg);
+      }
+      .ai-scope:hover {
+        color: var(--ink);
+        border-color: var(--accent);
+      }
+      .ai-scope__dot {
+        width: 4px;
+        height: 4px;
+        border-radius: 50%;
+        background: var(--accent);
+      }
+      .ai-thread {
+        flex: 1;
+        overflow-y: auto;
+        padding: 14px 14px 6px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        min-height: 0;
+      }
+      .ai-msg {
+        font-size: 12.8px;
+        line-height: 1.65;
+      }
+      .ai-msg--user {
+        align-self: flex-end;
+        max-width: 88%;
+        background: var(--accent-soft);
+        color: var(--ink);
+        padding: 8px 11px;
+        border-radius: 11px 11px 3px 11px;
+      }
+      .ai-msg--ai {
+        color: var(--soft);
+      }
+      .ai-msg--ai p {
+        margin: 0 0 0.6em;
+      }
+      .ai-msg--ai p:last-child {
+        margin-bottom: 0;
+      }
+      .ai-note {
+        margin-top: 10px;
+        padding: 9px 11px;
+        border: 1px solid var(--line-strong);
+        border-radius: 9px;
+        background: var(--bg);
+        font-size: 11.5px;
+        color: var(--muted);
+      }
+      .ai-proposal {
+        margin-top: 10px;
+        border: 1px solid var(--accent);
+        border-radius: 10px;
+        overflow: hidden;
+      }
+      .ai-proposal__head {
+        padding: 7px 10px;
+        background: var(--accent-soft);
+        color: var(--accent);
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+      .ai-proposal__body {
+        padding: 9px 10px;
+        font-size: 12px;
+        color: var(--ink);
+        background: var(--bg);
+      }
+      .ai-proposal__acts {
+        display: flex;
+        gap: 6px;
+        padding: 8px 10px;
+        border-top: 1px solid var(--line);
+        background: var(--bg);
+      }
+      .ai-compose {
+        flex: none;
+        border-top: 1px solid var(--line);
+        padding: 10px 12px 12px;
+      }
+      .ai-compose textarea {
+        width: 100%;
+        min-height: 54px;
+        resize: none;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        background: var(--bg);
+        color: var(--ink);
+        padding: 8px 10px;
+        font: inherit;
+        font-size: 12.5px;
+        line-height: 1.6;
+        outline: none;
+      }
+      .ai-compose textarea:focus {
+        border-color: var(--line-strong);
+      }
+      .ai-compose__foot {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 7px;
+      }
+      .ai-empty {
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.7;
+      }
+      .ai-empty b {
+        color: var(--ink);
+        font-weight: 500;
+      }
+
+      /* ---------------- AI workspace ---------------- */
+      .ai-ws {
+        position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: var(--rail-w);
+        background: var(--bg);
+        z-index: 70;
+        display: none;
+        flex-direction: column;
+      }
+      .shell[data-ai='workspace'] .ai-ws {
+        display: flex;
+      }
+      .shell[data-mode='immersive'] .ai-ws,
+      .shell[data-mode='focus'] .ai-ws {
+        left: 14px;
+      }
+      .ai-ws__bar {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        height: 46px;
+        padding: 0 14px;
+        border-bottom: 1px solid var(--line);
+        background: var(--bg);
+      }
+      .ai-ws__body {
+        flex: 1;
+        overflow-y: auto;
+        min-height: 0;
+      }
+      .ai-ws__col {
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 32px 32px 24px;
+      }
+      .ai-ws__compose {
+        flex: none;
+        border-top: 1px solid var(--line);
+        padding: 12px 0 20px;
+      }
+      .ai-ws__compose .inner {
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 0 32px;
+      }
+      .ai-ws__compose textarea {
+        width: 100%;
+        min-height: 72px;
+        resize: none;
+        border: 1px solid var(--line);
+        border-radius: 11px;
+        background: var(--raised);
+        color: var(--ink);
+        padding: 12px 14px;
+        font: inherit;
+        font-size: 13.5px;
+        line-height: 1.65;
+        outline: none;
+      }
+      .ai-ws__compose textarea:focus {
+        border-color: var(--line-strong);
+      }
+      .ai-ws .ai-msg {
+        font-size: 13.5px;
+      }
+      .ai-ws .ai-msg--ai {
+        color: var(--ink);
+      }
+
+      /* ---------------- settings ---------------- */
+      .settings {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 40px 32px 80px;
+      }
+      .settings h2 {
+        font-family: var(--serif);
+        font-size: 24px;
+        font-weight: 600;
+        margin: 0 0 6px;
+      }
+      .settings__lead {
+        color: var(--muted);
+        font-size: 12.5px;
+        margin: 0 0 26px;
+        max-width: 60ch;
+      }
+      .set-group {
+        border-top: 1px solid var(--line);
+        padding: 16px 0;
+      }
+      .set-group__t {
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--faint);
+        margin-bottom: 10px;
+      }
+      .set-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 7px 0;
+        font-size: 13px;
+      }
+      .set-row__k {
+        flex: 1;
+        color: var(--ink);
+      }
+      .set-row__d {
+        display: block;
+        font-size: 11.5px;
+        color: var(--muted);
+        margin-top: 2px;
+      }
+      .set-row__v {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .set-seg {
+        display: inline-flex;
+        border: 1px solid var(--line-strong);
+        border-radius: 8px;
+        overflow: hidden;
+      }
+      .set-seg button {
+        height: 26px;
+        padding: 0 11px;
+        font-size: 11.5px;
+        color: var(--muted);
+      }
+      .set-seg button.is-on {
+        background: var(--accent-soft);
+        color: var(--accent);
       }
 
       /* focus: rail collapses to an edge strip, expands on hover */
@@ -1047,6 +1390,67 @@
       .palette__input::placeholder {
         color: var(--faint);
       }
+
+      /* Context bar: the palette must say which module it is acting on. */
+      .palette__ctx {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 6px 16px;
+        border-bottom: 1px solid var(--line);
+        background: var(--sunken);
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .palette__ctx b {
+        color: var(--ink);
+        font-weight: 500;
+      }
+      .palette__sect {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 10px 10px 4px;
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--faint);
+      }
+      .palette__sect em {
+        font-style: normal;
+        letter-spacing: 0;
+        text-transform: none;
+        font-weight: 400;
+        color: var(--ghost);
+      }
+      .palette__loading {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 12px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .palette__spin {
+        width: 11px;
+        height: 11px;
+        border-radius: 50%;
+        border: 1.5px solid var(--line-strong);
+        border-top-color: var(--accent);
+        animation: spin 700ms linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      .palette__note {
+        padding: 8px 12px 12px;
+        font-size: 11px;
+        color: var(--faint);
+        line-height: 1.6;
+      }
       .palette__list {
         max-height: 320px;
         overflow-y: auto;
@@ -1256,10 +1660,16 @@
 
       <nav class="rail" aria-label="主导航" id="rail">
         <div class="rail__mark" aria-hidden="true">S</div>
-        <div class="rail__items" id="railItems"></div>
+        <div class="rail__items" id="railEnvs"></div>
+        <div class="rail__divider" aria-hidden="true"></div>
+        <div class="rail__items rail__items--ai" id="railAi"></div>
         <div class="rail__foot">
-          <button class="rail__mini" id="btnPalette" title="命令面板 ⌘K">⌘K</button>
-          <button class="rail__mini" id="btnHelp" title="快捷键 ?">?</button>
+          <div class="rail__items" id="railSys"></div>
+          <div class="rail__minis">
+            <button class="rail__mini" id="btnPalette" title="命令面板 ⌘K">⌘K</button>
+            <button class="rail__mini" id="btnHelp" title="快捷键 ?">?</button>
+            <button class="rail__mini" id="btnLang" title="语言">EN</button>
+          </div>
         </div>
       </nav>
 
@@ -1268,6 +1678,21 @@
       <aside class="inspector" id="inspector" data-open="false">
         <div class="inspector__inner" id="inspectorInner"></div>
       </aside>
+
+      <!-- AI companion: the default shape. Same thread as the workspace. -->
+      <aside class="ai-dock" id="aiDock" aria-label="AI 伴随面板">
+        <div class="ai-dock__inner" id="aiDockInner"></div>
+      </aside>
+
+      <!-- AI workspace: the expanded shape. It covers the stage but never unmounts it,
+           so module / object / scroll position / mode all survive the round trip. -->
+      <section class="ai-ws" id="aiWs" aria-label="AI 工作区">
+        <div class="ai-ws__bar" id="aiWsBar"></div>
+        <div class="ai-ws__body" id="aiWsBody"></div>
+        <div class="ai-ws__compose">
+          <div class="inner" id="aiWsCompose"></div>
+        </div>
+      </section>
 
       <!-- These two live inside .shell so the [data-mode] rules can reach them. -->
       <div class="backchip" id="backchip">
@@ -1292,15 +1717,22 @@
       <input
         class="palette__input"
         id="paletteInput"
-        placeholder="搜索命令、模块或笔记…"
+        placeholder="输入命令，或搜索内容…"
         autocomplete="off"
         spellcheck="false"
+        role="combobox"
+        aria-expanded="true"
+        aria-controls="paletteList"
+        aria-autocomplete="list"
       />
-      <div class="palette__list" id="paletteList"></div>
+      <div class="palette__ctx" id="paletteCtx"></div>
+      <div class="palette__list" id="paletteList" role="listbox"></div>
       <div class="palette__foot">
         <span><span class="kbd">↑</span><span class="kbd">↓</span> 移动</span>
         <span><span class="kbd">↵</span> 执行</span>
         <span><span class="kbd">esc</span> 关闭</span>
+        <span class="spacer"></span>
+        <span id="paletteCount"></span>
       </div>
     </div>
 
@@ -1406,20 +1838,44 @@
           ],
         };
 
+        // group: 'env' = 内容环境（4 个一组）, 'ai' = 跨环境能力入口, 'sys' = 系统入口
         const MODULES = [
           {
             id: 'home',
             label: '首页',
+            group: 'env',
             icon: 'M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z',
           },
-          { id: 'notes', label: '笔记', icon: 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7' },
+          {
+            id: 'notes',
+            label: '笔记',
+            group: 'env',
+            icon: 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7',
+          },
           {
             id: 'worlds',
             label: '世界',
+            group: 'env',
             icon: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM3.5 12h17M12 3.5c2.6 2.4 2.6 14.6 0 17M12 3.5c-2.6 2.4-2.6 14.6 0 17',
           },
-          { id: 'library', label: '书房', icon: 'M4 4h6v16H4zM14 4h6v16h-6z' },
+          { id: 'library', label: '书房', group: 'env', icon: 'M4 4h6v16H4zM14 4h6v16h-6z' },
+          {
+            id: 'ai',
+            label: 'AI',
+            group: 'ai',
+            icon: 'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z',
+          },
+          {
+            id: 'settings',
+            label: '设置',
+            group: 'sys',
+            icon: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 13.5a7.6 7.6 0 0 0 0-3l1.6-1.2-1.8-3.1-1.9.8a7.6 7.6 0 0 0-2.6-1.5L14.4 3h-3.6l-.3 2.5a7.6 7.6 0 0 0-2.6 1.5l-1.9-.8L4.2 9.3l1.6 1.2a7.6 7.6 0 0 0 0 3l-1.6 1.2 1.8 3.1 1.9-.8a7.6 7.6 0 0 0 2.6 1.5l.3 2.5h3.6l.3-2.5a7.6 7.6 0 0 0 2.6-1.5l1.9.8 1.8-3.1z',
+          },
         ];
+
+        const ENVS = MODULES.filter((m) => m.group === 'env');
+        const AI_MOD = MODULES.find((m) => m.group === 'ai');
+        const SYS_MOD = MODULES.find((m) => m.group === 'sys');
 
         /* ----------------------------------------------------------------- state */
         const KEY = 'stream.wp7.prototype.v1';
@@ -1430,13 +1886,24 @@
             notes: 'workspace',
             worlds: 'workspace',
             library: 'workspace',
+            settings: 'workspace',
           },
-          sb: { home: false, notes: true, worlds: true, library: true },
+          sb: { home: false, notes: true, worlds: true, library: true, settings: false },
           selected: { notes: 'n1', worlds: 'w1', library: 'root' },
           sourcesOpen: true,
           inspectorOpen: false,
           paletteOpen: false,
           sel: 0,
+          // AI is one system with two shapes: the companion dock and the workspace.
+          // Both render `thread`; expanding never resets it.
+          ai: {
+            open: false,
+            expanded: false,
+            scope: 'object', // object | list | module  —— 扩大范围必须用户显式选择
+            thread: [],
+            pending: null,
+            busy: false,
+          },
         };
         try {
           const saved = JSON.parse(localStorage.getItem(KEY) || '{}');
@@ -1521,6 +1988,9 @@
           stage.dataset.surface =
             m === 'notes' || (m === 'worlds' && mode !== 'workspace') ? 'paper' : 'default';
 
+          // AI has three shapes: off / dock / workspace. Only one is visible at a time.
+          shell.dataset.ai = !state.ai.open ? 'off' : state.ai.expanded ? 'workspace' : 'dock';
+
           renderRail();
           if (m === 'home') {
             sidebar.innerHTML = '';
@@ -1541,22 +2011,39 @@
             stage.innerHTML = libraryHTML();
             bindLibrary();
           }
+          if (m === 'settings') {
+            sidebar.innerHTML = '';
+            stage.innerHTML = settingsHTML();
+            bindSettings();
+          }
           renderInspector();
-          $('backLabel').textContent = MODULES.find((x) => x.id === m).label;
+          renderAi();
+          $('backLabel').textContent = (MODULES.find((x) => x.id === m) || { label: '' }).label;
           $('modechip').innerHTML = '专注模式 · <span class="kbd">Esc</span> 退出';
         }
 
         function renderRail() {
-          $('railItems').innerHTML = MODULES.map(
-            (x, i) => `
-      <button class="rail__item${state.module === x.id ? ' is-active' : ''}" data-mod="${x.id}"
-        aria-current="${state.module === x.id ? 'page' : 'false'}" title="${x.label} (${i + 1})">
-        ${ic(x.icon, 18)}<span class="rail__label">${x.label}</span>
-      </button>`,
-          ).join('');
-          $('railItems')
+          const item = (m, i) => `
+      <button class="rail__item${state.module === m.id ? ' is-active' : ''}" data-mod="${m.id}"
+        aria-current="${state.module === m.id ? 'page' : 'false'}" title="${m.label}${i != null ? ' (' + (i + 1) + ')' : ''}">
+        ${ic(m.icon, 18)}<span class="rail__label">${m.label}</span>
+      </button>`;
+
+          // 四个内容环境是一组；AI 是独立的能力入口，不是第五个环境。
+          $('railEnvs').innerHTML = ENVS.map((m, i) => item(m, i)).join('');
+
+          $('railAi').innerHTML = `
+      <button class="rail__item rail__item--ai${state.ai.open ? ' is-active' : ''}"
+        data-ai-toggle aria-pressed="${state.ai.open}" title="AI 伴随面板 (⌘J)">
+        ${ic(AI_MOD.icon, 18)}<span class="rail__label">AI</span>
+      </button>`;
+
+          $('railSys').innerHTML = item(SYS_MOD);
+
+          document
             .querySelectorAll('[data-mod]')
             .forEach((b) => b.addEventListener('click', () => go(b.dataset.mod)));
+          document.querySelector('[data-ai-toggle]').addEventListener('click', toggleAi);
         }
 
         /* ------------------------------------------------------------------ home */
@@ -1587,7 +2074,7 @@
           ${NOTES.slice(0, 3)
             .map(
               (n) => `<button class="mini-row" data-note="${n.id}">
-            <span style="color:var(--faint)">${ic('M6 3h9l4 4v14H6z', 14)}</span>
+            <span style="color:var(--ghost)">${ic('M6 3h9l4 4v14H6z', 14)}</span>
             <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${n.title}</span>
             <span class="badge">${n.meta.split(' · ')[1] || ''}</span></button>`,
             )
@@ -1599,7 +2086,7 @@
           ${ENTRIES.slice(0, 2)
             .map(
               (e) => `<button class="mini-row" data-entry="${e.id}">
-            <span style="color:var(--faint)">${ic('M4 5h16v14H4z', 14)}</span>
+            <span style="color:var(--ghost)">${ic('M4 5h16v14H4z', 14)}</span>
             <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${e.title}</span>
             <span class="badge">${e.time}</span></button>`,
             )
@@ -1975,6 +2462,310 @@
             .addEventListener('click', () => act('inspector'));
         }
 
+        /* ------------------------------------------------------------ settings */
+        function settingsHTML() {
+          return `
+    <div class="settings">
+      <h2>设置</h2>
+      <p class="settings__lead">系统管理入口。这里放的是「这个环境怎么运转」，不是内容——内容只属于四个环境。</p>
+
+      <div class="set-group">
+        <div class="set-group__t">外观</div>
+        <div class="set-row">
+          <span class="set-row__k">主题<span class="set-row__d">当前跟随系统（prefers-color-scheme）</span></span>
+          <span class="set-seg">
+            <button class="is-on">跟随系统</button><button>浅色</button><button>深色</button>
+          </span>
+        </div>
+        <div class="set-row">
+          <span class="set-row__k">界面密度<span class="set-row__d">只影响间距，不影响字号与行宽</span></span>
+          <span class="set-seg"><button class="is-on">标准</button><button>紧凑</button></span>
+        </div>
+      </div>
+
+      <div class="set-group">
+        <div class="set-group__t">语言</div>
+        <div class="set-row">
+          <span class="set-row__k">界面语言<span class="set-row__d">术语保留英文原词，不硬译</span></span>
+          <span class="set-seg"><button class="is-on">简体中文</button><button>English</button></span>
+        </div>
+      </div>
+
+      <div class="set-group">
+        <div class="set-group__t">AI</div>
+        <div class="set-row">
+          <span class="set-row__k">启用 AI<span class="set-row__d">关闭后不影响读写与整理</span></span>
+          <span class="set-seg"><button class="is-on">开</button><button>关</button></span>
+        </div>
+        <div class="set-row">
+          <span class="set-row__k">默认形态<span class="set-row__d">两种形态是同一个系统，共享对话与上下文</span></span>
+          <span class="set-seg"><button class="is-on">伴随面板</button><button>工作区</button></span>
+        </div>
+        <div class="set-row">
+          <span class="set-row__k">默认读取范围<span class="set-row__d">扩大范围总是逐次确认</span></span>
+          <span class="set-seg"><button class="is-on">当前对象</button><button>当前列表</button></span>
+        </div>
+      </div>
+
+      <div class="set-group">
+        <div class="set-group__t">数据</div>
+        <div class="set-row">
+          <span class="set-row__k">存储<span class="set-row__d">本机 SQLite · 设备密钥在系统钥匙串</span></span>
+          <span class="set-row__v mono">本地优先</span>
+        </div>
+        <div class="set-row">
+          <span class="set-row__k">导出<span class="set-row__d">Markdown 是无损格式，随时可带走</span></span>
+          <button class="btn">导出全部</button>
+        </div>
+      </div>
+
+      <p class="hint" style="margin-top:22px">原型：这里的开关不保存，也不连接真实设置。</p>
+    </div>`;
+        }
+
+        function bindSettings() {
+          stage.querySelectorAll('.set-seg button').forEach((b) =>
+            b.addEventListener('click', () => {
+              b.parentElement
+                .querySelectorAll('button')
+                .forEach((x) => x.classList.remove('is-on'));
+              b.classList.add('is-on');
+              toast('原型：设置不持久化');
+            }),
+          );
+        }
+
+        /* ------------------------------------------------------------------ AI */
+        function aiContext() {
+          const m = state.module;
+          if (m === 'notes') {
+            const n = NOTES.find((x) => x.id === state.selected.notes);
+            return { kind: '笔记', title: n ? n.title || '无标题' : '未选中' };
+          }
+          if (m === 'worlds') {
+            const e = ENTRIES.find((x) => x.id === state.selected.worlds);
+            return { kind: '阅读', title: e ? e.title : '未选中' };
+          }
+          if (m === 'library') {
+            const s = SPACES.find((x) => x.id === state.selected.library);
+            return { kind: '空间', title: s ? s.title : '根' };
+          }
+          if (m === 'settings') return { kind: '设置', title: '设置' };
+          return { kind: '首页', title: '首页' };
+        }
+
+        // Home/Settings have no object, so "首页：首页" would read as a bug.
+        function ctxLabel(ctx) {
+          return ctx.kind === ctx.title ? ctx.kind : `${ctx.kind}：${ctx.title}`;
+        }
+
+        const SCOPE_LABEL = { object: '当前对象', list: '当前列表', module: '整个模块' };
+        const SCOPE_NEXT = { object: 'list', list: 'module', module: 'object' };
+
+        function msgHTML(msg, i) {
+          if (msg.role === 'user') {
+            return `<div class="ai-msg ai-msg--user">${esc(msg.text)}</div>`;
+          }
+          let html = `<div class="ai-msg ai-msg--ai">${msg.html || ''}`;
+          if (msg.note) html += `<div class="ai-note">${msg.note}</div>`;
+          if (msg.proposal) {
+            const p = msg.proposal;
+            html += `
+        <div class="ai-proposal">
+          <div class="ai-proposal__head">待确认的修改 · ${p.count} 处</div>
+          <div class="ai-proposal__body">${p.summary}</div>
+          <div class="ai-proposal__acts">
+            <button class="btn btn--primary" data-ai-apply="${i}"${p.done ? ' disabled' : ''}>${
+              p.done ? '已应用' : '应用'
+            }</button>
+            <button class="btn btn--ghost" data-ai-dismiss="${i}"${p.done ? ' disabled' : ''}>放弃</button>
+            ${p.done ? '<button class="btn btn--ghost" data-ai-undo="' + i + '">撤销</button>' : ''}
+          </div>
+        </div>`;
+          }
+          html += `</div>`;
+          return html;
+        }
+
+        function esc(s) {
+          return String(s).replace(
+            /[&<>"']/g,
+            (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+          );
+        }
+
+        function threadHTML(ctx) {
+          if (!state.ai.thread.length) {
+            return `
+      <div class="ai-empty">
+        <p><b>${ctxLabel(ctx)}</b></p>
+        <p>默认只读这一条。要读整个列表或整个模块，需要你点上面的范围按钮明确选择。</p>
+        <p>任何写入都会先给你看一遍，再等你确认；确认后仍可撤销。</p>
+      </div>`;
+          }
+          return state.ai.thread.map(msgHTML).join('');
+        }
+
+        function composeHTML(id, ctx, big) {
+          return `
+      <textarea id="${id}" placeholder="问它关于「${ctx.title}」的事…"></textarea>
+      <div class="ai-compose__foot">
+        <span class="hint">读：${SCOPE_LABEL[state.ai.scope]} · 写：逐次确认</span>
+        <span class="spacer"></span>
+        <button class="btn btn--primary" data-ai-send="${id}">发送</button>
+      </div>`;
+        }
+
+        function renderAi() {
+          const ctx = aiContext();
+          const scopeBtn = `
+      <button class="ai-scope" data-ai-scope title="读取范围（点击扩大，需明确选择）">
+        <span class="ai-scope__dot"></span>${SCOPE_LABEL[state.ai.scope]}
+      </button>`;
+
+          $('aiDockInner').innerHTML = `
+      <div class="ai-head">
+        <span class="ai-head__t">AI</span>
+        ${scopeBtn}
+        <span class="spacer"></span>
+        <button class="icon-btn" data-ai-expand title="展开为工作区">${ic(ICONS.expand, 15)}</button>
+        <button class="icon-btn" data-ai-close title="关闭 ⌘J">${ic(ICONS.close, 15)}</button>
+      </div>
+      <div class="ai-thread" id="aiThread">${threadHTML(ctx)}</div>
+      <div class="ai-compose">${composeHTML('aiInput', ctx, false)}</div>`;
+
+          $('aiWsBar').innerHTML = `
+      <button class="icon-btn" data-ai-collapse title="收起为伴随面板">${ic(ICONS.arrowLeft, 16)}</button>
+      <span class="ai-head__t">AI 工作区</span>
+      <span class="ai-scope"><span class="ai-scope__dot"></span>${esc(ctxLabel(ctx))}</span>
+      <span class="spacer"></span>
+      <span class="hint">${SCOPE_LABEL[state.ai.scope]} · 写操作需确认</span>
+      <button class="icon-btn" data-ai-close title="关闭 ⌘J">${ic(ICONS.close, 15)}</button>`;
+
+          $('aiWsBody').innerHTML = `<div class="ai-ws__col">${threadHTML(ctx)}</div>`;
+          $('aiWsCompose').innerHTML = composeHTML('aiWsInput', ctx, true);
+
+          // Only the visible shape may be reachable. Without this, the collapsed
+          // dock keeps duplicate focusable nodes for the same thread.
+          const dockLive = state.ai.open && !state.ai.expanded;
+          const wsLive = state.ai.open && state.ai.expanded;
+          $('aiDock').toggleAttribute('inert', !dockLive);
+          $('aiWs').toggleAttribute('inert', !wsLive);
+
+          bindAi();
+        }
+
+        function bindAi() {
+          document.querySelectorAll('[data-ai-scope]').forEach((b) =>
+            b.addEventListener('click', () => {
+              const from = state.ai.scope;
+              state.ai.scope = SCOPE_NEXT[from];
+              renderAi();
+              toast(`读取范围：${SCOPE_LABEL[from]} → ${SCOPE_LABEL[state.ai.scope]}`);
+            }),
+          );
+          document
+            .querySelectorAll('[data-ai-expand]')
+            .forEach((b) => b.addEventListener('click', () => setAi('workspace')));
+          document
+            .querySelectorAll('[data-ai-collapse]')
+            .forEach((b) => b.addEventListener('click', () => setAi('dock')));
+          document
+            .querySelectorAll('[data-ai-close]')
+            .forEach((b) => b.addEventListener('click', () => setAi('off')));
+          document.querySelectorAll('[data-ai-send]').forEach((b) =>
+            b.addEventListener('click', () => {
+              const input = $(b.dataset.aiSend);
+              if (input) sendAi(input.value);
+            }),
+          );
+          ['aiInput', 'aiWsInput'].forEach((id) => {
+            const el = $(id);
+            if (!el) return;
+            el.addEventListener('keydown', (e) => {
+              if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                e.preventDefault();
+                sendAi(el.value);
+              }
+            });
+          });
+          document
+            .querySelectorAll('[data-ai-apply]')
+            .forEach((b) =>
+              b.addEventListener('click', () => resolveProposal(+b.dataset.aiApply, true)),
+            );
+          document
+            .querySelectorAll('[data-ai-dismiss]')
+            .forEach((b) =>
+              b.addEventListener('click', () => resolveProposal(+b.dataset.aiDismiss, false)),
+            );
+          document.querySelectorAll('[data-ai-undo]').forEach((b) =>
+            b.addEventListener('click', () => {
+              const m = state.ai.thread[+b.dataset.aiUndo];
+              if (m && m.proposal) m.proposal.done = false;
+              renderAi();
+              toast('已撤销');
+            }),
+          );
+        }
+
+        function setAi(shape) {
+          // Never call render() here: re-rendering the stage would reset scroll
+          // position and re-mount the module, which the spec forbids.
+          state.ai.open = shape !== 'off';
+          state.ai.expanded = shape === 'workspace';
+          shell.dataset.ai = shape;
+          renderAi();
+          renderRail();
+        }
+
+        function toggleAi() {
+          setAi(state.ai.open ? 'off' : 'dock');
+        }
+
+        function sendAi(text) {
+          const q = (text || '').trim();
+          if (!q) return;
+          const ctx = aiContext();
+          state.ai.thread.push({ role: 'user', text: q });
+
+          const wantsWrite = /整理|归类|重写|改成|加一个|移到|删除/.test(q);
+          if (wantsWrite) {
+            state.ai.thread.push({
+              role: 'ai',
+              html: `<p>我按「${SCOPE_LABEL[state.ai.scope]}」的范围看过了。下面这条修改会写入内容，所以先给你看一遍。</p>`,
+              proposal: {
+                count: 1,
+                summary: `把「${esc(ctx.title)}」的 3 条要点合并成 1 段摘要，原文保留在下方引用块。`,
+                done: false,
+              },
+            });
+          } else {
+            state.ai.thread.push({
+              role: 'ai',
+              html: `<p>这是关于「${esc(ctx.title)}」的回答示例。原型里没有真实模型，只验证交互：范围、引用、写入确认与撤销。</p>`,
+              note: `读取范围：${SCOPE_LABEL[state.ai.scope]} · 未上传任何内容`,
+            });
+          }
+          renderAi();
+          const t = $('aiThread');
+          if (t) t.scrollTop = t.scrollHeight;
+          const w = $('aiWsBody');
+          if (w) w.scrollTop = w.scrollHeight;
+        }
+
+        function resolveProposal(i, apply) {
+          const m = state.ai.thread[i];
+          if (!m || !m.proposal) return;
+          m.proposal.done = apply;
+          if (apply) {
+            m.proposal.summary +=
+              ' <span style="color:var(--accent)">（已应用到草稿，可撤销）</span>';
+          }
+          renderAi();
+          toast(apply ? '已应用 · 可撤销（原型不写入真实数据）' : '已放弃');
+        }
+
         /* --------------------------------------------------------------- actions */
         function act(name) {
           switch (name) {
@@ -2005,6 +2796,14 @@
             case 'palette':
               openPalette();
               break;
+            case 'ai-scope': {
+              const from = state.ai.scope;
+              state.ai.scope = SCOPE_NEXT[from];
+              if (!state.ai.open) setAi('dock');
+              else renderAi();
+              toast(`读取范围：${SCOPE_LABEL[from]} → ${SCOPE_LABEL[state.ai.scope]}`);
+              break;
+            }
           }
         }
 
@@ -2023,55 +2822,123 @@
         }
 
         /* --------------------------------------------------------------- palette */
+        // `only` = 该命令只在这个模块有意义；没有 only 就是全局命令。
         const COMMANDS = [
           { g: '前往', label: '首页', hint: '1', run: () => go('home') },
           { g: '前往', label: '笔记', hint: '2', run: () => go('notes') },
           { g: '前往', label: '世界', hint: '3', run: () => go('worlds') },
           { g: '前往', label: '书房', hint: '4', run: () => go('library') },
+          { g: '前往', label: '设置', hint: '⌘,', run: () => go('settings') },
+          { g: 'AI', label: '打开 / 关闭 AI 伴随面板', hint: '⌘J', run: toggleAi },
+          { g: 'AI', label: '展开为 AI 工作区', hint: '', run: () => setAi('workspace') },
+          { g: 'AI', label: '扩大 AI 读取范围', hint: '', run: () => act('ai-scope') },
           { g: '视图', label: '切换侧栏', hint: '⌘\\', run: toggleSidebar },
           { g: '视图', label: '切换检查器', hint: '⌘I', run: () => act('inspector') },
           { g: '视图', label: '专注模式', hint: 'F', run: () => act('focus') },
           { g: '视图', label: '沉浸模式', hint: '⇧F', run: () => act('immersive') },
-          { g: '视图', label: '收起 / 展开来源面板', hint: '', run: () => act('sources') },
-          { g: '动作', label: '新建笔记', hint: '⌘N', run: newNote },
+          {
+            g: '当前模块',
+            label: '收起 / 展开来源',
+            hint: '',
+            only: 'worlds',
+            run: () => act('sources'),
+          },
+          { g: '当前模块', label: '新建笔记', hint: '⌘N', only: 'notes', run: newNote },
+          {
+            g: '当前模块',
+            label: '切换阅读模式',
+            hint: '',
+            only: 'notes',
+            run: () => act('focus'),
+          },
+          {
+            g: '当前模块',
+            label: '全屏图谱',
+            hint: '⇧F',
+            only: 'library',
+            run: () => act('immersive'),
+          },
           { g: '动作', label: '导出为 Markdown', hint: '', run: () => toast('原型不执行导出') },
         ];
 
-        function paletteItems(q) {
-          const items = COMMANDS.slice();
-          if (q) {
-            NOTES.filter((n) => n.title.toLowerCase().includes(q.toLowerCase()))
-              .slice(0, 3)
-              .forEach((n) =>
-                items.push({
-                  g: '笔记',
-                  label: n.title,
-                  hint: '',
-                  run: () => {
-                    go('notes');
-                    state.selected.notes = n.id;
-                    render();
-                  },
-                }),
-              );
-            ENTRIES.filter((e) => e.title.toLowerCase().includes(q.toLowerCase()))
-              .slice(0, 3)
-              .forEach((e) =>
-                items.push({
-                  g: '阅读',
-                  label: e.title,
-                  hint: '',
-                  run: () => {
-                    go('worlds');
-                    state.selected.worlds = e.id;
-                    render();
-                  },
-                }),
-              );
+        const RECENT = ['新建笔记', '打开 / 关闭 AI 伴随面板', '专注模式'];
+
+        function toRow(c) {
+          return { label: c.label, hint: c.hint, run: c.run };
+        }
+
+        function paletteModel(q) {
+          const rows = [];
+          const key = q.trim().toLowerCase();
+
+          if (!key) {
+            rows.push({ header: '最近' });
+            RECENT.forEach((label) => {
+              const c = COMMANDS.find((x) => x.label === label);
+              if (c) rows.push(toRow(c));
+            });
+            const ctxCmds = COMMANDS.filter((c) => c.only === state.module);
+            if (ctxCmds.length) {
+              rows.push({ header: '在当前模块', em: MODULE_LABEL(state.module) });
+              ctxCmds.forEach((c) => rows.push(toRow(c)));
+            }
+            rows.push({ header: '全局' });
+            COMMANDS.filter((c) => !c.only).forEach((c) => rows.push(toRow(c)));
+            return rows;
           }
-          return items.filter(
-            (i) => !q || i.label.toLowerCase().includes(q.toLowerCase()) || i.g.includes(q),
+
+          const cmds = COMMANDS.filter(
+            (c) => (!c.only || c.only === state.module) && c.label.toLowerCase().includes(key),
           );
+          if (cmds.length) {
+            rows.push({ header: '命令' });
+            cmds.forEach((c) => rows.push(toRow(c)));
+          }
+
+          if (key.length >= 1) {
+            const notes = NOTES.filter((n) => n.title.toLowerCase().includes(key)).map((n) => ({
+              label: n.title,
+              hint: '笔记',
+              run: () => {
+                go('notes');
+                state.selected.notes = n.id;
+                render();
+              },
+            }));
+            const arts = ENTRIES.filter((e) => e.title.toLowerCase().includes(key)).map((e) => ({
+              label: e.title,
+              hint: '阅读',
+              run: () => {
+                go('worlds');
+                state.selected.worlds = e.id;
+                render();
+              },
+            }));
+            const hits = notes.concat(arts);
+            if (hits.length) {
+              rows.push({ header: '内容', em: '原型数据 · 全文搜索尚未实现' });
+              hits.forEach((h) => rows.push(h));
+            }
+          }
+          return rows;
+        }
+
+        function MODULE_LABEL(id) {
+          const m = MODULES.find((x) => x.id === id);
+          return m ? m.label : id;
+        }
+
+        function paletteContextHTML() {
+          const ctx = aiContext();
+          const extra =
+            ctx.kind === ctx.title
+              ? ''
+              : `
+      <span aria-hidden>·</span>
+      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:34ch">${esc(ctx.title)}</span>`;
+          return `在 <b>${MODULE_LABEL(state.module)}</b>${extra}
+      <span class="spacer"></span>
+      <span style="color:var(--faint)">⌘K 命令 · 输入即搜索</span>`;
         }
 
         function openPalette() {
@@ -2081,6 +2948,7 @@
           $('scrim').classList.add('is-open');
           $('palette').classList.add('is-open');
           $('paletteInput').value = '';
+          $('paletteCtx').innerHTML = paletteContextHTML();
           drawPalette('');
           setTimeout(() => $('paletteInput').focus(), 30);
         }
@@ -2098,26 +2966,42 @@
         }
 
         let paletteRows = [];
+        let searchToken = 0;
+
         function drawPalette(q) {
-          paletteRows = paletteItems(q);
+          const model = paletteModel(q);
+          paletteRows = model.filter((r) => !r.header);
           if (state.sel >= paletteRows.length) state.sel = 0;
-          let html = '',
-            lastGroup = '';
-          paletteRows.forEach((it, i) => {
-            if (it.g !== lastGroup) {
-              html += `<div class="palette__group">${it.g}</div>`;
-              lastGroup = it.g;
+
+          let html = '';
+          model.forEach((r) => {
+            if (r.header) {
+              html += `<div class="palette__sect">${r.header}${
+                r.em ? `<em>${r.em}</em>` : ''
+              }</div>`;
+              return;
             }
-            html += `<button class="palette__item${i === state.sel ? ' is-sel' : ''}" data-i="${i}">
-        <span>${it.label}</span>${it.hint ? `<span class="k"><span class="kbd">${it.hint}</span></span>` : ''}</button>`;
+            const i = paletteRows.indexOf(r);
+            html += `<button class="palette__item${i === state.sel ? ' is-sel' : ''}" data-i="${i}"
+          role="option" aria-selected="${i === state.sel}">
+          <span>${r.label}</span>${
+            r.hint ? `<span class="k"><span class="kbd">${r.hint}</span></span>` : ''
+          }</button>`;
           });
-          $('paletteList').innerHTML = html || '<div class="palette__empty">没有匹配的命令</div>';
+
+          if (!paletteRows.length) {
+            html =
+              '<div class="palette__empty">没有匹配的命令或内容</div>' +
+              '<div class="palette__note">⌘K 同时检索命令与内容。若要找的是一段正文，' +
+              '本地全文搜索尚未实现——这里不会假装搜到了。</div>';
+          }
+
+          $('paletteList').innerHTML = html;
+          $('paletteCount').textContent = paletteRows.length ? `${paletteRows.length} 项` : '';
           $('paletteList')
             .querySelectorAll('[data-i]')
             .forEach((b) => {
-              b.addEventListener('click', () => {
-                runPalette(+b.dataset.i);
-              });
+              b.addEventListener('click', () => runPalette(+b.dataset.i));
               b.addEventListener('mousemove', () => {
                 state.sel = +b.dataset.i;
                 $('paletteList')
@@ -2125,6 +3009,24 @@
                   .forEach((el, k) => el.classList.toggle('is-sel', k === state.sel));
               });
             });
+        }
+
+        /* Search is async in production, so the loading state is part of the design.
+           The prototype fakes the latency to prove the state exists and is reachable. */
+        function drawPaletteAsync(q) {
+          if (!q.trim()) {
+            searchToken++;
+            drawPalette('');
+            return;
+          }
+          const token = ++searchToken;
+          $('paletteList').innerHTML =
+            '<div class="palette__loading"><span class="palette__spin"></span>正在检索命令与内容…</div>';
+          $('paletteCount').textContent = '';
+          setTimeout(() => {
+            if (token !== searchToken) return; // a newer keystroke won
+            drawPalette(q);
+          }, 320);
         }
 
         function runPalette(i) {
@@ -2151,8 +3053,17 @@
           }
           if (e.key === 'Escape') {
             e.preventDefault();
+            // 逐层关闭，顺序固定：浮层 → AI 工作区 → AI 伴随 → 检查器 → 沉浸 → 专注
             if (state.paletteOpen) return closePalette();
             if ($('sheet').classList.contains('is-open')) return closeSheet();
+            if (state.ai.open && state.ai.expanded) {
+              setAi('dock');
+              return toast('已收起为伴随面板');
+            }
+            if (state.ai.open) {
+              setAi('off');
+              return;
+            }
             if (state.inspectorOpen) {
               state.inspectorOpen = false;
               return render();
@@ -2196,9 +3107,18 @@
             e.preventDefault();
             return newNote();
           }
+          if (mod && e.key.toLowerCase() === 'j') {
+            e.preventDefault();
+            return toggleAi();
+          }
+          if (mod && e.key === ',') {
+            e.preventDefault();
+            return go('settings');
+          }
           if (inField) return;
           if (e.key >= '1' && e.key <= '4') {
-            return go(MODULES[+e.key - 1].id);
+            // Only the four environments get number keys; AI and Settings do not.
+            return go(ENVS[+e.key - 1].id);
           }
           if (e.key === 'f') {
             return act('focus');
@@ -2223,10 +3143,12 @@
 
         const SHORTCUTS = [
           ['命令面板', '⌘K'],
+          ['AI 伴随面板', '⌘J'],
+          ['设置', '⌘,'],
           ['切换侧栏', '⌘\\'],
           ['检查器', '⌘I'],
           ['新建笔记', '⌘N'],
-          ['模块 1–4', '1 2 3 4'],
+          ['环境 1–4', '1 2 3 4'],
           ['专注模式', 'F'],
           ['沉浸模式', '⇧F'],
           ['退出一层', 'Esc'],
@@ -2246,13 +3168,18 @@
 
         $('btnPalette').addEventListener('click', openPalette);
         $('btnHelp').addEventListener('click', openSheet);
+        $('btnLang').addEventListener('click', () => {
+          const b = $('btnLang');
+          b.textContent = b.textContent === 'EN' ? '中' : 'EN';
+          toast('原型：语言切换只改这个按钮');
+        });
         $('scrim').addEventListener('click', () => {
           closePalette();
           closeSheet();
         });
         $('paletteInput').addEventListener('input', (e) => {
           state.sel = 0;
-          drawPalette(e.target.value);
+          drawPaletteAsync(e.target.value);
         });
 
         const hotLeft = $('hotLeft'),

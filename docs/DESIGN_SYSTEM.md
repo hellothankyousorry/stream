@@ -3,6 +3,11 @@
 > **范围说明（2026-12）：** 本文件负责**视觉层**（色彩、字体、间距、基础组件）。
 > **空间结构、交互模式（Focus/Immersive）、图标系统与命令面板**已由
 > [`docs/stream.design.md`](./stream.design.md) 接管；两者冲突时以 `stream.design.md` 为准。
+>
+> **文字 token 的数值以 [`docs/WP7_TOKEN_DECISIONS.md`](./WP7_TOKEN_DECISIONS.md) 为准。**
+> 该文件按「所有实际表面取最差值」重新测量了 `--ink-muted` / `--ink-faint`，
+> 并新增了只用于装饰的 `--ink-ghost`。本文件下方的表格只解释用途，不重复数值，
+> 避免两处同时维护而漂移。
 
 > 本文档是 Stream 视觉语言与交互规范的**单一事实来源**。代码里的 token 与组件
 > 必须从这里找到依据；新增界面不得发明新的字体大小、颜色或间距。

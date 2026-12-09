@@ -11,8 +11,9 @@
         --sunken: #efece6;
         --ink: #1b1917;
         --soft: #4b4641;
-        --muted: #6b645c;
-        --faint: #8a8278;
+        --muted: #635d57;
+        --faint: #726960;
+        --ghost: #8a8278;
         --line: rgba(24, 22, 19, 0.12);
         --line-soft: rgba(24, 22, 19, 0.07);
         --accent: #2b5fd9;
@@ -389,9 +390,9 @@
       <section>
         <h2><span class="num">01</span>颜色与对比度</h2>
         <p class="sub">
-          对比度不是估算值，是逐项计算的 WCAG 2.1 结果。原先
-          <span class="mono">--ink-muted</span> 与
-          <span class="mono">--ink-faint</span> 在浅色下未达标，本版给出修正值（标记为「修正」）。
+          对比度不是估算值，是逐项计算的 WCAG 2.1 结果。数值按
+          <b>该文字可能落到的所有表面取最差值</b>：浅色最差面是 sunken（侧栏），深色最差面是
+          raised。完整矩阵与决策理由见 <span class="mono">docs/WP7_TOKEN_DECISIONS.md</span>。
         </p>
 
         <div class="grid2">
@@ -406,38 +407,43 @@
               <tr>
                 <td><span class="sw" style="background: #1b1917"></span>ink</td>
                 <td class="mono">#1b1917</td>
-                <td><span class="pass">16.10</span></td>
+                <td><span class="pass">14.87</span></td>
               </tr>
               <tr>
                 <td><span class="sw" style="background: #4b4641"></span>ink-soft</td>
                 <td class="mono">#4b4641</td>
-                <td><span class="pass">8.57</span></td>
+                <td><span class="pass">7.91</span></td>
               </tr>
               <tr>
-                <td><span class="sw" style="background: #6b645c"></span>ink-muted</td>
-                <td class="mono">#6b645c</td>
-                <td><span class="pass">5.35</span> <span class="fixed">修正</span></td>
+                <td><span class="sw" style="background: #635d57"></span>ink-muted</td>
+                <td class="mono">#635d57</td>
+                <td><span class="pass">5.51</span> <span class="fixed">信息文本</span></td>
               </tr>
               <tr>
-                <td><span class="sw" style="background: #8a8278"></span>ink-faint</td>
+                <td><span class="sw" style="background: #726960"></span>ink-faint</td>
+                <td class="mono">#726960</td>
+                <td><span class="pass">4.56</span> <span class="fixed">信息文本</span></td>
+              </tr>
+              <tr>
+                <td><span class="sw" style="background: #8a8278"></span>ink-ghost</td>
                 <td class="mono">#8a8278</td>
-                <td><span class="pass">3.48</span> <span class="fixed">修正</span></td>
+                <td><span class="pass">3.21</span> <span class="fixed">仅装饰</span></td>
               </tr>
               <tr>
                 <td><span class="sw" style="background: #2b5fd9"></span>accent</td>
                 <td class="mono">#2b5fd9</td>
-                <td><span class="pass">5.15</span></td>
+                <td><span class="pass">4.76</span></td>
               </tr>
               <tr>
                 <td><span class="sw" style="background: #a63a2c"></span>danger</td>
                 <td class="mono">#a63a2c</td>
-                <td><span class="pass">5.91</span></td>
+                <td><span class="pass">5.46</span></td>
               </tr>
             </table>
             <p style="font-size: 11.5px; color: var(--muted); margin: 12px 0 0">
-              修正前：muted <span class="mono">#7c746c</span> = 4.22（<span class="fail">FAIL</span
+              基线：muted <span class="mono">#7c746c</span> = 4.22（<span class="fail">FAIL</span
               >）；faint <span class="mono">#a49b91</span> = 2.51（<span class="fail">FAIL</span
-              >）。
+              >）。faint 承载字数、时间戳与来源，属信息文本，因此必须 AA，不能按装饰处理。
             </p>
           </div>
 
@@ -468,7 +474,7 @@
                 <td class="mono" style="border-color: rgba(255, 250, 240, 0.08)">#f2ede4</td>
                 <td style="border-color: rgba(255, 250, 240, 0.08)">
                   <span class="pass" style="background: rgba(143, 178, 255, 0.18); color: #c9dcff"
-                    >15.94</span
+                    >14.90</span
                   >
                 </td>
               </tr>
@@ -479,7 +485,7 @@
                 <td class="mono" style="border-color: rgba(255, 250, 240, 0.08)">#cdc5b8</td>
                 <td style="border-color: rgba(255, 250, 240, 0.08)">
                   <span class="pass" style="background: rgba(143, 178, 255, 0.18); color: #c9dcff"
-                    >10.86</span
+                    >10.15</span
                   >
                 </td>
               </tr>
@@ -490,18 +496,29 @@
                 <td class="mono" style="border-color: rgba(255, 250, 240, 0.08)">#9a9184</td>
                 <td style="border-color: rgba(255, 250, 240, 0.08)">
                   <span class="pass" style="background: rgba(143, 178, 255, 0.18); color: #c9dcff"
-                    >5.98</span
+                    >5.59</span
                   >
                 </td>
               </tr>
               <tr>
                 <td style="border-color: rgba(255, 250, 240, 0.08)">
-                  <span class="sw" style="background: #6f675c"></span>ink-faint
+                  <span class="sw" style="background: #8d8377"></span>ink-faint
+                </td>
+                <td class="mono" style="border-color: rgba(255, 250, 240, 0.08)">#8d8377</td>
+                <td style="border-color: rgba(255, 250, 240, 0.08)">
+                  <span class="pass" style="background: rgba(143, 178, 255, 0.18); color: #c9dcff"
+                    >4.67</span
+                  >
+                </td>
+              </tr>
+              <tr>
+                <td style="border-color: rgba(255, 250, 240, 0.08)">
+                  <span class="sw" style="background: #6f675c"></span>ink-ghost
                 </td>
                 <td class="mono" style="border-color: rgba(255, 250, 240, 0.08)">#6f675c</td>
                 <td style="border-color: rgba(255, 250, 240, 0.08)">
                   <span class="pass" style="background: rgba(143, 178, 255, 0.18); color: #c9dcff"
-                    >3.34</span
+                    >3.12</span
                   >
                 </td>
               </tr>
@@ -512,7 +529,7 @@
                 <td class="mono" style="border-color: rgba(255, 250, 240, 0.08)">#8fb2ff</td>
                 <td style="border-color: rgba(255, 250, 240, 0.08)">
                   <span class="pass" style="background: rgba(143, 178, 255, 0.18); color: #c9dcff"
-                    >8.83</span
+                    >8.26</span
                   >
                 </td>
               </tr>
@@ -523,13 +540,14 @@
                 <td class="mono" style="border-color: rgba(255, 250, 240, 0.08)">#e08272</td>
                 <td style="border-color: rgba(255, 250, 240, 0.08)">
                   <span class="pass" style="background: rgba(143, 178, 255, 0.18); color: #c9dcff"
-                    >6.73</span
+                    >6.29</span
                   >
                 </td>
               </tr>
             </table>
             <p style="font-size: 11.5px; color: rgba(255, 250, 240, 0.55); margin: 12px 0 0">
-              暗色全部达标，无需修正。
+              暗色下 faint 原为 <span class="mono">#6f675c</span>（3.34，不达 AA），已改为
+              <span class="mono">#8d8377</span>；旧值转作只用于装饰的 ghost。
             </p>
           </div>
         </div>
@@ -1265,6 +1283,178 @@
               density 0.9 · 画布优先 · 详情浮层
             </p>
           </div>
+        </div>
+      </section>
+
+      <!-- ============ 8 RAIL ============ -->
+      <section>
+        <h2><span class="num">08</span>导航架构（2026-12 修订）</h2>
+        <p class="sub">
+          原表述「rail 只回答哪个环境」会让 AI 只能以「第五个环境」挤进来，与产品立场冲突。修订后
+          rail 承担三类职责，靠分组与位置区分，不靠图标风格区分。
+        </p>
+
+        <div class="diagram">
+          <svg viewBox="0 0 660 348" role="img" aria-label="Rail 三分组架构">
+            <!-- rail -->
+            <rect x="0" y="0" width="96" height="348" rx="10" fill="#191a1d" />
+            <rect x="34" y="14" width="28" height="28" rx="9" fill="#2b5fd9" />
+            <text
+              x="48"
+              y="33"
+              font-size="14"
+              font-family="Georgia, serif"
+              fill="#fff"
+              text-anchor="middle"
+            >
+              S
+            </text>
+
+            <!-- env group -->
+            <g fill="#fffdf8" font-size="9" text-anchor="middle" font-family="sans-serif">
+              <rect x="14" y="56" width="68" height="30" rx="8" fill="rgba(255,255,255,.12)" />
+              <text x="48" y="75" fill="#fffdf8">首页</text>
+              <rect x="14" y="90" width="68" height="30" rx="8" fill="none" />
+              <text x="48" y="109" fill="rgba(255,252,246,.62)">笔记</text>
+              <rect x="14" y="124" width="68" height="30" rx="8" fill="none" />
+              <text x="48" y="143" fill="rgba(255,252,246,.62)">世界</text>
+              <rect x="14" y="158" width="68" height="30" rx="8" fill="none" />
+              <text x="48" y="177" fill="rgba(255,252,246,.62)">书房</text>
+            </g>
+
+            <!-- divider -->
+            <line
+              x1="37"
+              y1="198"
+              x2="59"
+              y2="198"
+              stroke="rgba(255,255,255,.22)"
+              stroke-width="1"
+            />
+
+            <!-- AI group -->
+            <rect x="14" y="208" width="68" height="30" rx="8" fill="rgba(43,95,217,.28)" />
+            <text
+              x="48"
+              y="227"
+              font-size="9"
+              text-anchor="middle"
+              fill="#8fb2ff"
+              font-family="sans-serif"
+            >
+              AI
+            </text>
+
+            <!-- minis + settings -->
+            <g
+              font-size="7"
+              text-anchor="middle"
+              font-family="monospace"
+              fill="rgba(255,252,246,.62)"
+            >
+              <rect
+                x="16"
+                y="268"
+                width="20"
+                height="14"
+                rx="7"
+                fill="none"
+                stroke="rgba(255,255,255,.16)"
+              />
+              <text x="26" y="278">⌘K</text>
+              <rect
+                x="38"
+                y="268"
+                width="14"
+                height="14"
+                rx="7"
+                fill="none"
+                stroke="rgba(255,255,255,.16)"
+              />
+              <text x="45" y="278">?</text>
+              <rect
+                x="55"
+                y="268"
+                width="20"
+                height="14"
+                rx="7"
+                fill="none"
+                stroke="rgba(255,255,255,.16)"
+              />
+              <text x="65" y="278">EN</text>
+            </g>
+            <rect x="14" y="288" width="68" height="30" rx="8" fill="none" />
+            <text
+              x="48"
+              y="307"
+              font-size="9"
+              text-anchor="middle"
+              fill="rgba(255,252,246,.62)"
+              font-family="sans-serif"
+            >
+              设置
+            </text>
+
+            <!-- annotations -->
+            <g font-size="10" font-family="sans-serif">
+              <line x1="100" y1="71" x2="132" y2="71" stroke="#8a8278" />
+              <text x="140" y="68" fill="#1b1917">内容环境 × 4（一组）</text>
+              <text x="140" y="82" fill="#6b645c" font-size="9">
+                点击切换模块 · 数字键 1–4 直达
+              </text>
+
+              <line x1="100" y1="198" x2="132" y2="198" stroke="#8a8278" />
+              <text x="140" y="186" fill="#1b1917">分隔线（22px）</text>
+              <text x="140" y="200" fill="#6b645c" font-size="9">
+                分组必须可见：线 + 间距 + 激活态差异
+              </text>
+
+              <line x1="100" y1="223" x2="132" y2="223" stroke="#2b5fd9" />
+              <text x="140" y="234" fill="#24509f">跨环境能力（独立成组）</text>
+              <text x="140" y="248" fill="#6b645c" font-size="9">
+                ⌘J 开关伴随面板 · 不切换模块 · 不是第五个环境
+              </text>
+
+              <line x1="100" y1="303" x2="132" y2="303" stroke="#8a8278" />
+              <text x="140" y="300" fill="#1b1917">系统入口</text>
+              <text x="140" y="314" fill="#6b645c" font-size="9">
+                ⌘, 打开设置 · 替换内容区，与四个环境同级
+              </text>
+            </g>
+
+            <!-- right note -->
+            <text x="440" y="68" font-size="10" fill="#8a8278" font-family="monospace">BEFORE</text>
+            <text x="440" y="86" font-size="11" fill="#1b1917" font-family="sans-serif">
+              7 项平铺：首页 / 笔记 / 世界 /
+            </text>
+            <text x="440" y="102" font-size="11" fill="#1b1917" font-family="sans-serif">
+              书房 / AI / 连接器 / 同步
+            </text>
+            <text x="440" y="124" font-size="9.5" fill="#a63a2c" font-family="sans-serif">
+              问题：AI 与环境混在一起，「同步」
+            </text>
+            <text x="440" y="138" font-size="9.5" fill="#a63a2c" font-family="sans-serif">
+              与「连接器」是设置而非目的地。
+            </text>
+
+            <text x="440" y="180" font-size="10" fill="#24509f" font-family="monospace">AFTER</text>
+            <text x="440" y="198" font-size="11" fill="#1b1917" font-family="sans-serif">
+              4 环境 + 1 能力 + 1 系统
+            </text>
+            <text x="440" y="220" font-size="9.5" fill="#6b645c" font-family="sans-serif">
+              「同步」「连接器」移入设置子页：
+            </text>
+            <text x="440" y="234" font-size="9.5" fill="#6b645c" font-family="sans-serif">
+              数据与同步 / 连接器
+            </text>
+            <text x="440" y="262" font-size="9.5" fill="#24509f" font-family="sans-serif">
+              AI 的激活态用 accent-soft，
+            </text>
+            <text x="440" y="276" font-size="9.5" fill="#24509f" font-family="sans-serif">
+              与环境激活态区分。
+            </text>
+          </svg>
+          <p class="cap">规范：docs/stream.design.md §6.6 · 原型：prototypes/wp7/app.html</p>
         </div>
       </section>
 
