@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Stream icon concept F — Wave">
+  <!-- Concept F "Wave": three vertical currents of different lengths. Vertical rather
+       than horizontal so it cannot be mistaken for a paragraph, and the differing
+       lengths give it a direction of travel. -->
+  <path d="M112 0H400A112 112 0 0 1 512 112V400A112 112 0 0 1 400 512H112A112 112 0 0 1 0 400V112A112 112 0 0 1 112 0Z" fill="#191A1D"/>
+  <path d="M158 128C198 190 118 246 158 308" fill="none" stroke="#FFFDF8" stroke-width="44" stroke-linecap="round"/>
+  <path d="M256 152C296 214 216 270 256 332" fill="none" stroke="#8FB2FF" stroke-width="44" stroke-linecap="round"/>
+  <path d="M354 176C394 238 314 294 354 356" fill="none" stroke="#FFFDF8" stroke-width="44" stroke-linecap="round"/>
+</svg>

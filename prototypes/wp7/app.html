@@ -240,10 +240,33 @@
         overflow: hidden;
         transition: width 240ms cubic-bezier(0.2, 0.7, 0.2, 1);
       }
+      /* In Focus / Immersive the dock cannot take layout width, so it becomes a
+         floating panel. Leaving it at width:0 made ⌘J silently do nothing. */
       .shell[data-mode='focus'] .ai-dock,
       .shell[data-mode='immersive'] .ai-dock {
         width: 0;
         border-left: none;
+      }
+      .shell[data-mode='focus'][data-ai='dock'] .ai-dock,
+      .shell[data-mode='immersive'][data-ai='dock'] .ai-dock {
+        position: fixed;
+        right: 14px;
+        top: 14px;
+        bottom: 14px;
+        width: 384px;
+        border: 1px solid var(--line);
+        border-radius: var(--r-lg);
+        box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.35);
+        z-index: 50;
+        overflow: hidden;
+      }
+      /* The immersive reading bar lives at the top; the dock must not cover its controls. */
+      .shell[data-mode='immersive'][data-ai='dock'] .ai-dock {
+        top: 60px;
+      }
+      /* Keep the mode indicator visible without letting it sit on the dock header. */
+      .shell[data-mode='focus'][data-ai='dock'] .modechip {
+        right: 412px;
       }
       .ai-dock__inner {
         width: 384px;
@@ -1451,6 +1474,38 @@
         color: var(--faint);
         line-height: 1.6;
       }
+      .palette__state {
+        font-family: var(--mono);
+        font-size: 10px;
+        padding: 1px 7px;
+        border-radius: 4px;
+        border: 1px solid var(--line);
+        color: var(--faint);
+      }
+      .palette__state:hover {
+        color: var(--ink);
+        border-color: var(--line-strong);
+      }
+      .palette__alert {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 8px 8px 0;
+        padding: 8px 10px;
+        border-radius: 7px;
+        background: var(--danger-soft, rgba(166, 58, 44, 0.09));
+        color: var(--danger);
+        font-size: 11.5px;
+        line-height: 1.5;
+      }
+      .palette__alert .spacer {
+        flex: 1;
+      }
+      .palette__alert button {
+        color: var(--danger);
+        text-decoration: underline;
+        font-size: 11px;
+      }
       .palette__list {
         max-height: 320px;
         overflow-y: auto;
@@ -1732,7 +1787,10 @@
         <span><span class="kbd">↵</span> 执行</span>
         <span><span class="kbd">esc</span> 关闭</span>
         <span class="spacer"></span>
-        <span id="paletteCount"></span>
+        <button class="palette__state" id="paletteState" title="原型：预览异常状态">
+          状态：正常
+        </button>
+        <span id="paletteCount" aria-live="polite"></span>
       </div>
     </div>
 
@@ -1893,6 +1951,7 @@
           sourcesOpen: true,
           inspectorOpen: false,
           paletteOpen: false,
+          paletteState: 'ok', // ok | error | offline —— 原型用底部按钮切换，便于验收异常态
           sel: 0,
           // AI is one system with two shapes: the companion dock and the workspace.
           // Both render `thread`; expanding never resets it.
@@ -2897,6 +2956,7 @@
 
           if (key.length >= 1) {
             const notes = NOTES.filter((n) => n.title.toLowerCase().includes(key)).map((n) => ({
+              kind: 'content',
               label: n.title,
               hint: '笔记',
               run: () => {
@@ -2906,6 +2966,7 @@
               },
             }));
             const arts = ENTRIES.filter((e) => e.title.toLowerCase().includes(key)).map((e) => ({
+              kind: 'content',
               label: e.title,
               hint: '阅读',
               run: () => {
@@ -2968,8 +3029,23 @@
         let paletteRows = [];
         let searchToken = 0;
 
+        const PALETTE_STATE_LABEL = { ok: '正常', error: '检索失败', offline: '离线' };
+
+        function paletteAlert() {
+          if (state.paletteState === 'error') {
+            return `<div class="palette__alert">内容检索失败 · 命令仍可用<span class="spacer"></span><button data-palette-retry>重试</button></div>`;
+          }
+          if (state.paletteState === 'offline') {
+            return `<div class="palette__alert" style="background:var(--accent-soft);color:var(--accent)">离线 · 只显示本机命令与已缓存内容</div>`;
+          }
+          return '';
+        }
+
         function drawPalette(q) {
-          const model = paletteModel(q);
+          // When content search is unavailable the command half must keep working.
+          const degraded = state.paletteState === 'error' || state.paletteState === 'offline';
+          let model = paletteModel(q);
+          if (degraded) model = model.filter((r) => r.kind !== 'content');
           paletteRows = model.filter((r) => !r.header);
           if (state.sel >= paletteRows.length) state.sel = 0;
 
@@ -2983,21 +3059,38 @@
             }
             const i = paletteRows.indexOf(r);
             html += `<button class="palette__item${i === state.sel ? ' is-sel' : ''}" data-i="${i}"
-          role="option" aria-selected="${i === state.sel}">
+          id="pal-opt-${i}" role="option" aria-selected="${i === state.sel}">
           <span>${r.label}</span>${
             r.hint ? `<span class="k"><span class="kbd">${r.hint}</span></span>` : ''
           }</button>`;
           });
 
           if (!paletteRows.length) {
-            html =
-              '<div class="palette__empty">没有匹配的命令或内容</div>' +
-              '<div class="palette__note">⌘K 同时检索命令与内容。若要找的是一段正文，' +
-              '本地全文搜索尚未实现——这里不会假装搜到了。</div>';
+            // A failed search is not the same as "nothing matched", so do not say it is.
+            html = degraded
+              ? '<div class="palette__empty">没有匹配的命令</div>' +
+                '<div class="palette__note">内容检索当前不可用，这次只搜了命令。</div>'
+              : '<div class="palette__empty">没有匹配的命令或内容</div>' +
+                '<div class="palette__note">⌘K 同时检索命令与内容。若要找的是一段正文，' +
+                '本地全文搜索尚未实现——这里不会假装搜到了。</div>';
           }
 
-          $('paletteList').innerHTML = html;
+          $('paletteList').innerHTML = paletteAlert() + html;
           $('paletteCount').textContent = paletteRows.length ? `${paletteRows.length} 项` : '';
+          $('paletteState').textContent = `状态：${PALETTE_STATE_LABEL[state.paletteState]}`;
+
+          // aria-activedescendant: selection moves without moving DOM focus.
+          const active = $('paletteList').querySelector('.palette__item.is-sel');
+          if (active) $('paletteInput').setAttribute('aria-activedescendant', active.id);
+          else $('paletteInput').removeAttribute('aria-activedescendant');
+
+          const retry = $('paletteList').querySelector('[data-palette-retry]');
+          if (retry) {
+            retry.addEventListener('click', () => {
+              state.paletteState = 'ok';
+              drawPalette($('paletteInput').value);
+            });
+          }
           $('paletteList')
             .querySelectorAll('[data-i]')
             .forEach((b) => {
@@ -3079,6 +3172,11 @@
             return;
           }
           if (state.paletteOpen) {
+            // Tab would move focus out of the dialog and strand the listbox.
+            if (e.key === 'Tab') {
+              e.preventDefault();
+              return;
+            }
             if (e.key === 'ArrowDown') {
               e.preventDefault();
               state.sel = (state.sel + 1) % paletteRows.length;
@@ -3180,6 +3278,15 @@
         $('paletteInput').addEventListener('input', (e) => {
           state.sel = 0;
           drawPaletteAsync(e.target.value);
+        });
+
+        // Prototype-only: makes the error and offline states reachable for review.
+        const PALETTE_CYCLE = ['ok', 'error', 'offline'];
+        $('paletteState').addEventListener('click', () => {
+          const i = PALETTE_CYCLE.indexOf(state.paletteState);
+          state.paletteState = PALETTE_CYCLE[(i + 1) % PALETTE_CYCLE.length];
+          drawPalette($('paletteInput').value);
+          $('paletteInput').focus();
         });
 
         const hotLeft = $('hotLeft'),

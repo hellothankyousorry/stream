@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Stream — 图标方向比较</title>
+    <style>
+      :root {
+        --paper: #f7f5f1;
+        --raised: #fffdfa;
+        --sunken: #efece6;
+        --ink: #1b1917;
+        --soft: #4b4641;
+        --muted: #635d57;
+        --faint: #726960;
+        --ghost: #8a8278;
+        --line: rgba(24, 22, 19, 0.12);
+        --line-soft: rgba(24, 22, 19, 0.07);
+        --accent: #2b5fd9;
+        --accent-soft: rgba(43, 95, 217, 0.08);
+        --sans:
+          Inter, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+        --serif: 'Iowan Old Style', 'Songti SC', Georgia, serif;
+        --mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        background: var(--sunken);
+      }
+      body {
+        margin: 0;
+        padding: 44px 36px 80px;
+        background: var(--paper);
+        color: var(--ink);
+        font-family: var(--sans);
+        font-size: 14px;
+        line-height: 1.6;
+        -webkit-font-smoothing: antialiased;
+      }
+      .wrap {
+        max-width: 1080px;
+        margin: 0 auto;
+      }
+      .eyebrow {
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--faint);
+      }
+      h1 {
+        font-family: var(--serif);
+        font-size: 32px;
+        line-height: 1.2;
+        margin: 10px 0 12px;
+        font-weight: 600;
+      }
+      .lede {
+        font-family: var(--serif);
+        font-size: 16px;
+        line-height: 1.75;
+        color: var(--soft);
+        max-width: 66ch;
+        margin: 0 0 22px;
+      }
+      .notice {
+        border-left: 3px solid var(--accent);
+        background: var(--accent-soft);
+        padding: 12px 16px;
+        border-radius: 0 7px 7px 0;
+        font-size: 12.5px;
+        color: var(--soft);
+        margin: 0 0 26px;
+      }
+      .notice b {
+        color: var(--ink);
+      }
+
+      .bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 22px;
+        align-items: center;
+        padding: 12px 0 20px;
+        border-top: 1px solid var(--line);
+      }
+      .ctl {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .ctl__l {
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--faint);
+      }
+      .seg {
+        display: inline-flex;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        overflow: hidden;
+        background: var(--raised);
+      }
+      .seg button {
+        height: 26px;
+        padding: 0 11px;
+        font-size: 11.5px;
+        color: var(--muted);
+        background: none;
+        border: none;
+        cursor: pointer;
+      }
+      .seg button.is-on {
+        background: var(--accent-soft);
+        color: var(--accent);
+        font-weight: 500;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 16px;
+      }
+      @media (max-width: 900px) {
+        .grid {
+          grid-template-columns: 1fr 1fr;
+        }
+      }
+      @media (max-width: 600px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .card {
+        background: var(--raised);
+        border: 1px solid var(--line-soft);
+        border-radius: 11px;
+        overflow: hidden;
+      }
+      .stage {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 190px;
+        background: var(--sunken);
+        position: relative;
+      }
+      .stage.dark {
+        background: #0f1013;
+      }
+      .stage.photo {
+        background: linear-gradient(135deg, #3a4a63, #7d5a4a 55%, #2d3b2f);
+      }
+      .stage img {
+        display: block;
+        border-radius: 22%;
+      }
+      .tag {
+        position: absolute;
+        top: 10px;
+        left: 12px;
+        font-family: var(--mono);
+        font-size: 9.5px;
+        color: var(--ghost);
+      }
+      .stage.dark .tag,
+      .stage.photo .tag {
+        color: rgba(255, 255, 255, 0.55);
+      }
+      .body {
+        padding: 14px 15px 16px;
+      }
+      .pixelrow {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 15px;
+        border-bottom: 1px solid var(--line-soft);
+        background: var(--sunken);
+      }
+      .pixelrow canvas {
+        display: block;
+        image-rendering: pixelated;
+        border-radius: 4px;
+      }
+      .pixelrow span {
+        font-size: 10px;
+        color: var(--ghost);
+        font-family: var(--mono);
+        line-height: 1.4;
+      }
+      .body h3 {
+        margin: 0 0 4px;
+        font-size: 13px;
+        font-weight: 600;
+        display: flex;
+        align-items: baseline;
+        gap: 7px;
+      }
+      .body h3 span {
+        font-family: var(--mono);
+        font-size: 10px;
+        color: var(--ghost);
+        font-weight: 400;
+      }
+      .body p {
+        margin: 0;
+        font-size: 11.5px;
+        line-height: 1.6;
+        color: var(--muted);
+      }
+      .risk {
+        margin-top: 9px;
+        font-size: 11px;
+        color: var(--faint);
+        padding-top: 8px;
+        border-top: 1px solid var(--line-soft);
+      }
+      .risk b {
+        color: #a63a2c;
+        font-weight: 600;
+      }
+
+      h2 {
+        font-family: var(--serif);
+        font-size: 20px;
+        font-weight: 600;
+        margin: 44px 0 10px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+      }
+      th {
+        text-align: left;
+        font-size: 10px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--faint);
+        font-weight: 600;
+        padding: 0 8px 8px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      td {
+        padding: 8px 8px 8px 0;
+        border-bottom: 1px solid var(--line-soft);
+        vertical-align: top;
+        color: var(--soft);
+      }
+      td.k {
+        color: var(--ink);
+        font-weight: 500;
+        white-space: nowrap;
+      }
+      .yes {
+        color: var(--accent);
+        font-weight: 600;
+      }
+      .no {
+        color: #a63a2c;
+        font-weight: 600;
+      }
+      .mid {
+        color: var(--faint);
+      }
+
+      .sizecheck {
+        display: flex;
+        align-items: center;
+        gap: 26px;
+        flex-wrap: wrap;
+        background: var(--raised);
+        border: 1px solid var(--line-soft);
+        border-radius: 11px;
+        padding: 18px 20px;
+      }
+      .sizecheck .cell {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+      }
+      .sizecheck .cell span {
+        font-size: 11px;
+        color: var(--muted);
+      }
+      footer {
+        margin-top: 44px;
+        padding-top: 16px;
+        border-top: 1px solid var(--line);
+        font-size: 11px;
+        color: var(--ghost);
+        font-family: var(--mono);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <p class="eyebrow">WP7 · Icon Exploration</p>
+      <h1>应用图标：六个可比较的方向</h1>
+      <p class="lede">
+        这一页只做比较，不做定案。六个方向用同一套画布（512 单位、圆角 112、深色容器）绘制，
+        因此差异只来自图形本身，不来自配色或圆角。
+      </p>
+      <p class="notice">
+        <b>没有任何一个方向被选中。</b> 尺寸与底色可以切换——请在你实际会看到图标的尺寸下判断，
+        尤其是 16px 与 32px。
+      </p>
+
+      <div class="bar">
+        <div class="ctl">
+          <span class="ctl__l">尺寸</span>
+          <span class="seg" id="segSize">
+            <button data-size="128">128</button><button data-size="64">64</button>
+            <button data-size="32" class="is-on">32</button><button data-size="16">16</button>
+          </span>
+        </div>
+        <div class="ctl">
+          <span class="ctl__l">底色</span>
+          <span class="seg" id="segSurface">
+            <button data-surface="light">浅色</button
+            ><button data-surface="dark" class="is-on">深色</button>
+            <button data-surface="photo">复杂</button>
+          </span>
+        </div>
+      </div>
+
+      <div class="grid" id="grid"></div>
+
+      <h2>在真实尺寸下并排看</h2>
+      <div class="sizecheck" id="sizecheck"></div>
+
+      <h2>评估矩阵</h2>
+      <table>
+        <tr>
+          <th>方向</th>
+          <th>几何</th>
+          <th>16px</th>
+          <th>32px</th>
+          <th>与系统图标混淆</th>
+          <th>可扩展性</th>
+          <th>主要问题</th>
+        </tr>
+        <tr>
+          <td class="k">A · Bars</td>
+          <td>三条递减横线</td>
+          <td class="no">弱</td>
+          <td class="mid">中</td>
+          <td class="no">高（段落/列表）</td>
+          <td class="mid">中</td>
+          <td>与功能图标无法区分；与 rail 的字母 S 不是同一标志</td>
+        </tr>
+        <tr>
+          <td class="k">B · Current</td>
+          <td>一笔 S 曲线 + 端点</td>
+          <td class="yes">强</td>
+          <td class="yes">强</td>
+          <td class="mid">低</td>
+          <td class="yes">高</td>
+          <td>偏字形，字母联想强于产品联想</td>
+        </tr>
+        <tr>
+          <td class="k">C · Confluence</td>
+          <td>两线汇成一条</td>
+          <td class="no">弱</td>
+          <td class="mid">中</td>
+          <td class="mid">低</td>
+          <td class="yes">高</td>
+          <td>16px 下两条线并成一条粗线，语义丢失</td>
+        </tr>
+        <tr>
+          <td class="k">D · Portal</td>
+          <td>拱形 + 门槛</td>
+          <td class="yes">强</td>
+          <td class="yes">强</td>
+          <td class="mid">低</td>
+          <td class="mid">中</td>
+          <td>偏「入口」，弱化「流」；像门也像文件夹</td>
+        </tr>
+        <tr>
+          <td class="k">E · Nested</td>
+          <td>外框 + 内实心块</td>
+          <td class="yes">强</td>
+          <td class="yes">强</td>
+          <td class="mid">低</td>
+          <td class="mid">中</td>
+          <td>像「容器/相册」；内块位置需要精确，否则重心偏</td>
+        </tr>
+        <tr>
+          <td class="k">F · Wave</td>
+          <td>三条竖向波纹</td>
+          <td class="mid">中</td>
+          <td class="yes">强</td>
+          <td class="mid">低</td>
+          <td class="yes">高</td>
+          <td>16px 下易读成条形码；竖向节奏与 rail 图标不一致</td>
+        </tr>
+      </table>
+
+      <h2>尚未验证的部分</h2>
+      <table>
+        <tr>
+          <th>项</th>
+          <th>状态</th>
+          <th>说明</th>
+        </tr>
+        <tr>
+          <td class="k">16px 真实渲染</td>
+          <td class="mid">近似</td>
+          <td>页面里是 SVG 缩放到 16px，浏览器渲染；与 Windows 任务栏的位图缩放不完全相同</td>
+        </tr>
+        <tr>
+          <td class="k">ICO 多尺寸</td>
+          <td class="no">未做</td>
+          <td>
+            当前 <span style="font-family: var(--mono); font-size: 11px">icon.ico</span> 只有一张
+            256×256，选定方向后需重新生成 16/24/32/48/64/128/256
+          </td>
+        </tr>
+        <tr>
+          <td class="k">浅色任务栏</td>
+          <td class="mid">部分</td>
+          <td>图标自带深色容器，理论上不依赖系统底色；需在真实浅色任务栏上确认边缘</td>
+        </tr>
+        <tr>
+          <td class="k">与 rail 标志的统一</td>
+          <td class="no">未做</td>
+          <td>rail 目前是衬线字母 S，与任何候选都不是同一图形</td>
+        </tr>
+      </table>
+
+      <footer>WP7 · prototypes/wp7/icons.html · 源文件 prototypes/wp7/icons/*.svg · 未定案</footer>
+    </div>
+
+    <script>
+      (() => {
+        const ICONS = [
+          {
+            id: 'a',
+            file: 'stream-icon-a-bars-baseline.svg',
+            name: 'A · Bars',
+            sub: 'baseline',
+            concept: '三条递减横线。当前线上版本，列在此处只作为对照基线。',
+            risk: '16px 下与「段落 / 列表」类功能图标无法区分。',
+          },
+          {
+            id: 'b',
+            file: 'stream-icon-b-current.svg',
+            name: 'B · Current',
+            sub: '流',
+            concept: '一笔连续的 S，既是水流也是字母；尾端圆点是「正在移动的那一端」。',
+            risk: '字母联想强于产品联想，品牌扩展性一般。',
+          },
+          {
+            id: 'c',
+            file: 'stream-icon-c-confluence.svg',
+            name: 'C · Confluence',
+            sub: '汇',
+            concept: '两条来源从左汇成一条。语义最准：多源进入一个个人空间。',
+            risk: '16px 下两条线并成一条粗线，语义丢失。',
+          },
+          {
+            id: 'd',
+            file: 'stream-icon-d-portal.svg',
+            name: 'D · Portal',
+            sub: '门',
+            concept: '可进入的空间加一条门槛。轮廓最简单，最不像文档工具。',
+            risk: '偏「入口」，弱化「流」；也容易被读成文件夹。',
+          },
+          {
+            id: 'e',
+            file: 'stream-icon-e-nested.svg',
+            name: 'E · Nested',
+            sub: '容',
+            concept: '外框是环境，内实心块是其中的对象。表达「空间容纳内容」。',
+            risk: '像相册或容器；内块位置稍有偏差重心就歪。',
+          },
+          {
+            id: 'f',
+            file: 'stream-icon-f-wave.svg',
+            name: 'F · Wave',
+            sub: '波',
+            concept: '三条竖向波纹，长度不同，形成行进方向。竖向以避免被读成段落。',
+            risk: '16px 下像条形码；竖向节奏与 rail 的横向标签不一致。',
+          },
+        ];
+
+        let size = 32,
+          surface = 'dark';
+
+        // A 16px icon inside a 190px card is invisible, so for small sizes we also show a
+        // pixel-accurate 4x blow-up: the SVG is rasterised at the real size first, then
+        // scaled with smoothing off. That is what the taskbar actually gets.
+        function drawPixel(img, canvas, scale) {
+          const off = document.createElement('canvas');
+          off.width = size;
+          off.height = size;
+          const c1 = off.getContext('2d');
+          c1.clearRect(0, 0, size, size);
+          c1.drawImage(img, 0, 0, size, size);
+          canvas.width = size * scale;
+          canvas.height = size * scale;
+          const c2 = canvas.getContext('2d');
+          c2.imageSmoothingEnabled = false;
+          c2.drawImage(off, 0, 0, canvas.width, canvas.height);
+        }
+
+        function render() {
+          const stageClass = surface === 'light' ? '' : surface === 'dark' ? 'dark' : 'photo';
+          const zoom = size <= 32 ? 4 : 0;
+
+          document.getElementById('grid').innerHTML = ICONS.map(
+            (ic) => `
+      <div class="card">
+        <div class="stage ${stageClass}">
+          <span class="tag">${size}px</span>
+          <img src="icons/${ic.file}" width="${size}" height="${size}" alt="${ic.name}" data-px="${ic.id}">
+        </div>
+        ${
+          zoom
+            ? `<div class="pixelrow">
+          <canvas data-canvas="${ic.id}" width="${size * zoom}" height="${size * zoom}"></canvas>
+          <span>实际 ${size}px<br>放大 ${zoom}×</span>
+        </div>`
+            : ''
+        }
+        <div class="body">
+          <h3>${ic.name} <span>${ic.sub}</span></h3>
+          <p>${ic.concept}</p>
+          <p class="risk"><b>风险</b> ${ic.risk}</p>
+        </div>
+      </div>`,
+          ).join('');
+
+          document.getElementById('sizecheck').innerHTML = ICONS.map(
+            (ic) => `
+      <div class="cell">
+        <img src="icons/${ic.file}" width="16" height="16" alt="">
+        <img src="icons/${ic.file}" width="32" height="32" alt="">
+        <span>${ic.name}</span>
+      </div>`,
+          ).join('');
+
+          if (zoom) {
+            document.querySelectorAll('[data-px]').forEach((img) => {
+              const canvas = document.querySelector(`[data-canvas="${img.dataset.px}"]`);
+              if (!canvas) return;
+              if (img.complete && img.naturalWidth) drawPixel(img, canvas, zoom);
+              else img.addEventListener('load', () => drawPixel(img, canvas, zoom), { once: true });
+            });
+          }
+        }
+
+        document.getElementById('segSize').addEventListener('click', (e) => {
+          const b = e.target.closest('[data-size]');
+          if (!b) return;
+          size = +b.dataset.size;
+          document
+            .querySelectorAll('#segSize button')
+            .forEach((x) => x.classList.toggle('is-on', x === b));
+          render();
+        });
+        document.getElementById('segSurface').addEventListener('click', (e) => {
+          const b = e.target.closest('[data-surface]');
+          if (!b) return;
+          surface = b.dataset.surface;
+          document
+            .querySelectorAll('#segSurface button')
+            .forEach((x) => x.classList.toggle('is-on', x === b));
+          render();
+        });
+
+        render();
+      })();
+    </script>
+  </body>
+</html>

@@ -360,6 +360,90 @@
       .callout b {
         color: var(--ink);
       }
+
+      /* control specimens */
+      .demo-btn {
+        display: inline-flex;
+        align-items: center;
+        height: 30px;
+        padding: 0 12px;
+        font-size: 12px;
+        border: 1px solid var(--line-strong);
+        color: var(--soft);
+        background: var(--paper-2);
+      }
+      .demo-btn--primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #fff;
+        font-weight: 500;
+      }
+      .demo-btn--pill {
+        border-radius: 999px;
+        height: 37px;
+        padding: 0 14px;
+      }
+      .demo-btn--rect {
+        border-radius: 8px;
+      }
+      .demo-icon {
+        display: grid;
+        place-items: center;
+        width: 30px;
+        height: 30px;
+        border-radius: 7px;
+        color: var(--muted);
+        border: 1px solid var(--line);
+      }
+      .demo-chip {
+        display: inline-flex;
+        align-items: center;
+        height: 22px;
+        padding: 0 9px;
+        border-radius: 999px;
+        background: rgba(43, 95, 217, 0.08);
+        color: #24509f;
+        font-size: 11px;
+      }
+      .demo-switch {
+        display: inline-flex;
+        align-items: center;
+        width: 46px;
+        height: 27px;
+        padding: 3px;
+        border-radius: 999px;
+        background: var(--accent);
+      }
+      .demo-switch span {
+        width: 21px;
+        height: 21px;
+        border-radius: 50%;
+        background: #fff;
+        margin-left: auto;
+      }
+      .demo-seg {
+        display: inline-flex;
+        height: 30px;
+        border: 1px solid var(--line-strong);
+        border-radius: 8px;
+        overflow: hidden;
+        background: var(--paper-2);
+      }
+      .demo-seg button {
+        height: 28px;
+        padding: 0 11px;
+        font-size: 11.5px;
+        color: var(--muted);
+        background: none;
+        border: none;
+      }
+      .demo-seg button.is-on {
+        background: rgba(43, 95, 217, 0.08);
+        color: #24509f;
+        font-weight: 500;
+        border-radius: 6px;
+      }
+
       footer.doc {
         border-top: 1px solid var(--line);
         margin-top: 56px;
@@ -1455,6 +1539,82 @@
             </text>
           </svg>
           <p class="cap">规范：docs/stream.design.md §6.6 · 原型：prototypes/wp7/app.html</p>
+        </div>
+      </section>
+
+      <!-- ============ 9 CONTROLS ============ -->
+      <section>
+        <h2><span class="num">09</span>控件形态：pill 还是圆角矩形</h2>
+        <p class="sub">
+          同一组控件在两种规则下的样子。注意高度：现在按钮约 37px、图标按钮 30px， 并排时差
+          7px——这比圆角更影响观感。
+        </p>
+
+        <div class="grid2">
+          <div class="card">
+            <h3 style="margin-top: 0">现状 · pill + 高度不齐</h3>
+            <div
+              style="
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                flex-wrap: wrap;
+                padding: 6px 0 14px;
+              "
+            >
+              <span class="demo-btn demo-btn--primary demo-btn--pill">存为笔记</span>
+              <span class="demo-btn demo-btn--pill">导出</span>
+              <span class="demo-icon">⋯</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
+              <span class="demo-chip">已收藏</span>
+              <span class="demo-chip">空间</span>
+              <span class="demo-switch"><span></span></span>
+            </div>
+            <p class="hint" style="margin: 14px 0 0">
+              按钮 999px / 约 37px 高，图标按钮 7px / 30px 高，chip 与按钮同形。
+              用户无法从形状区分「能点」与「只是状态」。
+            </p>
+          </div>
+
+          <div class="card" style="border-color: rgba(43, 95, 217, 0.35)">
+            <h3 style="margin-top: 0; color: #24509f">提案 · 8px + 高度统一</h3>
+            <div
+              style="
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                flex-wrap: wrap;
+                padding: 6px 0 14px;
+              "
+            >
+              <span class="demo-btn demo-btn--primary demo-btn--rect">存为笔记</span>
+              <span class="demo-btn demo-btn--rect">导出</span>
+              <span class="demo-icon">⋯</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
+              <span class="demo-chip">已收藏</span>
+              <span class="demo-chip">空间</span>
+              <span class="demo-switch"><span></span></span>
+            </div>
+            <p class="hint" style="margin: 14px 0 0">
+              按钮 8px / 30px，与图标按钮同高同形；chip 与开关保留 pill——
+              <b style="color: var(--ink)">pill 是「状态」的形状，不是「控件」的形状</b>。
+            </p>
+          </div>
+        </div>
+
+        <h3>分段控件（Settings 需要，当前不存在）</h3>
+        <div class="diagram">
+          <div style="display: flex; align-items: center; gap: 18px; flex-wrap: wrap">
+            <span style="font-size: 12px; color: var(--muted); width: 92px">主题</span>
+            <span class="demo-seg">
+              <button class="is-on">跟随系统</button><button>浅色</button><button>深色</button>
+            </span>
+            <span style="font-size: 12px; color: var(--muted); width: 92px">界面密度</span>
+            <span class="demo-seg"><button class="is-on">标准</button><button>紧凑</button></span>
+          </div>
+          <p class="cap">30px 高，8px 外圆角，6px 段圆角，选中用 accent-soft + accent 文字</p>
         </div>
       </section>
 
