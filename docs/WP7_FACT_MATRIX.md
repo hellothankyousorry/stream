@@ -77,6 +77,10 @@
 | F-35 | 六子页可由现有三路由吸收       | 同上 §4                       | 一致：`#/ai`、`#/connectors`、`#/sync` 存在                    | `lib/router.ts: ROUTES`                  | ✅   | 待实现                         |
 | F-36 | Library 有图谱，需修 `viewBox` | `stream.design.md` §9.4（旧） | **Library 没有图谱组件、没有 SVG、没有 viewBox**               | `views/Library.tsx` 零匹配               | 🚫   | **已改**：改为未来功能约束     |
 
+| F-37 | 「设置不一定支持同步」（上一版提案的假设） | `WP7_DECISION_PROPOSAL.md` D6（旧） | **设置会同步**：`setting` 在 `TABLE_SPECS`；`updateSettings` 写 op log；`opsSince` 不过滤实体 | `schema.ts: TABLE_SPECS.setting`；`store.ts:966/178` | ❌ | **已修正**：D5/D6 重写，改为"该不该同步"而非"能不能" |
+| F-38 | 按钮高度"统一 30px 即可" | `WP7_DECISION_PROPOSAL.md` D3（旧） | 30 的价值来自 `.icon-btn` 已有 14 处为 30；选 32 需连带改 14 处 | `styles.css: .icon-btn` + 视图统计 | ⚠️ | **已补**：D3 拆 H1/H2/H3 并给出 32 的连锁代价 |
+| F-39 | 快捷键用 `⌘` 表达 | 各规范（旧） | 工程用归一化 `mod+k`；无格式化函数 | `commands/keyboard.ts` | ⚠️ | **已改**：绑定写 `Mod+K`，显示按平台渲染 |
+
 ---
 
 ## 汇总
@@ -84,11 +88,12 @@
 | 状态      | 数量 | 说明                                    |
 | --------- | ---- | --------------------------------------- |
 | ✅ 一致   | 12   | 无需动作                                |
-| ⚠️ 差异   | 7    | 说法不同，已对齐或需判断                |
-| ❌ 冲突   | 8    | 已修 7，剩 1 项待用户决定（F-07 单键）  |
+| ⚠️ 差异   | 9    | 说法不同，已对齐或需判断                |
+| ❌ 冲突   | 10   | 已修 9，剩 1 项待用户决定（F-07 单键）  |
 | 🕒 已过期 | 4    | 全部已修正                              |
 | ❓ 未覆盖 | 4    | 焦点归还、执行状态、AI 入口、图标多尺寸 |
 | 🚫 前提错 | 1    | Library 图谱，已关闭                    |
 
-**本轮修正的设计文档**：`stream.design.md`（§5.2 图标、§6.5 搜索）、
+**本轮修正的设计文档**：`stream.design.md`（§5.2 图标、§6.5 搜索、§7.4 快捷键记号）、
+`WP7_CONTROLS.md`（§10 高度三问、§11 圆角语义）、`WP7_DECISION_PROPOSAL.md`（D1/D3/D5/D6/D7 重写）、
 `WP7_COMMAND_PALETTE.md`（§1 搜索状态、§4 输入法、§18 注册表对齐）。
