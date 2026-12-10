@@ -20,7 +20,7 @@
 | 全屏     | **无**                                                                                                       | —                                             | 缺失                                                                              |
 | 布局     | CSS Grid / Flex                                                                                              | `styles.css`                                  | 足够                                                                              |
 | 快捷键   | **无全局系统**；仅 CodeMirror 默认键位、斜杠菜单 `Esc`、笔记选择器 `Esc`                                     | 分散在 3 个文件                               | 缺失，且是「必须常驻所有按钮」的根本原因                                          |
-| 搜索     | **无**（`grep fts\|searchNodes` 无结果）                                                                     | —                                             | 缺失；命令面板不能假装是全文搜索                                                  |
+| 搜索     | **已有**（C2c：派生索引表 + 子串匹配，`master` `9a8384d`）                                                   | —                                             | 命令面板可以直接消费；但不得宣称 C3 或相关度排序                                  |
 | 虚拟列表 | 无                                                                                                           | —                                             | 当前列表规模不需要                                                                |
 | i18n     | **已有** `i18next` + `react-i18next` + `src/i18n/`                                                           | `apps/web/src/i18n`                           | 可用（注：`WP6_EXISTING_IMPLEMENTATION_AUDIT.md` §5.2 说「完全没有 i18n」已过期） |
 

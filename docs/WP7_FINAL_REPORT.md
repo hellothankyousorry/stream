@@ -1,3 +1,8 @@
+> ⚠️ **本文是第 1 轮报告，部分结论已被推翻，不要作为实施依据。**
+> 已知作废：`--ink-faint` 的 3.48 值（R-01）、图标 B 为首选（R-02）、
+> 「全文搜索未实现」（C2 已实现）。现行结论见 `WP7_DECISION_LOG.md`
+> 与 `WP7_DECISION_PROPOSAL.md`。保留本文仅为记录当时的判断与理由。
+
 # WP7_FINAL_REPORT.md — Stream 设计语言与体验工作包
 
 日期：2026-12-09 · 分支：`design/wp7-stream-design-language` · 基线：`master @ 1b97510`
