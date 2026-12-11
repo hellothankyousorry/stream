@@ -380,6 +380,116 @@
         font-size: 11px;
         color: var(--muted);
       }
+      /* D1 decision sheet */
+      .sheet {
+        margin-top: 18px;
+      }
+      .sheet-block {
+        background: var(--raised);
+        border: 1px solid var(--line-soft);
+        border-radius: 11px;
+        padding: 16px 18px 14px;
+        margin-bottom: 18px;
+      }
+      .sheet-block h3 {
+        margin: 0 0 2px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .sheet-block .cap {
+        margin: 0 0 14px;
+        font-size: 11px;
+        color: var(--muted);
+        line-height: 1.6;
+      }
+      .srow {
+        display: grid;
+        grid-template-columns: 116px 1fr 1fr 1fr 1.2fr;
+        align-items: center;
+        gap: 12px;
+        padding: 8px 0;
+        border-top: 1px solid var(--line-soft);
+      }
+      .srow:first-of-type {
+        border-top: none;
+      }
+      .srow--2 {
+        grid-template-columns: 116px 1fr 1fr 1fr;
+      }
+      .srow--3 {
+        grid-template-columns: 116px 1fr 1fr;
+      }
+      .srow .name {
+        font-size: 12px;
+        font-weight: 500;
+      }
+      .srow .cell {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .srow .cell span {
+        font-family: var(--mono);
+        font-size: 9.5px;
+        color: var(--ghost);
+      }
+      .shead {
+        display: grid;
+        grid-template-columns: 116px 1fr 1fr 1fr 1.2fr;
+        gap: 12px;
+        font-family: var(--mono);
+        font-size: 9.5px;
+        color: var(--ghost);
+        padding-bottom: 6px;
+      }
+      .shead--2 {
+        grid-template-columns: 116px 1fr 1fr 1fr;
+      }
+      .shead--3 {
+        grid-template-columns: 116px 1fr 1fr;
+      }
+      .railmark {
+        width: 32px;
+        height: 32px;
+        border-radius: 10px;
+        background: #2b5fd9;
+        color: #fff;
+        display: grid;
+        place-items: center;
+        font-family: Georgia, 'Songti SC', serif;
+        font-size: 17px;
+        font-weight: 600;
+      }
+      .railrow {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 9px 0;
+        border-top: 1px solid var(--line-soft);
+      }
+      .railrow:first-of-type {
+        border-top: none;
+      }
+      .railrow .tag2 {
+        font-size: 11px;
+        color: var(--muted);
+        width: 150px;
+        flex: none;
+      }
+      .railstrip {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 12px;
+        border-radius: 10px;
+        background: #191a1d;
+      }
+      .railstrip .ghost {
+        width: 26px;
+        height: 26px;
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.08);
+      }
       footer {
         margin-top: 44px;
         padding-top: 16px;
@@ -551,6 +661,47 @@
           <td>rail 目前是衬线字母 S，与任何候选都不是同一图形</td>
         </tr>
       </table>
+
+      <h2>D1 决策对照</h2>
+      <p class="sub">
+        三张对照图分别对应 D1 的三个子问题：选哪个方向、是否接受两套图形、rail 标志怎么处理。
+        尺寸都是按真实像素栅格化后再放大的，不是矢量缩略。
+      </p>
+
+      <div class="sheet">
+        <div class="sheet-block" id="s1">
+          <h3>D1a · 三个尺寸并排</h3>
+          <p class="cap">
+            128px 看气质，32px 看任务栏，16px 看最坏情况。最后一列是 16px 的 4× 像素放大。
+          </p>
+          <div class="shead">
+            <span>方向</span><span>128</span><span>32</span><span>16</span
+            ><span>16px 像素放大 4×</span>
+          </div>
+          <div id="s1rows"></div>
+        </div>
+
+        <div class="sheet-block" id="s2">
+          <h3>D1b · 等比缩放 vs 专用小图</h3>
+          <p class="cap">
+            同一方向在 16px 下的两种做法。左边是主图直接缩，右边是按 32 网格重画的专用小图。
+          </p>
+          <div class="shead shead--2">
+            <span>方向</span><span>128 主图</span><span>16 等比缩放</span><span>16 专用小图</span>
+          </div>
+          <div id="s2rows"></div>
+        </div>
+
+        <div class="sheet-block" id="s3">
+          <h3>D1c · rail 标志与图标的关系</h3>
+          <p class="cap">
+            当前 rail 标志是<b>蓝底 + 衬线 S</b>（32×32，圆角
+            10，强调色底）。六个候选是<b>暗底容器</b>。
+            两者连视觉处理都不是一套——这不只是"图形一不一样"的问题。
+          </p>
+          <div id="s3rows"></div>
+        </div>
+      </div>
 
       <footer>WP7 · prototypes/wp7/icons.html · 源文件 prototypes/wp7/icons/*.svg · 未定案</footer>
     </div>
@@ -732,6 +883,105 @@
         seg('segSize', 'data-size', (v) => (size = +v));
         seg('segSurface', 'data-surface', (v) => (surface = v));
         seg('segStrategy', 'data-strategy', (v) => (strategy = v));
+
+        // ---- D1 decision sheet -------------------------------------------------
+        // Same assets, laid out so the three sub-questions can be judged in one view.
+        function px16(file, id, scale) {
+          return `<canvas data-sheet="${id}" width="${16 * scale}" height="${16 * scale}"></canvas>`;
+        }
+
+        function renderSheet() {
+          document.getElementById('s1rows').innerHTML = ICONS.map(
+            (ic) => `
+            <div class="srow">
+              <span class="name">${ic.name}</span>
+              <span class="cell"><img src="icons/${ic.file}" width="128" height="128" alt=""></span>
+              <span class="cell"><img src="icons/${ic.small}" width="32" height="32" alt=""></span>
+              <span class="cell"><img src="icons/${ic.small}" width="16" height="16" alt=""></span>
+              <span class="cell">${px16(ic.small, 'a-' + ic.id, 4)}<span>4×</span></span>
+            </div>`,
+          ).join('');
+
+          document.getElementById('s2rows').innerHTML = ICONS.map(
+            (ic) => `
+            <div class="srow srow--2">
+              <span class="name">${ic.name}</span>
+              <span class="cell"><img src="icons/${ic.file}" width="128" height="128" alt=""></span>
+              <span class="cell">
+                <img src="icons/${ic.file}" width="16" height="16" alt="">
+                <canvas data-scale="${ic.id}" width="64" height="64"></canvas>
+                <span>4×</span>
+              </span>
+              <span class="cell">
+                <img src="icons/${ic.small}" width="16" height="16" alt="">
+                <canvas data-small="${ic.id}" width="64" height="64"></canvas>
+                <span>4×</span>
+              </span>
+            </div>`,
+          ).join('');
+
+          document.getElementById('s3rows').innerHTML =
+            `<div class="railrow">
+              <span class="tag2">当前（线上）</span>
+              <span class="railstrip">
+                <span class="railmark">S</span>
+                <span class="ghost"></span><span class="ghost"></span>
+              </span>
+              <span class="tag2" style="width:auto">蓝底 + 衬线 S</span>
+            </div>` +
+            ICONS.map(
+              (ic) => `
+              <div class="railrow">
+                <span class="tag2">${ic.name}</span>
+                <span class="railstrip">
+                  <img src="icons/${ic.small}" width="30" height="30" alt="" style="border-radius:22%">
+                  <span class="ghost"></span><span class="ghost"></span>
+                </span>
+                <span class="tag2" style="width:auto">暗底容器</span>
+              </div>`,
+            ).join('');
+
+          const raster = (file, canvas) => {
+            const img = new Image();
+            img.onload = () => {
+              const off = document.createElement('canvas');
+              off.width = off.height = 16;
+              off.getContext('2d').drawImage(img, 0, 0, 16, 16);
+              canvas.width = canvas.height = 64;
+              const c = canvas.getContext('2d');
+              c.imageSmoothingEnabled = false;
+              c.drawImage(off, 0, 0, 64, 64);
+            };
+            img.src = 'icons/' + file;
+          };
+          document.querySelectorAll('[data-scale]').forEach((cv) => {
+            const ic = ICONS.find((x) => x.id === cv.dataset.scale);
+            raster(ic.file, cv);
+          });
+          document.querySelectorAll('[data-small]').forEach((cv) => {
+            const ic = ICONS.find((x) => x.id === cv.dataset.small);
+            raster(ic.small, cv);
+          });
+
+          // pixel-accurate 16px blow-ups for the sheet
+          document.querySelectorAll('[data-sheet]').forEach((canvas) => {
+            const id = canvas.dataset.sheet.replace('a-', '');
+            const ic = ICONS.find((x) => x.id === id);
+            const img = new Image();
+            img.onload = () => {
+              const off = document.createElement('canvas');
+              off.width = off.height = 16;
+              off.getContext('2d').drawImage(img, 0, 0, 16, 16);
+              canvas.width = canvas.height = 64;
+              const c = canvas.getContext('2d');
+              c.imageSmoothingEnabled = false;
+              c.drawImage(off, 0, 0, 64, 64);
+            };
+            img.src = 'icons/' + ic.small;
+          });
+        }
+
+        renderSheet();
 
         render();
       })();
