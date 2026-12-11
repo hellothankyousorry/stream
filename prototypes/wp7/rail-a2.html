@@ -250,6 +250,21 @@
         background: var(--raised);
       }
 
+      .railmock .spacer {
+        flex: 1;
+      }
+      .scenebox {
+        border-radius: 10px;
+        padding: 12px 0;
+        display: flex;
+        justify-content: center;
+      }
+      .scene-dark {
+        background: #121316;
+      }
+      .scene-light {
+        background: #efece6;
+      }
       /* rail mock */
       .railmock {
         width: 88px;
@@ -341,9 +356,10 @@
       </p>
 
       <p class="warn">
-        <b>先说清一件事</b>：仓库里没有 A2 的矢量源文件，也没有「四瓣」的任何记录。
-        本页是按你描述的特征重新绘制的：四个圆润单元、围绕中心、有旋转感、中心留白、不用字母 S。
-        如果你心里的 A2 与这里不同，指出来我按你的版本改，不要将就。
+        <b>A2 的来源</b>：它不属于原始 A–F 六个方向。A2
+        是你在视觉探索图中选定的<b>第二行第二个符号</b>——
+        四个圆润单元围绕中心、有旋转感、中心留白、不依赖字母 S。
+        本页把它重新建立成矢量并拆成三个变体；若与你选的符号有出入，以你的为准。
       </p>
 
       <h2><span class="num">01</span>三个变体</h2>
@@ -382,20 +398,25 @@
       <p class="sub">同一配色在四种背景上：浅、深、品牌蓝、无背景。</p>
       <div class="bggrid" id="bgGrid"></div>
 
-      <h2><span class="num">05</span>与功能图标同处 rail</h2>
+      <h2><span class="num">05</span>Rail 内的视觉层级</h2>
       <p class="sub">
-        标志放在 rail 顶部，下面依次是功能图标。重点看：标志会不会抢走功能图标的注意力。
+        完整 rail 区域（标志 + 分隔线 + 四个功能图标 + 底部设置），不是只截标志那一块。 两种处理 ×
+        两种页面背景；功能图标完全相同，只改标志的上色与尺寸。
       </p>
       <div class="card">
-        <div class="railrow" id="railRow"></div>
-        <p class="cap" style="margin: 14px 0 18px">
-          上：彩色 32px。下：单色 28px——同一个图形，只改「怎么上色」。
-        </p>
-        <div class="railrow" id="railRowMono"></div>
+        <table id="railTable"></table>
         <p class="cap" style="margin: 14px 0 0">
-          功能图标用仓库里既有的 B（Current，一笔 S 曲线）与 F（Wave，竖波纹）。 你提到的 Curved
-          Arrow / Double Bar 在仓库里不存在，本轮按既有候选对照。
+          功能图标是仓库既有的 <b>B · Current</b>（一笔 S 曲线）与 <b>F · Wave</b>（两道竖向波纹），
+          均为 18px。rail 本身在两种背景下都是深色——变的只是页面底色。
         </p>
+      </div>
+
+      <h2><span class="num">05b</span>B / F 功能图标本身</h2>
+      <p class="sub">
+        这两个候选在明亮配色下的表现，以及它们的实际尺寸。图形按仓库定义，未作改动。
+      </p>
+      <div class="card">
+        <table id="funcTable"></table>
       </div>
 
       <h2><span class="num">06</span>应用场景</h2>
@@ -626,41 +647,99 @@
           .join('');
 
         // ---- 05 rail ----------------------------------------------------------
+        // Same four functional icons in every cell, so the only variable is the mark.
+        const ICON = (d, extra = '') =>
+          `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+      stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}${extra}</svg>`;
         const railIcons = {
-          // 既有候选：B = Current（一笔 S），F = Wave（竖波纹）
-          b: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
-         stroke-width="1.9" stroke-linecap="round"><path d="M6 6.5c7 0 7 5.5 3 5.5s-4 5.5 3 5.5"/></svg>`,
-          f: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
-         stroke-width="1.9" stroke-linecap="round"><path d="M9 6c2 3-2 6 0 9M15 6c2 3-2 6 0 9"/></svg>`,
+          b: ICON('<path d="M6 6.5c7 0 7 5.5 3 5.5s-4 5.5 3 5.5"/>'),
+          f: ICON('<path d="M9 6c2 3-2 6 0 9M15 6c2 3-2 6 0 9"/>'),
+          notes: ICON(
+            '<rect x="5" y="4" width="14" height="16" rx="2"/><path d="M8.5 9h7M8.5 13h5"/>',
+          ),
+          library: ICON(
+            '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+          ),
+          settings: ICON(
+            '<circle cx="12" cy="12" r="3"/><path d="M12 4v2M12 18v2M4 12h2M18 12h2"/>',
+          ),
         };
-        document.getElementById('railRow').innerHTML = VARIANTS.map(
-          (v) => `
-    <div class="railmock">
-      <span class="mark">${markSVG(v, PALETTES[0], 32)}</span>
-      <span class="rule"></span>
-      <span class="item">${railIcons.b}</span>
-      <span class="item">${railIcons.f}</span>
-      <span class="item on">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
-          stroke-width="1.9" stroke-linecap="round"><rect x="4" y="5" width="16" height="14" rx="2"/></svg>
-      </span>
-    </div>`,
-        ).join('');
 
-        const MONO = [{ id: 'mono', name: '单色', desc: '', c: ['#d6d0c4'] }];
-        document.getElementById('railRowMono').innerHTML = VARIANTS.map(
-          (v) => `
-    <div class="railmock">
-      <span class="mark">${markSVG(v, MONO[0], 28)}</span>
-      <span class="rule"></span>
-      <span class="item">${railIcons.b}</span>
-      <span class="item">${railIcons.f}</span>
-      <span class="item on">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
-          stroke-width="1.9" stroke-linecap="round"><rect x="4" y="5" width="16" height="14" rx="2"/></svg>
-      </span>
-    </div>`,
-        ).join('');
+        function fullRail(markHTML) {
+          return `
+      <div class="railmock">
+        <span class="mark">${markHTML}</span>
+        <span class="rule"></span>
+        <span class="item">${railIcons.b}</span>
+        <span class="item">${railIcons.f}</span>
+        <span class="item">${railIcons.notes}</span>
+        <span class="item">${railIcons.library}</span>
+        <span class="spacer"></span>
+        <span class="item">${railIcons.settings}</span>
+      </div>`;
+        }
+
+        const MONO = { id: 'mono', name: '单色', c: ['#d6d0c4'] };
+        const pendingIcons = [];
+        const railCases = [
+          { label: '深色页面 · 彩色 32', bg: 'scene-dark', pal: PALETTES[0], size: 32 },
+          { label: '深色页面 · 单色 28', bg: 'scene-dark', pal: MONO, size: 28 },
+          { label: '浅色页面 · 彩色 32', bg: 'scene-light', pal: PALETTES[0], size: 32 },
+          { label: '浅色页面 · 单色 28', bg: 'scene-light', pal: MONO, size: 28 },
+        ];
+
+        document.getElementById('railTable').innerHTML = `
+    <tr><th>变体</th>${railCases.map((c) => `<th>${c.label}</th>`).join('')}</tr>
+    ${VARIANTS.map(
+      (v) => `
+      <tr>
+        <td class="k">${v.name}</td>
+        ${railCases
+          .map(
+            (c) => `
+          <td><div class="scenebox ${c.bg}">${fullRail(markSVG(v, c.pal, c.size))}</div></td>`,
+          )
+          .join('')}
+      </tr>`,
+    ).join('')}`;
+
+        // ---- 05b function icons -----------------------------------------------
+        const FUNC = [
+          {
+            name: 'B · Current',
+            d: '<path d="M6 6.5c7 0 7 5.5 3 5.5s-4 5.5 3 5.5"/>',
+            note: '一笔 S 曲线，尾端收笔',
+          },
+          {
+            name: 'F · Wave',
+            d: '<path d="M9 6c2 3-2 6 0 9M15 6c2 3-2 6 0 9"/>',
+            note: '两道竖向波纹，长度不同',
+          },
+        ];
+        document.getElementById('funcTable').innerHTML = `
+    <tr><th>候选</th><th>16</th><th>18</th><th>24</th><th>16 像素放大 6×</th><th>明亮配色 24</th><th style="width:26%">图形</th></tr>
+    ${FUNC.map(
+      (f) => `
+      <tr>
+        <td class="k">${f.name}</td>
+        <td>${iconAt(f.d, 16, '#4b4641')}</td>
+        <td>${iconAt(f.d, 18, '#4b4641')}</td>
+        <td>${iconAt(f.d, 24, '#4b4641')}</td>
+        <td>${zoomIcon(f.d, 16, 6)}</td>
+        <td>${iconAt(f.d, 24, '#2b5fd9')}</td>
+        <td style="color:var(--muted);font-size:11px">${f.note}</td>
+      </tr>`,
+    ).join('')}`;
+
+        function iconAt(d, size, color) {
+          return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="${color}"
+      stroke-width="${size <= 16 ? 2.2 : 1.9}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+        }
+        function zoomIcon(d, size, scale) {
+          const key = 'zi' + ++uid;
+          pendingIcons.push({ key, d, size, scale });
+          return `<canvas class="zoom" id="${key}" width="${size * scale}" height="${size * scale}"></canvas>`;
+        }
 
         // ---- 06 scenes --------------------------------------------------------
         const scenes = [
@@ -680,6 +759,27 @@
           .join('');
 
         // ---- pixel zooms ------------------------------------------------------
+        pendingIcons.forEach(({ key, d, size, scale }) => {
+          const canvas = document.getElementById(key);
+          if (!canvas) return;
+          const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="${size}" height="${size}"
+      fill="none" stroke="#4b4641" stroke-width="${size <= 16 ? 2.2 : 1.9}"
+      stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+          const img = new Image();
+          const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+          img.onload = () => {
+            const off = document.createElement('canvas');
+            off.width = off.height = size;
+            off.getContext('2d').drawImage(img, 0, 0, size, size);
+            canvas.width = canvas.height = size * scale;
+            const c = canvas.getContext('2d');
+            c.imageSmoothingEnabled = false;
+            c.drawImage(off, 0, 0, canvas.width, canvas.height);
+            URL.revokeObjectURL(url);
+          };
+          img.src = url;
+        });
+
         pending.forEach(({ key, svg, size, scale }) => {
           const canvas = document.getElementById(key);
           const img = new Image();
