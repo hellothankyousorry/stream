@@ -1,0 +1,703 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Stream — Rail 标志 A2 深化</title>
+    <style>
+      :root {
+        --paper: #f7f5f1;
+        --raised: #fffdfa;
+        --sunken: #efece6;
+        --ink: #1b1917;
+        --soft: #4b4641;
+        --muted: #635d57;
+        --faint: #726960;
+        --ghost: #8a8278;
+        --line: rgba(24, 22, 19, 0.12);
+        --line-soft: rgba(24, 22, 19, 0.07);
+        --accent: #2b5fd9;
+        --sans:
+          Inter, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+        --serif: 'Iowan Old Style', 'Songti SC', Georgia, serif;
+        --mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        background: var(--sunken);
+      }
+      body {
+        margin: 0;
+        padding: 40px 34px 72px;
+        background: var(--paper);
+        color: var(--ink);
+        font-family: var(--sans);
+        font-size: 14px;
+        line-height: 1.6;
+        -webkit-font-smoothing: antialiased;
+      }
+      .wrap {
+        max-width: 1060px;
+        margin: 0 auto;
+      }
+      .eyebrow {
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--faint);
+      }
+      h1 {
+        font-family: var(--serif);
+        font-size: 30px;
+        line-height: 1.2;
+        margin: 10px 0 10px;
+        font-weight: 600;
+      }
+      .lede {
+        font-family: var(--serif);
+        font-size: 15px;
+        line-height: 1.75;
+        color: var(--soft);
+        max-width: 68ch;
+        margin: 0 0 20px;
+      }
+      h2 {
+        font-family: var(--serif);
+        font-size: 19px;
+        font-weight: 600;
+        margin: 42px 0 6px;
+      }
+      h2 .num {
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--accent);
+        margin-right: 9px;
+        font-weight: 400;
+      }
+      .sub {
+        color: var(--muted);
+        font-size: 12px;
+        margin: 0 0 16px;
+        max-width: 76ch;
+      }
+      .warn {
+        border-left: 3px solid #a63a2c;
+        background: rgba(166, 58, 44, 0.06);
+        padding: 10px 14px;
+        border-radius: 0 7px 7px 0;
+        font-size: 12px;
+        color: var(--soft);
+        margin: 0 0 22px;
+      }
+      .warn b {
+        color: var(--ink);
+      }
+
+      .card {
+        background: var(--raised);
+        border: 1px solid var(--line-soft);
+        border-radius: 11px;
+        padding: 18px 20px;
+        margin-bottom: 16px;
+      }
+      .card h3 {
+        margin: 0 0 3px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .card .cap {
+        margin: 0 0 14px;
+        font-size: 11px;
+        color: var(--muted);
+        line-height: 1.6;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+      }
+      th {
+        text-align: left;
+        font-size: 9.5px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--faint);
+        font-weight: 600;
+        padding: 0 8px 7px 0;
+        border-bottom: 1px solid var(--line);
+        white-space: nowrap;
+      }
+      td {
+        padding: 9px 8px 9px 0;
+        border-bottom: 1px solid var(--line-soft);
+        vertical-align: middle;
+      }
+      td.k {
+        color: var(--ink);
+        font-weight: 500;
+        white-space: nowrap;
+        font-size: 12px;
+      }
+      td.k small {
+        display: block;
+        font-weight: 400;
+        color: var(--faint);
+        font-size: 10px;
+        margin-top: 2px;
+      }
+      .cellrow {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+      }
+      .cellrow span {
+        font-family: var(--mono);
+        font-size: 9px;
+        color: var(--ghost);
+      }
+
+      /* mark hosts */
+      .m {
+        display: inline-block;
+        line-height: 0;
+      }
+      .m svg {
+        display: block;
+      }
+      canvas.zoom {
+        image-rendering: pixelated;
+        border-radius: 3px;
+      }
+
+      /* backgrounds */
+      .bg-light {
+        background: #f7f5f1;
+      }
+      .bg-dark {
+        background: #191a1d;
+      }
+      .bg-blue {
+        background: #2b5fd9;
+      }
+      .bg-none {
+        background: transparent;
+      }
+
+      .palgrid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 12px;
+      }
+      @media (max-width: 860px) {
+        .palgrid {
+          grid-template-columns: 1fr;
+        }
+      }
+      .palbox {
+        border: 1px solid var(--line-soft);
+        border-radius: 9px;
+        overflow: hidden;
+      }
+      .palbox .swatch {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 132px;
+      }
+      .palbox .meta {
+        padding: 9px 11px;
+        font-size: 10.5px;
+        color: var(--muted);
+        border-top: 1px solid var(--line-soft);
+      }
+      .palbox .meta b {
+        color: var(--ink);
+        font-weight: 600;
+        display: block;
+        font-size: 11px;
+      }
+
+      .bggrid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 12px;
+      }
+      @media (max-width: 860px) {
+        .bggrid {
+          grid-template-columns: repeat(2, 1fr);
+        }
+      }
+      .bgbox {
+        border: 1px solid var(--line-soft);
+        border-radius: 9px;
+        overflow: hidden;
+      }
+      .bgbox .swatch {
+        height: 110px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .bgbox .meta {
+        padding: 7px 10px;
+        font-size: 10px;
+        color: var(--muted);
+        border-top: 1px solid var(--line-soft);
+        background: var(--raised);
+      }
+
+      /* rail mock */
+      .railmock {
+        width: 88px;
+        padding: 14px 0;
+        border-radius: 12px;
+        background: #191a1d;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
+      }
+      .railmock .item {
+        width: 30px;
+        height: 30px;
+        display: grid;
+        place-items: center;
+        border-radius: 8px;
+        color: #b8b2a8;
+      }
+      .railmock .item.on {
+        background: rgba(255, 255, 255, 0.1);
+        color: #fff;
+      }
+      .railmock .mark {
+        width: 32px;
+        height: 32px;
+        display: grid;
+        place-items: center;
+        margin-bottom: 4px;
+      }
+      .railmock .rule {
+        width: 26px;
+        height: 1px;
+        background: rgba(255, 255, 255, 0.14);
+        margin: 2px 0;
+      }
+      .railrow {
+        display: flex;
+        gap: 20px;
+        flex-wrap: wrap;
+        align-items: flex-start;
+      }
+
+      .scenes {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 12px;
+      }
+      @media (max-width: 860px) {
+        .scenes {
+          grid-template-columns: repeat(2, 1fr);
+        }
+      }
+      .scene {
+        border: 1px solid var(--line-soft);
+        border-radius: 9px;
+        overflow: hidden;
+        background: var(--raised);
+      }
+      .scene .body {
+        height: 150px;
+        display: grid;
+        place-items: center;
+      }
+      .scene .lbl {
+        padding: 7px 10px;
+        font-size: 10px;
+        color: var(--muted);
+        border-top: 1px solid var(--line-soft);
+      }
+
+      footer {
+        margin-top: 40px;
+        padding-top: 14px;
+        border-top: 1px solid var(--line);
+        font-size: 10.5px;
+        color: var(--ghost);
+        font-family: var(--mono);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <p class="eyebrow">WP7 · Rail Mark A2</p>
+      <h1>四瓣围绕中心：三个变体</h1>
+      <p class="lede">
+        同一母题的三条路线——分离、交错、融合。差别只在「四瓣之间留多少」和「要不要旋转」，
+        不换图形语言。
+      </p>
+
+      <p class="warn">
+        <b>先说清一件事</b>：仓库里没有 A2 的矢量源文件，也没有「四瓣」的任何记录。
+        本页是按你描述的特征重新绘制的：四个圆润单元、围绕中心、有旋转感、中心留白、不用字母 S。
+        如果你心里的 A2 与这里不同，指出来我按你的版本改，不要将就。
+      </p>
+
+      <h2><span class="num">01</span>三个变体</h2>
+      <p class="sub">
+        同一画布（512 网格）、同一单瓣形状（圆角方形）、同一中心留白逻辑。
+        差别只有三个参数：单瓣尺寸、离心距离、旋转角。
+      </p>
+
+      <div class="card">
+        <table id="variantTable"></table>
+      </div>
+
+      <h2><span class="num">02</span>尺寸：128 / 32 / 24 / 16</h2>
+      <p class="sub">
+        1:1 是它在界面里的真实大小；右侧是按目标尺寸栅格化后放大 4 倍的像素图——
+        小图标的质量只能这样判断。
+      </p>
+      <div class="card">
+        <table id="sizeTable"></table>
+      </div>
+
+      <h2><span class="num">02b</span>16px 是否需要简化版</h2>
+      <p class="sub">
+        16px 下三个变体都退化成「带孔的一团」，四瓣不可辨。 这里只拿 B
+        做三种处理测试——不预设结论，只回答「简化能不能救回来」。
+      </p>
+      <div class="card">
+        <table id="smallTest"></table>
+      </div>
+
+      <h2><span class="num">03</span>配色</h2>
+      <p class="sub">三种方向，都在浅色背景上。规则：渐变不能吃掉几何结构，中心留白必须清楚。</p>
+      <div class="palgrid" id="palGrid"></div>
+
+      <h2><span class="num">04</span>背景适应性</h2>
+      <p class="sub">同一配色在四种背景上：浅、深、品牌蓝、无背景。</p>
+      <div class="bggrid" id="bgGrid"></div>
+
+      <h2><span class="num">05</span>与功能图标同处 rail</h2>
+      <p class="sub">
+        标志放在 rail 顶部，下面依次是功能图标。重点看：标志会不会抢走功能图标的注意力。
+      </p>
+      <div class="card">
+        <div class="railrow" id="railRow"></div>
+        <p class="cap" style="margin: 14px 0 18px">
+          上：彩色 32px。下：单色 28px——同一个图形，只改「怎么上色」。
+        </p>
+        <div class="railrow" id="railRowMono"></div>
+        <p class="cap" style="margin: 14px 0 0">
+          功能图标用仓库里既有的 B（Current，一笔 S 曲线）与 F（Wave，竖波纹）。 你提到的 Curved
+          Arrow / Double Bar 在仓库里不存在，本轮按既有候选对照。
+        </p>
+      </div>
+
+      <h2><span class="num">06</span>应用场景</h2>
+      <p class="sub">真实比例。看它作为「品牌入口」是否过重。</p>
+      <div class="scenes" id="scenes"></div>
+
+      <footer>WP7 · prototypes/wp7/rail-a2.html · 未定案 · 三变体均为设计提案</footer>
+    </div>
+
+    <script>
+      (() => {
+        // ---- geometry ---------------------------------------------------------
+        // One motif, three parameter sets. All numbers are in a 512 grid.
+        // v2：修正两处失败形态——A 原来读作「十字」，C 退化成「花朵」。
+        // A 加切向偏移打破镜像对称；C 减少圆角、加大重叠，让轮廓成为带窗口的整块而不是花瓣。
+        const VARIANTS = [
+          {
+            id: 'a',
+            name: 'A · 独立四瓣',
+            s: 150,
+            r: 46,
+            d: 120,
+            rot: 8,
+            shift: 14,
+            hole: 0,
+            note: '四瓣分离，但每瓣沿切线偏移 14 单位并自转 8°——不再是十字，四瓣围出一个偏心的方形留白。',
+          },
+          {
+            id: 'b',
+            name: 'B · 轻度交错',
+            s: 164,
+            r: 50,
+            d: 118,
+            rot: 20,
+            shift: 0,
+            hole: 0,
+            note: '整体旋转 20°，间隙约 6 单位。像四片错开的瓦，旋转感来自角的朝向而不是位移。',
+          },
+          {
+            id: 'c',
+            name: 'C · 高度融合',
+            s: 190,
+            r: 32,
+            d: 78,
+            rot: 0,
+            shift: 0,
+            hole: 46,
+            holeShape: 'diamond',
+            note: '四瓣深度重叠成一整块，圆角收小避免花瓣感；中心开一个圆角方孔，读作「带窗口的方块」。',
+          },
+        ];
+
+        const PALETTES = [
+          { id: 'grad', name: '蓝—紫渐变', desc: '单一渐变，最轻', c: ['url(#g1)'] },
+          {
+            id: 'solid',
+            name: '蓝 + 浅蓝',
+            desc: '对瓣换色，形成节奏',
+            c: ['#2b5fd9', '#8fb2ff', '#2b5fd9', '#8fb2ff'],
+          },
+          {
+            id: 'mixed',
+            name: '蓝紫 + 暖色点缀',
+            desc: '一瓣暖色，指向性最强',
+            c: ['#3f4fd8', '#6f57d8', '#3f4fd8', '#e8a24a'],
+          },
+        ];
+
+        let uid = 0;
+
+        function lobeTransform(v, i) {
+          const ang = [-90, 0, 90, 180][i]; // N, E, S, W
+          const rad = (ang * Math.PI) / 180;
+          // tangential offset: same direction for every lobe, so the whole mark turns
+          // instead of becoming mirror-symmetric (which is what made A read as a cross)
+          const t = ((ang + 90) * Math.PI) / 180;
+          const sh = v.shift || 0;
+          const cx = 256 + Math.cos(rad) * v.d + Math.cos(t) * sh;
+          const cy = 256 + Math.sin(rad) * v.d + Math.sin(t) * sh;
+          return { cx, cy, rot: v.rot };
+        }
+
+        function markSVG(v, palette, size) {
+          const id = 'm' + ++uid;
+          const half = v.s / 2;
+          const fills = palette.c;
+          const lobes = [0, 1, 2, 3]
+            .map((i) => {
+              const { cx, cy, rot } = lobeTransform(v, i);
+              const fill = fills.length === 1 ? fills[0] : fills[i % fills.length];
+              return `<rect x="${cx - half}" y="${cy - half}" width="${v.s}" height="${v.s}" rx="${v.r}"
+        fill="${fill}" transform="rotate(${rot} ${cx} ${cy})"/>`;
+            })
+            .join('');
+
+          const maskId = 'k' + uid;
+          let holeEl = '';
+          if (v.hole) {
+            holeEl =
+              v.holeShape === 'diamond'
+                ? `<rect x="${256 - v.hole}" y="${256 - v.hole}" width="${v.hole * 2}" height="${v.hole * 2}"
+             rx="14" fill="#000" transform="rotate(45 256 256)"/>`
+                : `<circle cx="256" cy="256" r="${v.hole}" fill="#000"/>`;
+          }
+          const mask = v.hole
+            ? `<mask id="${maskId}">
+           <rect width="512" height="512" fill="#fff"/>
+           ${holeEl}
+         </mask>`
+            : '';
+
+          return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="${size}" height="${size}">
+      <defs>
+        <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#2b5fd9"/><stop offset="1" stop-color="#8a5cd6"/>
+        </linearGradient>
+        ${mask}
+      </defs>
+      <g ${v.hole ? `mask="url(#${maskId})"` : ''}>${lobes}</g>
+    </svg>`;
+        }
+
+        function host(v, palette, size, cls = '') {
+          return `<span class="m ${cls}">${markSVG(v, palette, size)}</span>`;
+        }
+
+        // pixel-accurate zoom: rasterise at the real size, then scale with smoothing off
+        function zoomCell(v, palette, size, scale) {
+          const key = 'z' + ++uid;
+          pending.push({ key, svg: markSVG(v, palette, size), size, scale });
+          return `<canvas class="zoom" id="${key}" width="${size * scale}" height="${size * scale}"></canvas>`;
+        }
+        const pending = [];
+
+        // ---- 01 variants ------------------------------------------------------
+        document.getElementById('variantTable').innerHTML = `
+    <tr><th>变体</th><th>128</th><th>参数</th><th style="width:38%">差别</th></tr>
+    ${VARIANTS.map(
+      (v) => `
+      <tr>
+        <td class="k">${v.name}</td>
+        <td>${host(v, PALETTES[0], 96)}</td>
+        <td class="k" style="font-weight:400;color:var(--muted);font-size:11px">
+          瓣 ${v.s} · 圆角 ${v.r}<br>离心 ${v.d} · 旋转 ${v.rot}°${v.shift ? ` · 切向 ${v.shift}` : ''}${v.hole ? ` · 孔 ${v.hole}` : ''}
+        </td>
+        <td style="color:var(--muted);font-size:11px">${v.note}</td>
+      </tr>`,
+    ).join('')}`;
+
+        // ---- 02 sizes ---------------------------------------------------------
+        document.getElementById('sizeTable').innerHTML = `
+    <tr><th>变体</th><th>128</th><th>32</th><th>24</th><th>16</th><th>16 像素放大 4×</th><th>24 像素放大 4×</th></tr>
+    ${VARIANTS.map(
+      (v) => `
+      <tr>
+        <td class="k">${v.name}</td>
+        <td><div class="cellrow">${host(v, PALETTES[0], 128)}</div></td>
+        <td><div class="cellrow">${host(v, PALETTES[0], 32)}</div></td>
+        <td><div class="cellrow">${host(v, PALETTES[0], 24)}</div></td>
+        <td><div class="cellrow">${host(v, PALETTES[0], 16)}</div></td>
+        <td><div class="cellrow">${zoomCell(v, PALETTES[0], 16, 4)}<span>16×4</span></div></td>
+        <td><div class="cellrow">${zoomCell(v, PALETTES[0], 24, 3)}<span>24×3</span></div></td>
+      </tr>`,
+    ).join('')}`;
+
+        // ---- 02b 16px treatments ---------------------------------------------
+        const bBase = VARIANTS[1];
+        const treatments = [
+          { name: '原样缩', v: bBase, note: '中心孔 + 四瓣，按 32 网格重画后直接缩到 16' },
+          {
+            name: '去中心孔',
+            v: { ...bBase, hole: 0, s: 172, d: 104 },
+            note: '去掉孔，四瓣靠近——轮廓变成一块实心',
+          },
+          {
+            name: '四实心点',
+            v: { ...bBase, hole: 0, s: 132, r: 66, d: 118, rot: 0, shift: 0 },
+            note: '四个圆点，放弃旋转，只保「四」这个数',
+          },
+        ];
+        document.getElementById('smallTest').innerHTML = `
+    <tr><th>处理</th><th>16</th><th>16 像素放大 6×</th><th>32</th><th style="width:34%">说明</th></tr>
+    ${treatments
+      .map(
+        (t) => `
+      <tr>
+        <td class="k">${t.name}</td>
+        <td><div class="cellrow">${host(t.v, PALETTES[0], 16)}</div></td>
+        <td><div class="cellrow">${zoomCell(t.v, PALETTES[0], 16, 6)}<span>16×6</span></div></td>
+        <td><div class="cellrow">${host(t.v, PALETTES[0], 32)}</div></td>
+        <td style="color:var(--muted);font-size:11px">${t.note}</td>
+      </tr>`,
+      )
+      .join('')}`;
+
+        // ---- 03 palettes ------------------------------------------------------
+        document.getElementById('palGrid').innerHTML =
+          VARIANTS.map(
+            (v) => `
+    <div class="palbox">
+      <div class="swatch bg-light">${host(v, PALETTES[0], 120)}</div>
+      <div class="meta"><b>${v.name}</b>渐变 · 蓝—紫</div>
+    </div>`,
+          ).join('') +
+          PALETTES.map(
+            (p) => `
+    <div class="palbox">
+      <div class="swatch bg-light">${host(VARIANTS[0], p, 120)}</div>
+      <div class="meta"><b>A · ${p.name}</b>${p.desc}</div>
+    </div>`,
+          ).join('');
+
+        // ---- 04 backgrounds ---------------------------------------------------
+        const bgs = [
+          { id: 'bg-light', name: '浅色背景', pal: 0 },
+          { id: 'bg-dark', name: '深色背景', pal: 0 },
+          { id: 'bg-blue', name: '品牌蓝背景', pal: 1 },
+          { id: 'bg-none', name: '无背景（独立符号）', pal: 2 },
+        ];
+        document.getElementById('bgGrid').innerHTML = bgs
+          .map(
+            (b) => `
+    <div class="bgbox">
+      <div class="swatch ${b.id}">${host(VARIANTS[1], PALETTES[b.pal], 96)}</div>
+      <div class="meta">${b.name} · ${PALETTES[b.pal].name}</div>
+    </div>`,
+          )
+          .join('');
+
+        // ---- 05 rail ----------------------------------------------------------
+        const railIcons = {
+          // 既有候选：B = Current（一笔 S），F = Wave（竖波纹）
+          b: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+         stroke-width="1.9" stroke-linecap="round"><path d="M6 6.5c7 0 7 5.5 3 5.5s-4 5.5 3 5.5"/></svg>`,
+          f: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+         stroke-width="1.9" stroke-linecap="round"><path d="M9 6c2 3-2 6 0 9M15 6c2 3-2 6 0 9"/></svg>`,
+        };
+        document.getElementById('railRow').innerHTML = VARIANTS.map(
+          (v) => `
+    <div class="railmock">
+      <span class="mark">${markSVG(v, PALETTES[0], 32)}</span>
+      <span class="rule"></span>
+      <span class="item">${railIcons.b}</span>
+      <span class="item">${railIcons.f}</span>
+      <span class="item on">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+          stroke-width="1.9" stroke-linecap="round"><rect x="4" y="5" width="16" height="14" rx="2"/></svg>
+      </span>
+    </div>`,
+        ).join('');
+
+        const MONO = [{ id: 'mono', name: '单色', desc: '', c: ['#d6d0c4'] }];
+        document.getElementById('railRowMono').innerHTML = VARIANTS.map(
+          (v) => `
+    <div class="railmock">
+      <span class="mark">${markSVG(v, MONO[0], 28)}</span>
+      <span class="rule"></span>
+      <span class="item">${railIcons.b}</span>
+      <span class="item">${railIcons.f}</span>
+      <span class="item on">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+          stroke-width="1.9" stroke-linecap="round"><rect x="4" y="5" width="16" height="14" rx="2"/></svg>
+      </span>
+    </div>`,
+        ).join('');
+
+        // ---- 06 scenes --------------------------------------------------------
+        const scenes = [
+          { id: 'bg-dark', label: 'rail 导航区', size: 32, pal: 0 },
+          { id: 'bg-light', label: '浅色品牌展示', size: 64, pal: 0 },
+          { id: 'bg-dark', label: '深色品牌展示', size: 64, pal: 1 },
+          { id: 'bg-light', label: '应用图标（96）', size: 96, pal: 2 },
+        ];
+        document.getElementById('scenes').innerHTML = scenes
+          .map(
+            (s) => `
+    <div class="scene">
+      <div class="body ${s.id}">${host(VARIANTS[1], PALETTES[s.pal], s.size)}</div>
+      <div class="lbl">${s.label}</div>
+    </div>`,
+          )
+          .join('');
+
+        // ---- pixel zooms ------------------------------------------------------
+        pending.forEach(({ key, svg, size, scale }) => {
+          const canvas = document.getElementById(key);
+          const img = new Image();
+          const blob = new Blob([svg], { type: 'image/svg+xml' });
+          const url = URL.createObjectURL(blob);
+          img.onload = () => {
+            const off = document.createElement('canvas');
+            off.width = off.height = size;
+            off.getContext('2d').drawImage(img, 0, 0, size, size);
+            canvas.width = canvas.height = size * scale;
+            const c = canvas.getContext('2d');
+            c.imageSmoothingEnabled = false;
+            c.drawImage(off, 0, 0, canvas.width, canvas.height);
+            URL.revokeObjectURL(url);
+          };
+          img.src = url;
+        });
+      })();
+    </script>
+  </body>
+</html>

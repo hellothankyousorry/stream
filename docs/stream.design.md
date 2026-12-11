@@ -1199,6 +1199,8 @@ G 依赖 B 的快捷键基础设施。
 | `docs/WP7_HANDOFF_2026-12-09.md`    | 第 3 轮工程交接（含设计侧已修订的歧义）                                          |
 | `docs/WP7_HANDOFF_2026-12-09_R4.md` | 第 4 轮工程交接（一致性审计、工程契约对齐）                                      |
 | `docs/WP7_HANDOFF_2026-12-09_R5.md` | 第 5 轮工程交接（工程事实核对、搜索展示规范）                                    |
+| `docs/WP7_RAIL_A2.md`               | Rail 标志 A2 三个变体的深化与实测（未定案）                                      |
+| `prototypes/wp7/rail-a2.html`       | A2 对照页：尺寸 / 配色 / 背景 / rail / 场景                                      |
 | `docs/WP7_DECISION_PROPOSAL.md`     | **《设计决策提案》：需要用户决定的 6 件事 + 三桶清单**                           |
 | `docs/WP7_FACT_MATRIX.md`           | 设计与工程事实逐条对照（36 项，含冲突与前提错）                                  |
 | `prototypes/wp7/controls.html`      | 控件对比：高度梯度、对齐、pill vs 8px、2×2 决策矩阵                              |
