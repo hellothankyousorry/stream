@@ -197,3 +197,157 @@ test.describe('Notes block editor', () => {
     await expect(heading).toHaveText(before ?? '');
   });
 });
+
+/**
+ * Block selection (WP6-C3): selecting a run of blocks, acting on it, and moving
+ * it. The selection is a ProseMirror `NodeRangeSelection`, so these tests are
+ * also the proof that the drag handle and the clipboard understand it — neither
+ * of which a unit test can show.
+ */
+test.describe('Notes block selection', () => {
+  const block = (page: Page, text: string) =>
+    page.locator('.ProseMirror p').filter({ hasText: text }).first();
+
+  async function fourBlocks(page: Page): Promise<void> {
+    const editor = page.locator('.ProseMirror').first();
+    await editor.click();
+    await page.keyboard.type('甲块');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('乙块');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('丙块');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('丁块');
+  }
+
+  test('shift-click selects a run of blocks', async ({ page }) => {
+    await openNotes(page);
+    await newNote(page);
+    await fourBlocks(page);
+
+    await block(page, '甲块').click();
+    await block(page, '丙块').click({ modifiers: ['Shift'] });
+
+    // Three blocks: 甲, 乙, 丙 — the paragraph between the two ends is included
+    // even though the click never touched it.
+    await expect(page.locator('.ProseMirror-selectednoderange')).toHaveCount(3);
+    await expect(page.locator('.ProseMirror')).toHaveClass(/ProseMirror-noderangeselection/);
+    await page.screenshot({ path: `${SHOTS}/notes-block-selection.png` });
+
+    // The highlight is a translucent accent: it has to stay legible on the dark
+    // paper too, where the same alpha lands on a much darker base.
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${SHOTS}/notes-block-selection-dark.png` });
+  });
+
+  test('deletes a multi-block selection and keeps the rest', async ({ page }) => {
+    await openNotes(page);
+    await newNote(page);
+    await fourBlocks(page);
+
+    await block(page, '甲块').click();
+    await block(page, '丙块').click({ modifiers: ['Shift'] });
+    await expect(page.locator('.ProseMirror-selectednoderange')).toHaveCount(3);
+
+    await page.keyboard.press('Backspace');
+
+    const editor = page.locator('.ProseMirror').first();
+    await expect(editor).toContainText('丁块');
+    await expect(editor).not.toContainText('甲块');
+    await expect(editor).not.toContainText('乙块');
+    await expect(editor).not.toContainText('丙块');
+
+    // The write still goes through Markdown, so a reload has to agree.
+    await page.waitForTimeout(1200);
+    await page.reload();
+    await expect(page.locator('.ProseMirror').first()).toContainText('丁块');
+    await expect(page.locator('.ProseMirror').first()).not.toContainText('甲块');
+  });
+
+  test('drags a run of blocks as one and keeps the order after reload', async ({ page }) => {
+    await openNotes(page);
+    await newNote(page);
+    await fourBlocks(page);
+    const editor = page.locator('.ProseMirror').first();
+
+    await block(page, '甲块').click();
+    await block(page, '丙块').click({ modifiers: ['Shift'] });
+    await expect(page.locator('.ProseMirror-selectednoderange')).toHaveCount(3);
+
+    // The handle appears on hover; dragging it while three blocks are selected
+    // moves all three, which is the extension's behaviour once the selection is
+    // a node range.
+    await block(page, '甲块').hover();
+    const handle = page.locator('.note-drag-handle__grip');
+    await expect(handle).toBeVisible();
+    // Drop below the last block: a drop *on* 丁 would resolve to a position
+    // before it and the document would look unchanged.
+    const last = await block(page, '丁块').boundingBox();
+    if (!last) throw new Error('no block box');
+    // A mouse sequence rather than `dragTo`: the handle hides itself once the
+    // drag starts, so Playwright's "wait for the source to stay stable" never
+    // settles. Chromium turns these input events into real drag events because
+    // the handle element is `draggable`.
+    const grip = await handle.boundingBox();
+    if (!grip) throw new Error('no grip box');
+    const startX = Math.round(grip.x + grip.width / 2);
+    const startY = Math.round(grip.y + grip.height / 2);
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await page.mouse.move(startX + 6, startY + 24, { steps: 6 });
+    await page.mouse.move(
+      Math.round(last.x + last.width / 2),
+      Math.round(last.y + last.height - 2),
+      { steps: 12 },
+    );
+    await page.mouse.up();
+
+    await expect(editor).toContainText('丁块');
+    await page.waitForTimeout(1200);
+    await page.reload();
+
+    const text = await page.locator('.ProseMirror').first().innerText();
+    // 丁 moves to the front; the dragged run keeps its internal order.
+    expect(text.indexOf('丁块')).toBeLessThan(text.indexOf('甲块'));
+    expect(text.indexOf('甲块')).toBeLessThan(text.indexOf('乙块'));
+    expect(text.indexOf('乙块')).toBeLessThan(text.indexOf('丙块'));
+  });
+
+  test('copies a selection that contains a formula and a whiteboard card', async ({ page }) => {
+    await openNotes(page);
+    await newNote(page);
+
+    const editor = page.locator('.ProseMirror').first();
+    await editor.click();
+    await page.keyboard.type('甲块');
+    await page.keyboard.press('Enter');
+    await page
+      .getByRole('button', { name: /白板|Whiteboard/ })
+      .first()
+      .click();
+    await expect(page.locator('.note-canvas-card')).toBeVisible();
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('公式 $E = mc^2$ 在这一块。');
+    await expect(page.locator('.tiptap-mathematics-render').first()).toBeVisible();
+
+    // Select the whole run and copy it. `Mod-A` is deliberately not taken over
+    // by the block layer (design §0.1), so the selection is made with Shift+click.
+    await block(page, '甲块').click();
+    await block(page, '公式').click({ modifiers: ['Shift'] });
+    await expect(page.locator('.ProseMirror-selectednoderange')).toHaveCount(3);
+    await page.keyboard.press('ControlOrMeta+c');
+
+    // Paste at the end and check the special nodes survived the round trip.
+    // Click the text, not the editor centre: the centre of a short note is the
+    // whiteboard card, and clicking it opens the board.
+    await block(page, '在这一块').click();
+    await page.keyboard.press('ControlOrMeta+End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('ControlOrMeta+v');
+
+    await expect(page.locator('.note-canvas-card')).toHaveCount(2);
+    await expect(page.locator('.tiptap-mathematics-render')).toHaveCount(2);
+    await expect(editor).toContainText('公式');
+  });
+});

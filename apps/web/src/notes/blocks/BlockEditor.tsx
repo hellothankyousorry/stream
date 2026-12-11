@@ -22,6 +22,7 @@ import type { Range } from '@tiptap/core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { noteExtensions, parseNoteMarkdown, setEditorPlaceholder } from '../markdown/schema';
+import { BlockSelection, selectBlockAt } from './block-selection';
 import { ResolvableImage, canvasMarkdown } from './ResolvableImage';
 import {
   SlashMenu,
@@ -102,6 +103,8 @@ export function BlockEditor({
   const [math, setMath] = useState<MathTarget | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const lastEmitted = useRef(markdown);
+  /** Document position of the block the drag handle currently points at. */
+  const hoveredBlock = useRef<number | null>(null);
 
   // Slash items are rebuilt when their callbacks change; the extension reads
   // through this ref so the plugin is never torn down while open.
@@ -116,7 +119,9 @@ export function BlockEditor({
       noteExtensions({
         image: ResolvableImage.configure({ onOpenCanvas }),
         onMathClick,
-      }).concat(SlashMenuExtension(() => itemsRef.current)),
+      })
+        .concat(SlashMenuExtension(() => itemsRef.current))
+        .concat(BlockSelection),
     // `onOpenCanvas`/`onMathClick` are stable callbacks; the schema itself must
     // not be rebuilt per render or the editor would lose its state.
     [onOpenCanvas, onMathClick],
@@ -511,12 +516,32 @@ export function BlockEditor({
       )}
 
       <div className="note-editor-surface">
-        <DragHandle editor={editor} className="note-drag-handle">
+        {/*
+          `nested` lets the handle target list items and blockquote children, not
+          just top-level blocks — that is what makes dragging a list item into
+          another list possible. Dragging *several* blocks at once goes through
+          the block selection instead, which the handle already understands.
+        */}
+        <DragHandle
+          editor={editor}
+          className="note-drag-handle"
+          nested
+          onNodeChange={({ pos }) => {
+            hoveredBlock.current = pos;
+          }}
+        >
           <button
             type="button"
             className="note-drag-handle__grip"
             aria-label={t('editor.dragBlock')}
             title={t('editor.dragBlock')}
+            onClick={(event) => {
+              // Clicking the grip selects the block; Shift extends the existing
+              // block range. Dragging is handled by the extension itself.
+              const pos = hoveredBlock.current;
+              if (pos === null || !editor) return;
+              if (selectBlockAt(editor, pos, event.shiftKey)) event.preventDefault();
+            }}
           >
             <GripIcon />
           </button>

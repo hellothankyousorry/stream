@@ -2727,6 +2727,45 @@ button.stat:hover {
   cursor: grabbing;
 }
 
+/* ------------------------------------------------------- block selection --- */
+
+/*
+ * A block selection is a ProseMirror `NodeRangeSelection`. It is not a text
+ * selection, so the native highlight has to be switched off or the two overlap
+ * and the result reads as "some text is selected" rather than "these blocks are
+ * selected". The class is set by the selection plugin (block-selection.ts).
+ */
+.note-prose.ProseMirror-noderangeselection *::selection {
+  background: transparent;
+}
+
+.note-prose .ProseMirror-selectednoderange {
+  background: var(--accent-soft);
+  /* Blocks are separated by a 0.9em margin, so a background alone would read as
+     separate boxes. The spread reaches into that margin from both sides and the
+     square corners let the pieces join into one band. Shadow, not padding: a
+     selection must not move the text it highlights. */
+  box-shadow: 0 0 0 0.5em var(--accent-soft);
+  border-radius: 0;
+}
+
+/* A translucent spread overlaps itself where two blocks meet, and the doubled
+   alpha shows up as a seam. Mixing an opaque fill from the existing tokens makes
+   every piece identical, so the overlap is invisible. Derived, not a new token. */
+@supports (background: color-mix(in srgb, red 10%, white)) {
+  .note-prose .ProseMirror-selectednoderange {
+    --block-selection-fill: color-mix(in srgb, var(--accent) 12%, var(--note-paper));
+    background: var(--block-selection-fill);
+    box-shadow: 0 0 0 0.5em var(--block-selection-fill);
+  }
+}
+
+/* While dragging, the source range stays visible but stops competing with the
+   drop indicator; the handle itself is the active element. */
+.note-drag-handle[data-dragging='true'] .note-drag-handle__grip {
+  cursor: grabbing;
+}
+
 /* ------------------------------------------------------------ typography --- */
 
 .note-prose {
