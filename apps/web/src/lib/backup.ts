@@ -381,6 +381,22 @@ export async function applyBackup(
         String(floor.seq),
       ]);
     }
+    // The same fence for the sync cursor. `ops.seq` only numbers new writes; the
+    // vector clock is derived from the ops table, so without this the next sync
+    // would ask the relay for this device's own ops between the backup and the
+    // restore and quietly undo the restore. Only when the file came from this
+    // device: a backup from another device is history this one still needs.
+    const restoredDevice = scratch.get<{ value: string }>(
+      "SELECT value FROM meta WHERE key = 'device.id'",
+    )?.value;
+    if (restoredDevice === store.deviceId) {
+      const fence = Math.max(floor.seq, restoredSeq);
+      if (fence > 0) {
+        scratch.run("INSERT OR REPLACE INTO meta (key, value) VALUES ('ops.clockFloor', ?)", [
+          String(fence),
+        ]);
+      }
+    }
     if (floor.hlc && (!restoredHlc || restoredHlc < floor.hlc)) {
       scratch.run("INSERT OR REPLACE INTO meta (key, value) VALUES ('hlc.last', ?)", [floor.hlc]);
     }

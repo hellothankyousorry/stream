@@ -102,20 +102,23 @@ UI 调用 store.createNote()
 - `e2ee.ts`：把 op 批次加密成信封的 `SyncTransport` 实现，AAD 绑定路由元数据。
 - `blobs.ts`：附件加密上传/下载、SHA-256 完整性校验、指数退避重试。
 - `client.ts`（子路径 `service`）：`SyncClient` 门面 —— 建账户、入网、同步、撤销、恢复。
+- `stream.ts`：通知通道客户端（SSE over `fetch`）—— 只把"该同步了"告诉上层，不携带数据、不推进游标。
 
 同步服务在 `apps/sync-server`：passkey 验证（`@simplewebauthn/server`）、设备登记、密文批次与附件存储。它**不解析 op**，也没有任何领域表。接口与运维见 `docs/SYNC_SERVICE.md`，威胁模型见 `docs/SECURITY.md`。
 
 传输层故意「笨」：它搬运不透明批次。HTTP、WebSocket、WebRTC、甚至一个共享文件夹都能实现同样两个调用。这让「换托管方式」不触碰同步逻辑，也让测试不需要服务器。
 
+服务端另外提供一条 **SSE 通知通道**（`GET /v1/sync/stream`，WP6-A3）。它不在这两个调用之内，也不改变它们：通知只说"别的设备写了东西"，客户端收到后仍然走 `handshake` + `exchange`，由向量时钟决定传什么。没有这条通道的传输实现照样正确，只是慢——轮询仍是兜底。
+
 细节与验证结果见 `docs/SYNC.md`。
 
 ## 5. 平台策略
 
-| 平台    | 外壳                 | 密钥             | 数据库                    | 状态                 |
-| ------- | -------------------- | ---------------- | ------------------------- | -------------------- |
-| Web     | Vite 静态构建        | `EncryptedVault` | sql.js + IndexedDB 快照   | 已实现               |
-| Desktop | Tauri 2 + WebView2   | `KeychainVault`  | 同一驱动 + 原子写本机文件 | 外壳已写，**未编译** |
-| Mobile  | 复用 Web 构建 + 外壳 | `EncryptedVault` | sql.js + OPFS             | 未实现               |
+| 平台    | 外壳                 | 密钥             | 数据库                    | 状态                                               |
+| ------- | -------------------- | ---------------- | ------------------------- | -------------------------------------------------- |
+| Web     | Vite 静态构建        | `EncryptedVault` | sql.js + IndexedDB 快照   | 已实现                                             |
+| Desktop | Tauri 2 + WebView2   | `KeychainVault`  | 同一驱动 + 原子写本机文件 | 已构建、已安装、15 步点击验收（`DESKTOP.md` §2.8） |
+| Mobile  | 复用 Web 构建 + 外壳 | `EncryptedVault` | sql.js + OPFS             | 未实现                                             |
 
 选择「同一份 Web 代码 + 不同外壳」而不是「每个平台一套 UI」：领域模型、同步、视图都在 TypeScript 里，外壳只负责文件与系统集成。
 

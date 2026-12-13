@@ -284,6 +284,49 @@ describe('applying a backup', () => {
     restored.close();
   });
 
+  it('fences this device past the history it restored away', async () => {
+    const { store, platform, blobs } = await harness();
+    await seed(store, blobs);
+    const { bytes } = await buildBackup({ store, platform });
+
+    for (let index = 0; index < 3; index += 1) {
+      await store.createNote({ title: `之后 ${index}`, text: '正文' });
+    }
+    const before = store.vectorClock()['device-a'] ?? 0;
+
+    const inspected = await inspectBackup(bytes, { platform });
+    await applyBackup(inspected, { store, platform });
+
+    const reopened = await platform.database.open();
+    const restored = SqlStore.open(reopened, { deviceId: 'device-a', deviceName: 'test' });
+    // Without the fence the clock would be the backup's, the next sync would ask
+    // the relay for the device's own discarded ops, and the restore would undo
+    // itself. See docs/WP6_A3_SYNC_DESIGN.md §8.
+    expect(restored.vectorClock()['device-a']).toBeGreaterThanOrEqual(before);
+    restored.close();
+  });
+
+  it('does not fence a backup that came from another device', async () => {
+    const { store, platform, blobs } = await harness();
+    await seed(store, blobs);
+    const { bytes } = await buildBackup({ store, platform });
+
+    // Same file, different device: those ops are history this device still
+    // needs, so claiming them would silently skip them on the first sync.
+    const inspected = await inspectBackup(bytes, { platform });
+    const driver = await platform.database.scratch();
+    const newcomer = SqlStore.open(driver, { deviceId: 'device-b', deviceName: 'newcomer' });
+    await applyBackup(inspected, { store: newcomer, platform });
+    newcomer.close();
+
+    const written = await platform.database.open();
+    const fence = written.get<{ value: string }>(
+      "SELECT value FROM meta WHERE key = 'ops.clockFloor'",
+    );
+    written.close();
+    expect(fence).toBeUndefined();
+  });
+
   it('writes attachments idempotently', async () => {
     const { store, platform, blobs } = await harness();
     const { attachmentId } = await seed(store, blobs);

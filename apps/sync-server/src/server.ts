@@ -10,6 +10,7 @@
 import { serve } from '@hono/node-server';
 import type { AddressInfo } from 'node:net';
 import { createApp, type SyncApp } from './app.js';
+import { NotificationHub } from './notifications.js';
 import { createAuthService, type AuthService, type PasskeyConfig } from './auth.js';
 import { ServiceDb, type ServiceDbOptions } from './db.js';
 
@@ -31,6 +32,7 @@ export interface RunningSyncServer {
   app: SyncApp;
   db: ServiceDb;
   auth: AuthService;
+  notifications: NotificationHub;
   close(): Promise<void>;
 }
 
@@ -41,9 +43,11 @@ export async function startSyncServer(options: SyncServerOptions): Promise<Runni
   };
   const db = new ServiceDb(dbOptions);
   const auth = createAuthService(db, options.passkey);
+  const notifications = new NotificationHub();
   const app = createApp({
     db,
     auth,
+    notifications,
     allowedOrigins: options.allowedOrigins ?? [options.passkey.origin],
   });
 
@@ -64,10 +68,20 @@ export async function startSyncServer(options: SyncServerOptions): Promise<Runni
     app,
     db,
     auth,
+    notifications,
     async close() {
-      await new Promise<void>((resolve, reject) => {
+      // `server.close()` waits for every open connection, and a notification
+      // stream is one. Ending the streams is not enough on its own: the sockets
+      // stay in keep-alive, so the shutdown promise never settles. Close the
+      // streams, then drop the connections.
+      notifications.closeAll();
+      const closed = new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()));
       });
+      // `@hono/node-server` types the handle as a union that includes HTTP/2,
+      // which has no such method; the plain HTTP server does.
+      (server as unknown as { closeAllConnections?: () => void }).closeAllConnections?.();
+      await closed;
       db.close();
     },
   };

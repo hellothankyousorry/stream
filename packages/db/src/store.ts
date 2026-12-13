@@ -172,6 +172,11 @@ export class SqlStore implements StreamStore, SyncStore {
     );
     const clock: VectorClock = {};
     for (const row of rows) clock[row.device_id] = Number(row.seq);
+    // A restore fences this device past history it deliberately discarded; see
+    // docs/WP6_A3_SYNC_DESIGN.md §8. Only this device's own entry is raised —
+    // other devices' entries describe their work, which a restore does not undo.
+    const fence = Number(this.meta('ops.clockFloor') ?? 0);
+    if (fence > (clock[this.deviceId] ?? 0)) clock[this.deviceId] = fence;
     return clock;
   }
 

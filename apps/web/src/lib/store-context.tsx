@@ -78,10 +78,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const controller = getSyncController();
     controller.setAfterSync(refresh);
     void controller.init();
+    // Safe before the client exists: it only opens a stream once enrolled, and
+    // calling it on every mount is what keeps a remount from leaving the stream
+    // closed forever.
+    controller.ensureStream();
     const timer = window.setInterval(() => {
       void controller.tick(store, { idleMs: 4000, maxAgeMs: 60_000 });
     }, 5000);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearInterval(timer);
+      // The stream is a long-lived connection; leaving it open after unmount
+      // would outlive the page that owns it.
+      controller.stopStream();
+    };
   }, [store, refresh]);
 
   const value = useMemo(

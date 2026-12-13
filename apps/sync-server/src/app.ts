@@ -23,15 +23,24 @@ import type {
 } from '@stream/core';
 import { randomBytes } from 'node:crypto';
 import { Hono, type Context } from 'hono';
+import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 import { PasskeyError, type AuthService } from './auth.js';
 import { hashToken, issueToken, type DeviceRow, type ServiceDb } from './db.js';
+import { NotificationHub, type NotificationSubscriber } from './notifications.js';
 
 const MAX_BATCH_BYTES = 4 * 1024 * 1024;
 const MAX_BATCHES_PER_EXCHANGE = 200;
 const MAX_BLOB_BYTES = 32 * 1024 * 1024;
 const MAX_GRANTS_PER_REQUEST = 20;
 const JOIN_REQUEST_TTL_MS = 10 * 60 * 1000;
+/**
+ * Keeps idle SSE connections alive through proxies.
+ *
+ * Chosen well under the usual 60s idle timeout; the cost is one tiny frame per
+ * device per 25 seconds.
+ */
+const STREAM_HEARTBEAT_MS = 25_000;
 
 /**
  * Join codes are bearer capabilities, so they are short lived (10 minutes),
@@ -100,6 +109,14 @@ export interface AppOptions {
    * access", which is the right default for a service used by tests only.
    */
   allowedOrigins?: string[];
+  /**
+   * The subscriber table for the notification stream.
+   *
+   * Passed in rather than created here so the process that owns the listener can
+   * close every stream before `server.close()` — a Hono app has no shutdown hook
+   * of its own.
+   */
+  notifications?: NotificationHub;
 }
 
 export type SyncApp = Hono<{ Variables: { auth: ServiceContext } }>;
@@ -109,6 +126,7 @@ const CORS_HEADERS = 'authorization, content-type';
 
 export function createApp(options: AppOptions): SyncApp {
   const { db, auth } = options;
+  const notifications = options.notifications ?? new NotificationHub();
   const allowedOrigins = options.allowedOrigins ?? [];
   const app: SyncApp = new Hono();
 
@@ -269,6 +287,9 @@ export function createApp(options: AppOptions): SyncApp {
       return c.json({ error: 'not_found', message: 'device not found' }, 404);
     }
     db.revokeDevice(id);
+    // A revoked device's next sync would be rejected anyway; closing its stream
+    // stops it from learning about account activity in the meantime.
+    notifications.closeDevice(id);
     return c.json({ ok: true, revoked: id });
   });
 
@@ -525,7 +546,76 @@ export function createApp(options: AppOptions): SyncApp {
       rejections,
     };
     db.touchDevice(deviceId);
+    // Only when something was actually accepted: a client polling with nothing
+    // to send must not wake the other devices.
+    if (accepted > 0) {
+      notifications.publish(context.accountId, deviceId, db.nowMs());
+    }
     return c.json(response);
+  });
+
+  /* -------------------------------------------------------- notifications */
+
+  /**
+   * A long-lived "something changed" channel.
+   *
+   * It carries no ops, no cursor and no account data — only the fact that
+   * another device on this account wrote something. The client answers by
+   * running its normal handshake/exchange, so a lost or duplicated frame costs a
+   * round trip at worst and can never cost consistency.
+   *
+   * SSE over `fetch` rather than `EventSource`: the device token is a bearer
+   * header, and `EventSource` cannot send one. Putting it in the query string
+   * would write it into every access log.
+   */
+  app.get('/v1/sync/stream', (c) => {
+    const context = requireDevice(c);
+    const accountId = context.accountId;
+    const deviceId = context.device.id;
+    db.touchDevice(deviceId);
+
+    return streamSSE(c, async (stream) => {
+      let open = true;
+      let wake: () => void = () => {};
+      const finished = new Promise<void>((resolve) => {
+        wake = resolve;
+      });
+
+      const subscriber: NotificationSubscriber = {
+        accountId,
+        deviceId,
+        send({ at, from }) {
+          if (!open) return;
+          void stream
+            .writeSSE({ event: 'changed', id: String(at), data: JSON.stringify({ at, from }) })
+            .catch(() => {});
+        },
+        close() {
+          if (!open) return;
+          open = false;
+          void stream.close().catch(() => {});
+          wake();
+        },
+      };
+
+      notifications.add(subscriber);
+      const heartbeat = setInterval(() => {
+        if (!open) return;
+        void stream.writeSSE({ event: 'ping', data: String(Date.now()) }).catch(() => {});
+      }, STREAM_HEARTBEAT_MS);
+
+      stream.onAbort(() => {
+        open = false;
+        clearInterval(heartbeat);
+        notifications.remove(subscriber);
+        wake();
+      });
+
+      // Hold the response open until the client leaves or the process shuts down.
+      await finished;
+      clearInterval(heartbeat);
+      notifications.remove(subscriber);
+    });
   });
 
   /* ----------------------------------------------------------------- blobs */

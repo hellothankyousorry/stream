@@ -21,6 +21,7 @@ import { createRecoveryPhrase, isValidPhrase, normalisePhrase } from '@stream/cr
 import type { DeviceRecord } from '@stream/core';
 import type { SqlStore } from '@stream/db';
 import { createBrowserPasskeyCeremony, passkeysAvailable } from '@stream/identity/browser';
+import { NotificationStream, type NotificationStreamState } from '@stream/sync';
 import { SyncClient, SyncHttpError } from '@stream/sync/service';
 import { resolvePlatform } from '../platform';
 
@@ -67,6 +68,14 @@ export interface SyncState {
   error: SyncFailure | null;
   /** Non-error notice, e.g. "已拿到 2 个新密钥". */
   notice: string | null;
+  /**
+   * The notification channel, not the data channel.
+   *
+   * `open` means the relay will tell us when another device writes; the sync
+   * itself still runs over the ordinary request path, so `closed` degrades to
+   * polling rather than breaking anything.
+   */
+  stream: NotificationStreamState;
 }
 
 const INITIAL: SyncState = {
@@ -81,6 +90,7 @@ const INITIAL: SyncState = {
   keyEpoch: null,
   devices: [],
   lastSync: null,
+  stream: 'idle',
   busy: null,
   error: null,
   notice: null,
@@ -198,6 +208,13 @@ export class SyncController {
   private afterSync: ((store: SqlStore) => Promise<void>) | null = null;
   private pendingWork = false;
   private lastAttempt = 0;
+  /** The notification channel; null when not enrolled or stopped. */
+  private stream: NotificationStream | null = null;
+  private streamWired = false;
+  /** Coalesces a burst of notifications into one sync. */
+  private pushTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The store the loop is syncing; push-triggered syncs reuse it. */
+  private store: SqlStore | null = null;
 
   /* ------------------------------------------------------------ store glue */
 
@@ -209,8 +226,16 @@ export class SyncController {
   getSnapshot = (): SyncState => this.state;
 
   private patch(next: Partial<SyncState>): void {
+    const wasEnrolled = this.state.enrolled;
     this.state = { ...this.state, ...next };
     for (const listener of this.listeners) listener();
+    // One hook for all three ways of becoming enrolled (create, restore, join),
+    // instead of remembering to add it to each. Deferred because `ensureStream`
+    // patches the stream state, and patching from inside a patch is how
+    // re-entrant notification bugs start.
+    if (!wasEnrolled && this.state.enrolled) {
+      queueMicrotask(() => this.ensureStream());
+    }
   }
 
   /** Registered by the provider so a sync can persist its merged result. */
@@ -262,7 +287,10 @@ export class SyncController {
         keyEpoch: client.keyRing?.epoch ?? null,
         reachable: client.enrolled ? null : null,
       });
-      if (client.enrolled) await this.refreshDevices();
+      if (client.enrolled) {
+        await this.refreshDevices();
+        this.ensureStream();
+      }
     } catch (error) {
       this.patch({ error: describeError(error, endpoint) });
     }
@@ -586,12 +614,87 @@ export class SyncController {
    * bumps the revision, so "sync whenever the store changes" would feed itself.
    */
   async tick(store: SqlStore, options: { idleMs: number; maxAgeMs: number }): Promise<void> {
+    this.store = store;
     if (!this.client?.enrolled) return;
     if (this.state.busy !== null) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
     const since = Date.now() - this.lastAttempt;
     if (!this.pendingWork && since < options.maxAgeMs) return;
     if (this.pendingWork && since < options.idleMs) return;
+    await this.syncNow(store);
+  }
+
+  /* ------------------------------------------------------- notifications */
+
+  /**
+   * Opens (or reopens) the notification stream.
+   *
+   * Deliberately additive: the five-second tick keeps running and is the only
+   * thing that guarantees progress. If this stream never connects — blocked
+   * proxy, offline, a relay that predates the endpoint — the app behaves exactly
+   * as it did before.
+   */
+  ensureStream(): void {
+    if (typeof window === 'undefined') return;
+    if (!this.streamWired) {
+      this.streamWired = true;
+      // Coming back from offline or from a hidden tab is exactly when the stream
+      // is most likely to be stale, and when the user is most likely to notice.
+      window.addEventListener('online', () => {
+        this.restartStream();
+        void this.syncIfIdle();
+      });
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible') return;
+        this.restartStream();
+        void this.syncIfIdle();
+      });
+    }
+    this.restartStream();
+  }
+
+  stopStream(): void {
+    this.stream?.stop();
+    this.stream = null;
+    this.patch({ stream: 'closed' });
+  }
+
+  private restartStream(): void {
+    this.stream?.stop();
+    this.stream = null;
+    const target = this.client?.notificationTarget();
+    if (!target) {
+      this.patch({ stream: 'idle' });
+      return;
+    }
+    const stream = new NotificationStream({
+      url: target.url,
+      token: target.token,
+      onNotify: () => this.onPush(),
+      onState: (state) => this.patch({ stream: state }),
+    });
+    this.stream = stream;
+    stream.start();
+  }
+
+  /**
+   * A notification means "look again", nothing more.
+   *
+   * Bursts are coalesced: several devices writing at once should cost one
+   * exchange here, not one per frame.
+   */
+  private onPush(): void {
+    if (this.pushTimer) return;
+    this.pushTimer = setTimeout(() => {
+      this.pushTimer = null;
+      void this.syncIfIdle();
+    }, 250);
+  }
+
+  private async syncIfIdle(): Promise<void> {
+    const store = this.store;
+    if (!store) return;
+    if (this.state.busy !== null) return;
     await this.syncNow(store);
   }
 

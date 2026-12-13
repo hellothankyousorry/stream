@@ -137,6 +137,18 @@ export class SyncClient {
     return this.state?.accountId ?? null;
   }
 
+  /**
+   * Where to open the notification stream, or null when not enrolled.
+   *
+   * Returns the token rather than a ready URL so the caller never has to build
+   * an authenticated URL — and so the token cannot end up in a query string by
+   * accident.
+   */
+  notificationTarget(): { url: string; token: string } | null {
+    if (!this.state?.deviceToken) return null;
+    return { url: `${this.endpoint}/v1/sync/stream`, token: this.state.deviceToken };
+  }
+
   get enrolled(): boolean {
     return this.state !== null;
   }
