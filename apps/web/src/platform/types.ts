@@ -29,6 +29,21 @@ export interface DatabaseBackend {
   open(): Promise<SqlDriver>;
   /** Makes the current state durable. Must be safe to call after every write. */
   persist(driver: SqlDriver): Promise<void>;
+  /**
+   * Opens a *detached* database over the given bytes (or an empty one).
+   *
+   * Never reads or writes the stored database. Backup uses it twice: to inspect
+   * a file the user picked without trusting it, and to attach blobs to a copy of
+   * the live database without touching the live one.
+   */
+  scratch(bytes?: Uint8Array): Promise<SqlDriver>;
+  /**
+   * Overwrites the stored database with these bytes.
+   *
+   * This is the only operation that can lose data, so it must be atomic where
+   * the platform allows it — the desktop writes to a temp file and renames.
+   */
+  replace(bytes: Uint8Array): Promise<void>;
 }
 
 export interface AttachmentRef {

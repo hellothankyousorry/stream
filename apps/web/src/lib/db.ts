@@ -1,6 +1,8 @@
 import { SqlStore } from '@stream/db';
 import { newId } from '@stream/core';
 import { resolvePlatform } from '../platform';
+import { settleRestore } from './backup';
+import { indexedDbGuard, persistenceFrozen } from './restore-guard';
 import { getSyncController } from './sync';
 
 const DEVICE_KEY = 'stream.deviceId';
@@ -55,6 +57,17 @@ export function openAppDatabase(): Promise<AppDatabase> {
 
 async function bootDatabase(): Promise<AppDatabase> {
   const platform = await resolvePlatform();
+
+  // A restore writes a new database and reloads. If that database turns out to
+  // be unopenable, the copy taken just before the write is put back here — this
+  // is the only place where the app can recover from a bad restore, because a
+  // broken database never gets far enough to show any UI.
+  const settled = await settleRestore(platform, indexedDbGuard, () => window.location.reload());
+  if (settled === 'recovered') {
+    // The page is being replaced; do not boot a store that the reload discards.
+    return new Promise<AppDatabase>(() => {});
+  }
+
   const driver = await platform.database.open();
 
   const identityId = await getSyncController()
@@ -65,7 +78,10 @@ async function bootDatabase(): Promise<AppDatabase> {
     deviceName: platform.database.describe(),
   });
 
-  const persist = () => platform.database.persist(driver);
+  // Skipped while a restore is committing: that window must not be overwritten
+  // by a sync tick or a queued write from the old database.
+  const persist = () =>
+    persistenceFrozen() ? Promise.resolve() : platform.database.persist(driver);
 
   const isFirstRun = (await store.listSpaces()).length === 0;
   if (isFirstRun) {

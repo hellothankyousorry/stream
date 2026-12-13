@@ -151,6 +151,35 @@ export const zh = {
     notesCreate: '新建笔记',
     languageToggle: '切换界面语言',
   },
+  backup: {
+    title: '备份与恢复',
+    lede: '备份是一个 SQLite 文件：数据库加上附件字节。不含任何密钥。',
+    create: '立即备份',
+    creating: '正在打包…',
+    restore: '从备份恢复',
+    plaintext: '备份是明文文件，请放在你信得过的地方。',
+    saved: '已保存 {{name}}（{{size}}，{{attachments}} 个附件）',
+    savedPartial: '已保存 {{size}}，但有 {{count}} 个附件的字节不在本机，未包含在内。',
+    restored: '已恢复 {{spaces}} 个空间、{{notes}} 条笔记，正在重启…',
+    confirmTitle: '确认恢复',
+    madeAt: '备份时间',
+    contains: '包含',
+    counts: '{{spaces}} 个空间 · {{notes}} 条笔记 · {{attachments}} 个附件',
+    confirmBody: '当前数据会被替换。恢复前会自动留一份回退副本，启动失败时会自动还原。',
+    confirmSync:
+      '同步已开启：恢复后本机回到备份时刻，其它设备上更新的内容不会被删除，可能会重新出现。',
+    confirmApply: '恢复并重启',
+    errors: {
+      'not-sqlite': '这个文件不是 Stream 备份。',
+      corrupt: '备份文件已损坏，无法读取。',
+      'not-a-backup':
+        '这是 Stream 的数据库，但不是备份文件——里面没有附件。请用「立即备份」生成的文件。',
+      'too-new': '这个备份来自更新的 Stream 版本，请先升级再恢复。',
+      'missing-tables': '备份缺少必要的表，可能不完整。',
+      empty: '这个备份里没有任何空间或笔记。',
+      unsupported: '当前平台无法完成这个操作。',
+    },
+  },
 };
 
 /** Same shape, different language. `en` is typed against `zh` on purpose. */
@@ -293,5 +322,36 @@ export const en: Resources = {
   command: {
     notesCreate: 'New note',
     languageToggle: 'Switch interface language',
+  },
+  backup: {
+    title: 'Backup and restore',
+    lede: 'A backup is one SQLite file: the database plus the attachment bytes. No keys.',
+    create: 'Back up now',
+    creating: 'Packing…',
+    restore: 'Restore from a backup',
+    plaintext: 'The backup is a plain file — keep it somewhere you trust.',
+    saved: 'Saved {{name}} ({{size}}, {{attachments}} attachments)',
+    savedPartial:
+      'Saved {{size}}, but the bytes of {{count}} attachments are not on this device and were left out.',
+    restored: 'Restored {{spaces}} spaces and {{notes}} notes. Reloading…',
+    confirmTitle: 'Confirm restore',
+    madeAt: 'Made at',
+    contains: 'Contains',
+    counts: '{{spaces}} spaces · {{notes}} notes · {{attachments}} attachments',
+    confirmBody:
+      'Your current data will be replaced. A rollback copy is taken first and is applied automatically if the app cannot start.',
+    confirmSync:
+      'Sync is on: this device returns to the moment of the backup. Newer changes on your other devices are not deleted and may reappear.',
+    confirmApply: 'Restore and reload',
+    errors: {
+      'not-sqlite': 'That file is not a Stream backup.',
+      corrupt: 'The backup file is damaged and cannot be read.',
+      'not-a-backup':
+        'This is a Stream database but not a backup — it has no attachments. Use the file produced by "Back up now".',
+      'too-new': 'This backup comes from a newer version of Stream. Update first.',
+      'missing-tables': 'The backup is missing required tables and may be incomplete.',
+      empty: 'This backup contains no spaces or notes.',
+      unsupported: 'This platform cannot complete that operation.',
+    },
   },
 };

@@ -150,12 +150,22 @@ const database: DatabaseBackend = {
   async open(): Promise<SqlDriver> {
     const stored = await invoke<string | null>('db_load');
     const data = stored ? fromBase64(stored) : undefined;
-    return createSqlJsDriver({ data, locateFile: () => wasmUrl });
+    return database.scratch(data);
   },
 
   async persist(driver: SqlDriver): Promise<void> {
     const bytes = driver.export?.();
     if (bytes) await invoke('db_save', { data: toBase64(bytes) });
+  },
+
+  async scratch(bytes?: Uint8Array): Promise<SqlDriver> {
+    return createSqlJsDriver({ data: bytes, locateFile: () => wasmUrl });
+  },
+
+  async replace(bytes: Uint8Array): Promise<void> {
+    // `db_save` writes a temp file, flushes and renames, so a failure here
+    // leaves the previous database intact rather than a half-written one.
+    await invoke('db_save', { data: toBase64(bytes) });
   },
 };
 

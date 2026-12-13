@@ -3,6 +3,7 @@ import type { SyncState } from '../lib/sync';
 import { useStore, useSyncState } from '../lib/hooks';
 import { getSyncController } from '../lib/sync';
 import { CheckIcon, CopyIcon, KeyIcon, ShieldIcon, SyncIcon, TrashIcon } from '../components/icons';
+import { SyncBackup } from './SyncBackup';
 
 function shortId(id: string): string {
   return id.length <= 12 ? id : `${id.slice(0, 6)}…${id.slice(-4)}`;
@@ -943,6 +944,11 @@ export function SyncView() {
       )}
 
       <ConnectionPanel state={state} />
+
+      {/* Lives here because this page is what Settings › 数据与同步 will become
+          (WP7_SETTINGS_IA §3.2). Building a Settings shell now would decide the
+          information architecture and icons that WP7-B still owns. */}
+      <SyncBackup enrolled={state.enrolled} />
     </div>
   );
 }

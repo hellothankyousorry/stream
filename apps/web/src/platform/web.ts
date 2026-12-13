@@ -27,12 +27,20 @@ const database: DatabaseBackend = {
     // A missing or unreadable snapshot is a first run, not a failure: there is
     // nothing to recover and starting empty is the only useful behaviour.
     const snapshot = await loadSnapshot().catch(() => null);
-    return createSqlJsDriver({ data: snapshot ?? undefined, locateFile: () => wasmUrl });
+    return database.scratch(snapshot ?? undefined);
   },
 
   async persist(driver: SqlDriver): Promise<void> {
     const bytes = driver.export?.();
     if (bytes) await saveSnapshot(bytes);
+  },
+
+  async scratch(bytes?: Uint8Array): Promise<SqlDriver> {
+    return createSqlJsDriver({ data: bytes, locateFile: () => wasmUrl });
+  },
+
+  async replace(bytes: Uint8Array): Promise<void> {
+    await saveSnapshot(bytes);
   },
 };
 

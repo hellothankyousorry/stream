@@ -579,6 +579,21 @@ export class SqlStore implements StreamStore, SyncStore {
     );
   }
 
+  /**
+   * Every live attachment, regardless of which node it hangs off.
+   *
+   * Backup needs this: the bytes live outside the database, so the only way to
+   * find them is to ask the database which ones exist.
+   */
+  async listAllAttachments(): Promise<Attachment[]> {
+    return this.readMany(
+      'attachment',
+      'SELECT * FROM attachments WHERE deleted_at IS NULL ORDER BY created_at',
+      [],
+      attachmentSchema,
+    );
+  }
+
   async deleteAttachment(id: string): Promise<void> {
     this.commit([this.factory.delete('attachment', id)]);
   }
@@ -997,6 +1012,19 @@ export class SqlStore implements StreamStore, SyncStore {
 
   get invalidRowCount(): number {
     return this.invalidRows;
+  }
+
+  /**
+   * The two numbers that must never go backwards, for backup/restore.
+   *
+   * `seq` numbers this device's ops; the sync relay uses `(device, seq)` as a
+   * cursor, so reusing a number a peer has already passed makes the new write
+   * invisible to that peer. `hlc` orders field writes. Restoring an older
+   * database would rewind both, so the restore path raises them to the larger
+   * of "what the backup says" and "what this device already issued".
+   */
+  syncCursor(): { seq: number; hlc: string | null } {
+    return { seq: this.factory.lastSeq, hlc: this.meta('hlc.last') };
   }
 
   /** Raw database bytes for backup. Only available for drivers that support it. */
