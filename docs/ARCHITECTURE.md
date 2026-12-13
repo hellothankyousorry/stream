@@ -59,6 +59,8 @@ token/组件展示页。
 
 `SqlStore`（`packages/db/src/store.ts`）实现它，同时也实现 `SyncStore`（同步内核需要的三个方法：`vectorClock` / `opsSince` / `applyRemote`）。因此同一个对象既是产品仓库，也是同步端点。
 
+**一处例外，如实记录**：备份/恢复用到三个**基础设施读取**——`export()`（导出数据库字节）、`syncCursor()`（恢复时的 `ops.seq` / `hlc.last` 下限）、`listAllAttachments()`（枚举附件字节）。它们不是产品语义，所以没有进 `StreamStore`，由 `StoreProvider` 暴露的具体 `SqlStore` 直接调用（`apps/web/src/lib/backup.ts`）。如果将来出现第二个适配器，这三处是唯一需要处理的点。
+
 `SqlDriver`（`packages/db/src/driver/types.ts`）只暴露 `run / all / get / transaction / close / export?`。两个实现：
 
 - `driver/sqljs.ts`——WASM，浏览器与测试使用，支持 `export()` 得到数据库字节。

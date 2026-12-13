@@ -23,23 +23,26 @@
 
 已在仓库中使用（生产依赖）：
 
-| 依赖                                                                                     | 用途                      | 许可证                | 维护状态                   | 退出策略                                                        |
-| ---------------------------------------------------------------------------------------- | ------------------------- | --------------------- | -------------------------- | --------------------------------------------------------------- |
-| `react` / `react-dom` 19                                                                 | UI 运行时                 | MIT                   | 活跃，Meta 主导            | 视图层与状态层分离，端口不变即可换渲染层                        |
-| `zod` 4                                                                                  | 运行时校验与类型推导      | MIT                   | 活跃                       | schema 与工厂分离，可换 valibot/arktype，代价为全部 schema 文件 |
-| `sql.js` 1.12                                                                            | 浏览器内 SQLite（WASM）   | MIT                   | 稳定，更新较慢             | 已在 `SqlDriver` 之后；换 OPFS/wa-sqlite 只改一个驱动文件       |
-| `@vitejs/plugin-react` / `vite` 7                                                        | 构建                      | MIT                   | 活跃                       | 纯构建期，无运行时耦合                                          |
-| `vitest` 3                                                                               | 测试                      | MIT                   | 活跃                       | 测试与实现同目录，可迁移                                        |
-| `typescript` 5.6+                                                                        | 类型系统                  | Apache-2.0            | 活跃                       | —                                                               |
-| `node:sqlite`（Node 内置）                                                               | 桌面/服务端 SQLite        | Node 许可证（MIT 类） | 随 Node 发布，实验性 API   | 已封装在驱动后                                                  |
-| `libsodium-wrappers-sumo` 0.8.4                                                          | 认证加密、sealed box、KDF | ISC                   | 活跃（libsodium 官方绑定） | 已隔离在 `packages/crypto/src/sodium.ts` 单文件入口             |
-| `@scure/bip39` 2.4                                                                       | 恢复短语（24 词）编解码   | MIT                   | 活跃，audited              | 只用于短语 ↔ 主密钥，替换需保持 24 词/256 位语义                |
-| `@simplewebauthn/server` 14.1                                                            | WebAuthn 断言校验         | MIT                   | 活跃                       | 只在 `apps/sync-server/src/auth.ts` 出现，换库改一个文件        |
-| `@simplewebauthn/browser` 14.0                                                           | WebAuthn 仪式（浏览器）   | MIT                   | 活跃                       | 只在 `packages/identity/src/passkey-browser.ts` 出现            |
-| `hono` 4.13 + `@hono/node-server` 2.1                                                    | 同步服务 HTTP 层          | MIT                   | 活跃                       | 路由是薄适配，可换 Fastify/Express 甚至 `node:http`             |
-| `@codemirror/*`（state/view/language/commands/autocomplete/lang-markdown/language-data） | 笔记编辑内核（见 §2.4）   | MIT                   | 活跃，CodeMirror 团队      | 源码即纯文本，编辑器只是视图，换内核不影响存储（ADR-0024）      |
-| `katex` 0.19                                                                             | 数学公式行内渲染          | MIT                   | 活跃                       | 只做"读得懂"级排版，可换 MathJax，见 ADR-0024                   |
-| `@lezer/highlight`                                                                       | 代码块语法高亮（传递）    | MIT                   | 活跃                       | 随 `lang-markdown` 走                                           |
+| 依赖                                  | 用途                      | 许可证                | 维护状态                   | 退出策略                                                         |
+| ------------------------------------- | ------------------------- | --------------------- | -------------------------- | ---------------------------------------------------------------- |
+| `react` / `react-dom` 19              | UI 运行时                 | MIT                   | 活跃，Meta 主导            | 视图层与状态层分离，端口不变即可换渲染层                         |
+| `zod` 4                               | 运行时校验与类型推导      | MIT                   | 活跃                       | schema 与工厂分离，可换 valibot/arktype，代价为全部 schema 文件  |
+| `sql.js` 1.12                         | 浏览器内 SQLite（WASM）   | MIT                   | 稳定，更新较慢             | 已在 `SqlDriver` 之后；换 OPFS/wa-sqlite 只改一个驱动文件        |
+| `@vitejs/plugin-react` / `vite` 7     | 构建                      | MIT                   | 活跃                       | 纯构建期，无运行时耦合                                           |
+| `vitest` 3                            | 测试                      | MIT                   | 活跃                       | 测试与实现同目录，可迁移                                         |
+| `typescript` 5.6+                     | 类型系统                  | Apache-2.0            | 活跃                       | —                                                                |
+| `node:sqlite`（Node 内置）            | 桌面/服务端 SQLite        | Node 许可证（MIT 类） | 随 Node 发布，实验性 API   | 已封装在驱动后                                                   |
+| `libsodium-wrappers-sumo` 0.8.4       | 认证加密、sealed box、KDF | ISC                   | 活跃（libsodium 官方绑定） | 已隔离在 `packages/crypto/src/sodium.ts` 单文件入口              |
+| `@scure/bip39` 2.4                    | 恢复短语（24 词）编解码   | MIT                   | 活跃，audited              | 只用于短语 ↔ 主密钥，替换需保持 24 词/256 位语义                 |
+| `@simplewebauthn/server` 14.1         | WebAuthn 断言校验         | MIT                   | 活跃                       | 只在 `apps/sync-server/src/auth.ts` 出现，换库改一个文件         |
+| `@simplewebauthn/browser` 14.0        | WebAuthn 仪式（浏览器）   | MIT                   | 活跃                       | 只在 `packages/identity/src/passkey-browser.ts` 出现             |
+| `hono` 4.13 + `@hono/node-server` 2.1 | 同步服务 HTTP 层          | MIT                   | 活跃                       | 路由是薄适配，可换 Fastify/Express 甚至 `node:http`              |
+| `katex` 0.18.11                       | 数学公式行内渲染          | MIT                   | 活跃                       | 只做"读得懂"级排版；版本被 Tiptap 的 peer 范围钉在 0.18，见 §2.6 |
+
+> 这张表只列**主要**运行时依赖，不是完整清单——Notes 的 16 个 `@tiptap/*`、`lowlight`、
+> `dompurify`、`i18next` 与 `@excalidraw/excalidraw` 记在 §2.6。
+> `@codemirror/*` 的 7 个包已于 WP6-C2b（`c4cea7f`）删除，原因与替代方案见 §2.4；
+> `@lezer/highlight` 是 `lang-markdown` 的传递依赖，随 CodeMirror 一起离开；代码块高亮现在走 `lowlight`（highlight.js）。
 
 | `webcrypto`（浏览器内置） | 包裹 Web 端密钥（AES-GCM） | 标准（W3C） | 随浏览器发布 | 只用在 `EncryptedVault`，非安全上下文时明确失败而非降级 |
 | Chromium 虚拟认证器（CDP `WebAuthn`） | 浏览器 passkey E2E | 见 Chromium 许可 | 随 Playwright 安装 | 只用于测试，不参与分发 |
@@ -201,6 +204,7 @@ jsdom 补 `window`，生产 bundle 不引入 jsdom。
 | `@tiptap/extension-image`               | 3.35.2           | MIT    | 图片节点（本仓库扩展为可解析 `stream://`） | —            |
 | `@tiptap/extension-drag-handle-react`   | 3.35.2           | MIT    | 块拖拽手柄                                 | —            |
 | `@tiptap/suggestion`                    | 3.35.2           | MIT    | `/` 菜单的匹配与键盘                       | —            |
+| `@tiptap/extension-node-range`          | 3.35.2           | MIT    | 块级选区（WP6-C3 起为直接依赖）            | —            |
 | `@tiptap/extensions`                    | 3.35.2           | MIT    | Placeholder / UndoRedo / TrailingNode      | —            |
 | `lowlight`                              | 3.3.0            | MIT    | highlight.js 的 AST 封装（common 语言集）  | 约 1 MB      |
 | `i18next` / `react-i18next`             | 27.2.11 / 18.0.3 | MIT    | 界面双语                                   | 约 640 KB    |
@@ -250,19 +254,17 @@ mermaid/langium/chevrotain/lodash 依赖链从树里移除——这同时让 `di
 
 ### 3.1 笔记编辑（Notes）
 
-| 方案                             | 许可证                        | 适配度                                        | 结论                                                                |
-| -------------------------------- | ----------------------------- | --------------------------------------------- | ------------------------------------------------------------------- |
-| 纯 `textarea` + Markdown 源文    | —                             | 零依赖，但数学/代码/链接无渲染                | **已替换**：被 CodeMirror 6 取代（本工作包）                        |
-| CodeMirror 6                     | MIT                           | 适合 Markdown 源码编辑、增量解析、大文档      | **采用**：编辑内核，配 KaTeX 行内数学、`[[Title]]` 补全（ADR-0024） |
-| ProseMirror                      | MIT                           | 所见即所得的强基础，但需要自己写 schema 与 UI | **不采用**：WYSIWYG 以私有文档树为存储，与 Markdown 规范存储冲突    |
-| Tiptap                           | MIT（核心）/ 商业（部分扩展） | 基于 ProseMirror 的封装，生态好               | **不采用**：同上，且扩展许可证分层有风险                            |
-| Milkdown                         | MIT                           | Markdown 原生 + ProseMirror                   | **不采用**：双层内核，Markdown 保真取决于插件实现，依赖面翻倍       |
-| Lexical                          | MIT                           | Meta 主导，性能好，生态较新                   | **待验证**：若将来需要块级富文本，可重新评估                        |
-| Yjs / Automerge / Loro（协同层） | MIT（需复核版本）             | 解决「同一段文字并发编辑」                    | **计划**：只在正文层接入，不进入领域模型                            |
+| 方案                             | 许可证                        | 适配度                                        | 结论                                                                                 |
+| -------------------------------- | ----------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------ |
+| 纯 `textarea` + Markdown 源文    | —                             | 零依赖，但数学/代码/链接无渲染                | **已替换**：被 CodeMirror 6 取代（本工作包）                                         |
+| CodeMirror 6                     | MIT                           | 适合 Markdown 源码编辑、增量解析、大文档      | ~~**采用**（ADR-0024）~~ **已被 ADR-0028 取代**：编辑表面改为 Tiptap 块编辑器        |
+| ProseMirror                      | MIT                           | 所见即所得的强基础，但需要自己写 schema 与 UI | **不采用**：WYSIWYG 以私有文档树为存储，与 Markdown 规范存储冲突                     |
+| Tiptap                           | MIT（核心）/ 商业（部分扩展） | 基于 ProseMirror 的封装，生态好               | ~~**不采用**~~ **后来采用**（ADR-0028）：实际引入的 `@tiptap/*` 与 lowlight 全部 MIT |
+| Milkdown                         | MIT                           | Markdown 原生 + ProseMirror                   | **不采用**：双层内核，Markdown 保真取决于插件实现，依赖面翻倍                        |
+| Lexical                          | MIT                           | Meta 主导，性能好，生态较新                   | **待验证**：若将来需要块级富文本，可重新评估                                         |
+| Yjs / Automerge / Loro（协同层） | MIT（需复核版本）             | 解决「同一段文字并发编辑」                    | **计划**：只在正文层接入，不进入领域模型                                             |
 
-**关键判断（已落地）**：编辑表面可换，**存储格式必须稳**。`Note.text` 保持 Markdown 原文，
-CodeMirror 只是"把文本显示得更舒服"的视图；`[[Title]]` 是输入简写，磁盘上是普通 Markdown 链接。
-数学公式在不聚焦时由 KaTeX 渲染，聚焦时是源码，两者从不同时出现。详见 ADR-0024。
+**关键判断（已落地，且换了两次编辑表面仍然成立）**：编辑表面可换，**存储格式必须稳**。`Note.text` 保持 Markdown 原文——先是 CodeMirror（ADR-0024），现在是 Tiptap 块编辑器（ADR-0028），两次都没有迁移数据；`[[Title]]` 是输入简写，磁盘上是普通 Markdown 链接。数学公式在不聚焦时由 KaTeX 渲染，聚焦时是源码，两者从不同时出现。
 
 ### 3.2 阅读与订阅（World）
 
@@ -306,15 +308,21 @@ CodeMirror 只是"把文本显示得更舒服"的视图；`[[Title]]` 是输入�
 
 ### 3.5 搜索
 
-| 方案                    | 许可证                  | 适配度                           | 结论                                 |
-| ----------------------- | ----------------------- | -------------------------------- | ------------------------------------ |
-| SQLite FTS5             | SQLite（公共领域）      | 与现有存储同源，无需额外索引服务 | **计划（首选）**                     |
-| MiniSearch              | MIT                     | 纯前端、体积小、API 简单         | **待验证**：作为 FTS5 不可用时的备选 |
-| Orama                   | Apache-2.0（需复核）    | 功能全（模糊、向量）             | **待验证**                           |
-| FlexSearch              | Apache-2.0              | 性能好                           | **待验证**                           |
-| Meilisearch / Typesense | MIT / GPL-3.0（服务端） | 需要独立服务，引入运维成本       | **不采用**：违背零运维目标           |
+| 方案                    | 许可证                  | 适配度                           | 结论                                                     |
+| ----------------------- | ----------------------- | -------------------------------- | -------------------------------------------------------- |
+| SQLite FTS5             | SQLite（公共领域）      | 与现有存储同源，无需额外索引服务 | ~~**计划（首选）**~~ **不可用**：sql.js 只编译 FTS3/FTS4 |
+| MiniSearch              | MIT                     | 纯前端、体积小、API 简单         | **待验证**：作为 FTS5 不可用时的备选                     |
+| Orama                   | Apache-2.0（需复核）    | 功能全（模糊、向量）             | **待验证**                                               |
+| FlexSearch              | Apache-2.0              | 性能好                           | **待验证**                                               |
+| Meilisearch / Typesense | MIT / GPL-3.0（服务端） | 需要独立服务，引入运维成本       | **不采用**：违背零运维目标                               |
 
-优先 FTS5：它是 SQLite 的一部分，与 op log 同库同事务，不需要第二套索引一致性维护。
+~~优先 FTS5：它是 SQLite 的一部分，与 op log 同库同事务，不需要第二套索引一致性维护。~~
+
+> **2026-12 更正**：这条前提不成立。Web 与桌面都用 sql.js，它只编译了 FTS3/FTS4；
+> `CREATE VIRTUAL TABLE … USING fts5` 直接报 `no such module`。FTS3/4 对中文是整段一个 token，
+> 而 trigram 要求查询 ≥3 字符——「学习」「笔记」这类 2 字词全部落空。
+> **实际采用**（WP6-C2c）：`note_search` 派生表存归一化文本 + `instr()` 扫描，10 万条 37.6 ms。
+> 结论见 `DATA_MODEL.md` §7 与 `ROADMAP.md` 的搜索能力边界。
 
 ### 3.6 多媒体与文件
 
@@ -417,7 +425,7 @@ WP6-A「竞品对标、能力盘点与重建方案」对下一批能力做了完
 
 - **块编辑器**：Tiptap（核心 MIT）为首选、Lexical（MIT）为备选、BlockNote（MPL-2.0，Markdown 有损）不选。核心约束仍是 ADR-0024「Markdown 为真相源」，块编辑器只做视图（`WP6_TECHNICAL_DECISIONS.md` D1/D2）。
 - **白板**：确认 Excalidraw（MIT）为 `Canvas.document` 的首选载荷编辑器，存 `serializeAsJSON` 信封（§3.3 的「计划」落地为「采用，待原型验证」）。
-- **搜索**：确认 SQLite FTS5 首选，中文分词（trigram vs unicode61+外部分词）需原型验证。
+- **搜索**：~~确认 SQLite FTS5 首选~~ **已证伪**——sql.js 无 FTS5；WP6-C2c 用扫描实现（能力等级 C2）。
 - **图谱**：d3-force / force-graph（MIT）待原型验证，用于 Relation 可视化。
 - **正文提取**：`@mozilla/readability`（Apache-2.0）用于「用户显式触发的单条/单源」正文提取。
 - **国际化**：i18next + react-i18next（MIT），作为双语支持的基础设施（当前仓库无任何 i18n 框架）。
@@ -430,7 +438,7 @@ WP6-A「竞品对标、能力盘点与重建方案」对下一批能力做了完
 2. 评估 CodeMirror 6 作为 Notes 编辑表面，验证 Markdown 往返无损。
 3. Excalidraw 嵌入原型：验证 `Canvas.document` 能完整存取、可迁移、可离线。
 4. Yjs 正文协同原型：验证与 op log 的分工边界（谁负责什么冲突）。
-5. SQLite FTS5 中文分词方案（需要额外分词器吗？成本多少？）。
+5. ~~SQLite FTS5 中文分词方案（需要额外分词器吗？成本多少？）~~ **已结案**：FTS5 不可用，改为扫描（WP6-C2c）。
 6. ~~passkey 登录 + 端到端加密 op 批次的最小闭环~~ — **已完成（2026-12）**：结论见 `docs/SYNC_OPEN_SOURCE_REVIEW.md`、`docs/SECURITY.md` 与 ADR-0011 / 0012 / 0013 / 0014；实现为 `packages/crypto`、`packages/identity`、`apps/sync-server` 与 `packages/sync` 的 `e2ee` / `blobs` / `service` 三个子路径。
 
 新的待办（同步基础设施之后）：

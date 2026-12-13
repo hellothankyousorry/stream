@@ -228,4 +228,5 @@ CREATE TABLE backup_blobs (id TEXT PRIMARY KEY, name TEXT, mime TEXT, sha256 TEX
 - 定时/自动备份（需要产品决定存放位置）。
 - 备份加密（需要口令与 KDF；当前是明文 + 位置保护，UI 已写明）。
 - 整库 Markdown 导出（本包只做可恢复的备份；逐条 Markdown 导出在 Notes 里已有）。
-- 桌面端未做安装版手点验收（本包只跑了浏览器 E2E；`db_save` 的原子写由既有 `storage.rs` 保证）。
+- **桌面端未做安装版手点验收**（本包只跑了浏览器 E2E；`db_save` 的原子写由既有 `storage.rs` 保证，但没在真机上点过备份/恢复）。
+- **跨设备恢复语义未验证**：只测了「同一台设备备份 → 同一台设备恢复」。「A 设备备份 → B 设备恢复 → 两端收敛」没有测过；`ops.seq` 取上限只是编号不后退的必要条件，不是收敛的充分证明。

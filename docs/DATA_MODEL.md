@@ -191,7 +191,7 @@ Connector ──▶ Source
 
 它存的是**归一化后的文本**（`toLowerCase`），不是原文：搜索用 `instr()` 扫描，没有 FTS5 可用（sql.js 只编译了 FTS3/FTS4）。中文不需要分词也能命中任意长度子串，代价是 O(n) 扫描——实测 10 万条 / 41.7 MB 全表扫描 37 ms，对个人笔记规模足够。
 
-**备份覆盖的范围**：`store.export()` 只导出数据库本身，因此覆盖上表中除「附件密文缓存」以外的全部内容；密钥与 token 在 vault 里，不在备份内（ADR-0015）。附件字节要单独复制，这一点在 `PROJECT_STATUS.md` 的未完成项里也写着。
+**备份覆盖的范围**（WP6-A2，2026-12-13 起）：备份是**一个 SQLite 文件**——数据库本体加上两张只存在于备份里的表，`backup_meta`（格式/时间/版本/行数）与 `backup_blobs`（附件字节）。所以它覆盖上表全部内容，**包括「附件密文缓存」的字节**；密钥与 token 在 vault 里，不在备份内（ADR-0015），这是结构保证而非过滤。备份是**明文**，保护它的是存放位置。格式、校验与回滚见 `docs/WP6_A2_BACKUP_DESIGN.md`。
 
 服务端（中继）的表结构与本地库**完全无关**：`accounts` / `credentials` / `devices` / `sessions` / `join_requests` / `key_grants` / `batches` / `blobs`，只存名册与密文。它们不是领域模型的一部分，见 `docs/SYNC_SERVICE.md`；跨端传输的形状定义在 `packages/core/src/wire.ts`，不属于实体 schema。
 
