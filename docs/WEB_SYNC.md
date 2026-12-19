@@ -5,7 +5,12 @@
 
 ## 1. 位置与状态
 
-路由 `#/sync`，左侧导航最后一项「同步」。实现：`apps/web/src/views/Sync.tsx`，状态机在 `apps/web/src/lib/sync.ts`。
+当前 WP7-B 主工作树候选由 Rail 底部「设置」进入 `#/settings/sync`，「数据与同步」包含
+「备份与恢复」和「多设备同步」两个区块。现有 `#/sync` 经路由解析进入该页，并由 `replaceState` 改写地址；
+S-13 旧地址策略仍待用户确认。完整 Settings IA 与其他旧路由以 WP7 决策台账为准。
+实现见 [Settings](../apps/web/src/views/Settings.tsx)、[Sync](../apps/web/src/views/Sync.tsx)、
+[SyncBackup](../apps/web/src/views/SyncBackup.tsx) 与 [同步状态机](../apps/web/src/lib/sync.ts)。
+文件备份包含数据库与附件字节，恢复验收的证据边界见 [TESTING](TESTING.md)。
 
 界面只有两个顶层状态：
 
@@ -92,6 +97,7 @@
 ## 4. 自动同步与它的边界
 
 - 每次本地写入后 `markDirty()`，后台循环每 5 秒看一次：脏了且距上次同步 > 4 秒就同步；否则每 60 秒兜底同步一次。
+- WP6-A3 加入 SSE 通知通道，通知到达后触发实际同步请求；断线保留上述定时兜底。已接入时显示推送连接状态，和上次同步结果分别表达。
 - 用**时间驱动**而不是"监听 revision"：同步会合并远端 op、bump revision，监听会自我触发成死循环。
 - 同步失败**不影响本地写入**：`mutate` 先落本地、先持久化，再 fire-and-forget 地标记脏。
 - 同步成功后顺带刷新设备名册（一个 GET）。否则别人新加入的设备要等页面重载才出现 —— 这个问题是浏览器测试抓出来的。
@@ -106,6 +112,6 @@
 ## 6. 已知限制
 
 - 没有"添加新 passkey / 重命名设备"入口：设备名取 UA 推断值（`Chrome · Windows`），两台同款设备在列表里同名，靠「本机」徽标区分。
-- 没有推送通道：设备名册靠同步后刷新，最坏情况延迟几十秒。
+- SSE 已实现，设备名册仍由同步后刷新。断线时保留 60 秒兜底同步；安装版 WebView2 后台节流/休眠及端到端 500ms 指标未验证。
 - Web 端不提供"换账户"：清空站点数据等于退出，需要短语恢复。
 - 打包体积：同步界面把 libsodium（WASM）带进了首屏包（`npm run build` 实测 js 1,133 kB / gzip 379 kB）。同步可选，下一步应按路由拆包。

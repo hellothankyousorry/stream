@@ -133,6 +133,8 @@ Defender 判为可疑并拒绝读取，处理方式是**不落盘做流式哈希
   基线变动和桌面端改动混进同一个提交，出问题时无法二分。
 - 记为独立任务（见第 7 节），触发条件：下一次依赖复核，或 vitest 5 稳定后。
 
+WP8-E 复核（2026-12-19）：隔离修复候选的官方 registry 审计生产依赖为 0 项，全量为 3 个受影响包（2 critical、1 moderate）。这 3 个包是 `tinypool@1.1.1`、`vitest@3.2.7` 和 `@vitest/mocker@3.2.7`，涉及 4 条不同 GHSA，其中 Vitest 的一条公告同时影响 mocker。完整记录见 [SECURITY_AUDIT.md](SECURITY_AUDIT.md)。Vitest v4 已移除 tinypool，公告修复范围要求至少复核 4.1.12；npm 本次建议 5.1.2。两者均须在独立候选验证 Node 22/24、worker 隔离及真实同步测试。本轮保留现有测试版本，等待 F 的稳定基线，未使用跨 major override。
+
 ### 2.4 笔记编辑器依赖（CodeMirror 6，**已被 ADR-0028 取代**）
 
 > **状态：已移除（WP6-C2b，2026-12-09）。** Notes 第一阶段把 `textarea` 换成 CodeMirror 6；
@@ -452,3 +454,7 @@ WP6-A「竞品对标、能力盘点与重建方案」对下一批能力做了完
 12. **`tinypool` 升级**：`vitest` 3 → 5，见 §2.3。触发条件：vitest 5 稳定，或下一次依赖复核。
 
 每项完成后把结论写回本文档，重要选择另立 ADR。
+
+## WP8-C 文档链接验证候选（2026-12-19）
+
+[WP8-C 工具调研](WP8_C_DOCUMENTATION.md) 对照了 GitHub 相对链接、remark-validate-links（MIT，Node/remark 生态）及 lychee（MIT/Apache-2.0，Rust CLI/Action）。本轮复用已有 Markdown 解析能力与 Prettier 做一次性本地验证，未引入新依赖或持续 CI 门禁。若后续需要自动化，优先实测 remark CLI 对跨文件标题和图片的离线检查。

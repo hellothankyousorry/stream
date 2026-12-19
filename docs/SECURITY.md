@@ -86,6 +86,11 @@ WebAuthn 的 PRF 扩展可以让认证器输出一个稳定秘密，从而把两
 
 设计与取舍见 **ADR-0016**。
 
+生产 Web 适配器由 [platform/web.ts](../apps/web/src/platform/web.ts) 的 `createVault`
+调用 [lib/vault.ts](../apps/web/src/lib/vault.ts) 的 `createBrowserVault`，返回 `EncryptedVault`。
+`@stream/identity` 仍公开历史 `WebStorageVault`（`vault.ts`，直接存储字符串，保留兼容接口和测试），
+现行应用入口使用加密 vault。不要从历史适配器注释推断生产密钥落盘形态。
+
 ### 5.2 这条防线到底挡住了什么
 
 | 攻击者能力                              | 明文 localStorage（旧） | 现在                    |

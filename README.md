@@ -2,13 +2,13 @@
 
 Stream 是一个本地优先（local-first）的个人数字环境：笔记、阅读、知识空间与可选的 AI 层，运行在你自己的设备上。
 
-当前仓库已经走完 **Foundation、端到端加密同步、桌面外壳、Windows 安装包与 Notes 第一阶段**：
-领域模型、同步引擎、多设备 E2EE、持久层、订阅解析、Tauri 桌面应用与一个真正的 Markdown 笔记
-编辑器（CodeMirror 6 + KaTeX）都已落地，并配有自动化质量门禁。产品功能仍在早期，但架构与
-数据模型已经是可演进的基础，而不是演示原型。
+当前主工作树已有 Foundation、端到端加密同步、Windows 桌面外壳、Notes 块编辑器、
+World 阅读、Library 多空间归属、C2 搜索、文件备份与恢复及 Settings「数据与同步」候选实现。
+WP8 工程健康治理进行中，WP7 设计候选正式合并仍待 F/E 门禁和评审。
+见 [项目状态](docs/PROJECT_STATUS.md)、[路线图](docs/ROADMAP.md) 和 [文档导航](docs/WP8_C_DOCUMENTATION.md)。
 
 ```
-npm install
+npm ci              # 干净检出的锁文件缺项由 WP8-E 跟进
 npm run dev          # http://localhost:5173
 npm run sync:serve   # 本地同步中继，默认 http://127.0.0.1:8787
 npm run verify       # format + lint + typecheck + test + build
@@ -24,19 +24,19 @@ npm run security     # npm audit（high 及以上）
 
 ## 这个仓库里有什么
 
-| 路径                  | 内容                                                                                               |
-| --------------------- | -------------------------------------------------------------------------------------------------- |
-| `packages/core`       | 领域模型：实体 schema、ID、排序键、端口接口。零 I/O。                                              |
-| `packages/sync`       | 同步内核：HLC、op log、字段级合并、协议；`e2ee`/`blobs`/`service` 子路径为加密传输、附件与客户端。 |
-| `packages/db`         | SQLite 持久层：迁移、通用 op 应用、实体仓库；双驱动（WASM / 原生）。                               |
-| `packages/feeds`      | RSS / Atom / JSON Feed 解析与归一化。                                                              |
-| `packages/connectors` | 连接器接口与内置类别注册表。                                                                       |
-| `packages/crypto`     | libsodium 封装：AEAD 信封、sealed box、KDF、密钥化地址、恢复短语。                                 |
-| `packages/identity`   | 设备身份、密钥环与授权、恢复短语、passkey 仪式；`./browser` 子路径为 Web 端的加密 vault。          |
-| `apps/web`            | React + Vite 应用：首页、笔记、世界、书房、AI、连接器、**同步**（`#/sync`）。                      |
-| `apps/desktop`        | Tauri 2 外壳：窗口、单实例、原子写文件、系统钥匙串。**无业务规则**。                               |
-| `apps/sync-server`    | 同步中继：passkey 认证、设备名册、密文批次与 blob 存取。**无密码学代码**。                         |
-| `tests/browser`       | Playwright + Chromium 虚拟认证器的真实浏览器同步 E2E。                                             |
+| 路径                  | 内容                                                                                                |
+| --------------------- | --------------------------------------------------------------------------------------------------- |
+| `packages/core`       | 领域模型：实体 schema、ID、排序键、端口接口。零 I/O。                                               |
+| `packages/sync`       | 同步内核：HLC、op log、字段级合并、协议；`e2ee`/`blobs`/`service` 子路径为加密传输、附件与客户端。  |
+| `packages/db`         | SQLite 持久层：迁移、通用 op 应用、实体仓库；双驱动（WASM / 原生）。                                |
+| `packages/feeds`      | RSS / Atom / JSON Feed 解析与归一化。                                                               |
+| `packages/connectors` | 连接器接口与内置类别注册表。                                                                        |
+| `packages/crypto`     | libsodium 封装：AEAD 信封、sealed box、KDF、密钥化地址、恢复短语。                                  |
+| `packages/identity`   | 设备身份、密钥环与授权、恢复短语、passkey 仪式；`./browser` 子路径为 Web 端的加密 vault。           |
+| `apps/web`            | React + Vite 应用：首页、笔记、世界、书房、AI、连接器、**设置 / 数据与同步**（`#/settings/sync`）。 |
+| `apps/desktop`        | Tauri 2 外壳：窗口、单实例、原子写文件、系统钥匙串。**无业务规则**。                                |
+| `apps/sync-server`    | 同步中继：passkey 认证、设备名册、密文批次与 blob 存取。**无密码学代码**。                          |
+| `tests/browser`       | Playwright + Chromium 虚拟认证器的真实浏览器同步 E2E。                                              |
 
 ## 关键设计
 
@@ -49,24 +49,11 @@ npm run security     # npm audit（high 及以上）
 
 ## 文档
 
-| 文档                              | 作用                                    |
-| --------------------------------- | --------------------------------------- |
-| `docs/PRODUCT.md`                 | 产品边界：做什么、不做什么              |
-| `docs/ARCHITECTURE.md`            | 分层、模块边界、端口与适配器            |
-| `docs/DATA_MODEL.md`              | 实体、关系、不变量；同步状态的归属      |
-| `docs/SYNC.md`                    | 同步与冲突解决设计 + 原型验证结果       |
-| `docs/SYNC_SERVICE.md`            | 中继服务的运行方式、接口、运维要点      |
-| `docs/SECURITY.md`                | 威胁模型、信任边界、密钥生命周期        |
-| `docs/WEB_SYNC.md`                | 同步管理界面的用户流程与不可改的文案    |
-| `docs/DESKTOP.md`                 | 桌面外壳：构建、数据布局、CSP、已知限制 |
-| `docs/OPEN_SOURCE.md`             | 开源生态调研与依赖策略                  |
-| `docs/SYNC_OPEN_SOURCE_REVIEW.md` | 同步/加密/passkey 的专项选型与验证证据  |
-| `docs/DESIGN.md`                  | 界面与交互原则                          |
-| `docs/ROADMAP.md`                 | 阶段计划与当前状态                      |
-| `docs/PROJECT_STATUS.md`          | 最近一次工作包的真实结果与已知限制      |
-| `docs/TESTING.md`                 | 测试分层、真实 vs 模拟、需求 → 测试映射 |
-| `docs/adr/`                       | 架构决策记录                            |
-| `AGENTS.md`                       | 人与 AI agent 的工程约定                |
+- [产品定义](docs/PRODUCT.md)、[工程约定](AGENTS.md)、[架构](docs/ARCHITECTURE.md)、[数据模型](docs/DATA_MODEL.md)
+- [同步协议](docs/SYNC.md)、[服务接口](docs/SYNC_SERVICE.md)、[安全与威胁模型](docs/SECURITY.md)、[同步界面](docs/WEB_SYNC.md)、[桌面外壳](docs/DESKTOP.md)
+- [测试体系](docs/TESTING.md)、[当前状态](docs/PROJECT_STATUS.md)、[路线图](docs/ROADMAP.md)、[WP8 工作包](docs/WP8_WORK_PACKAGES.md)
+- [架构决策](docs/adr/README.md)、[开源选型](docs/OPEN_SOURCE.md)、[设计与交互](docs/DESIGN.md)、[设计资料库](design/README.md)
+- [文档导航、权威来源及历史索引](docs/WP8_C_DOCUMENTATION.md)，含 WP7 独立设计树查阅方式和未决事项。
 
 ## 开发者命令
 
@@ -91,16 +78,11 @@ npm run security       # npm audit（high 及以上）
 npm run verify         # CI 等价的全套检查
 ```
 
-## 现状
+## 当前实现与验证边界（2026-12-19）
 
-- **299 个测试通过 / 25 个测试文件**（`npm run test`），另有 **5 个真实浏览器 E2E**（`npm run test:e2e`）与 **20 个桌面原生测试**（`npm run desktop:test`，跑在真实 Windows 凭据管理器上）。
-- 其中 `tests/sync-two-devices.test.ts` 用**两个独立数据目录**（各自的 SQLite 文件与 `FileVault`）加一个**真实服务子进程**（可 kill 后重启）跑完整生命周期：passkey 注册登录、设备加入、双向同步、离线编辑、并发冲突、删除传播、网络中断重试、附件完整性、设备撤销与密钥轮换、客户端重启、备份恢复。
-- `tests/browser/sync.spec.ts` 在**真实 Chromium** 里用两个独立 profile 跑：建立账户、短语只显示一次且不落盘、第二台设备加入并双向同步、撤销后对端收到 403 并显示「已被撤销」、清空站点数据后用短语恢复、注入不可读 epoch 后诊断面板可见。虚拟认证器**不等于**真机（`docs/TESTING.md` §4）。
-- 覆盖：重复批次拒绝、乱序到达、恢复短语重建账号、撤销后未来数据不可解、服务中断与重启后的积压补传、服务端三张表里搜不到任何明文或密钥。
-- **同步已在界面里可用**：`#/sync` 提供建账户 / 加入 / 撤销 / 恢复 / 设备列表 / 同步诊断；未接入时应用完全离线可用。
-- Web 应用数据保存在 IndexedDB 中的 SQLite 快照，私钥经 Web Crypto 包裹后存放。
-- **桌面端是同一份代码的另一个外壳**：`apps/desktop` 只有窗口、文件与钥匙串，业务逻辑一行没复制。设备密钥交给 Windows 凭据管理器（只存 32 字节根密钥）+ 本机密文文件，数据目录被拷到别的机器上解不开。
-- **默认配置下已跑通整条链路**（共享前端 → `invoke` → 原子写 → 磁盘上是合法 SQLite），普通双击启动即可。只有从本仓库的自动化上下文启动时才需要显式加 `--no-sandbox`（那里 Chromium 的子进程被 Job/注入层拒绝），它**不是产品配置**，有测试守着不允许固化，见 `docs/DESKTOP.md` §2.6 与 ADR-0022。
-- **Windows 安装包可用**：`npm run desktop:package` 产出 `Stream_0.1.0_x64-setup.exe`（3.0 MiB，NSIS x64）。per-user 安装，不需要管理员；覆盖升级保留数据库与密钥；卸载删程序、保留用户数据与根密钥；重装复用同一数据库与同一设备身份。这条链路是**在真机上真装真卸**验证的（96 项断言），见 `docs/DESKTOP.md` §3。安装包**未签名**，首次运行会有 SmartScreen 提示。
-- **笔记编辑器**：CodeMirror 6 取代 `textarea`，代码块按语言高亮；数学公式 `$…$` / `$$…$$` 由 KaTeX 行内渲染（不聚焦渲染、聚焦回源码）；`[[Title]]` 输入即展开成可迁移的 Markdown 链接，反向链接从正文扫描；附件与图片可插入正文，字节走平台端口、元数据入库；支持单笔记导出 `.md` 与 Markdown 导入。正文始终是纯 Markdown（ADR-0024）。
-- 尚未实现：代码签名与自动更新、原生 SQLite 驱动、推送式同步、账户脱离、白板编辑器、大附件续传、op log 压缩、AI 执行层、全文搜索。这些在 `docs/ROADMAP.md` 与 `docs/PROJECT_STATUS.md` 中列为后续工作包。
+- Notes 采用 Tiptap 块编辑器、KaTeX 数学公式及独立 Excalidraw 白板节点。Markdown 是规范正文存储，CodeMirror 已移除（ADR-0028）。C2 搜索使用 SQLite `instr()` 匹配归一化标题和正文；C3 相关度、筛选与排序未实现，C2e 命令面板 UI 等 WP7-G 定稿。
+- 多设备同步支持端到端加密、设备加入/撤销、恢复短语及诊断。SSE 仅传通知，5 秒定时器及 60 秒兜底同步仍在。当前候选入口为 `#/settings/sync`，旧 `#/sync` 当前改写，S-13 仍待确认。
+- Web 使用 IndexedDB SQLite 快照与 EncryptedVault（AES-GCM 包裹、不可导出包裹密钥）；桌面通过系统钥匙串及本机密文文件保护密钥。见 [安全边界](docs/SECURITY.md)。
+- 历史 Windows x64 NSIS 0.1.0/0.1.1 生命周期曾通过 96 项断言。12 月 18 日复验曾超时，随后 Explorer 覆盖安装 0.1.1 并读到既有数据。详见 [TESTING](docs/TESTING.md) 与 [DESKTOP](docs/DESKTOP.md)。安装包未签名。
+- 单个 SQLite 备份含库及附件字节、恢复守卫与同步时钟栅栏；桌面安装版 Save As 已打开，实际保存和恢复 UI 等验收待完成。单笔记 Markdown 导出已有，整库可读导出未做。
+- 当前门禁及审计状态查 [WP8-A 审计](docs/WP8_A_AUDIT.md)、[WP8-B 候选记录](docs/WP8_B_REPOSITORY.md)、[F 测试稳定性](docs/WP8_F_TEST_STABILITY.md)、[E 依赖调研](docs/WP8_E_RESEARCH.md)。历史测试数量及审计结果适用于当时版本，虚拟认证器 E2E 的范围见 [TESTING](docs/TESTING.md)。
