@@ -4,11 +4,11 @@ Stream 是一个本地优先（local-first）的个人数字环境：笔记、�
 
 当前主工作树已有 Foundation、端到端加密同步、Windows 桌面外壳、Notes 块编辑器、
 World 阅读、Library 多空间归属、C2 搜索、文件备份与恢复及 Settings「数据与同步」候选实现。
-WP8 工程健康治理进行中，WP7 设计候选正式合并仍待 F/E 门禁和评审。
+WP8 工程健康治理本地验收完成，WP7 设计历史已纳入合并候选，未决提案仍待裁定。见 [WP8-I 综合验收](docs/WP8_I_ACCEPTANCE.md)。
 见 [项目状态](docs/PROJECT_STATUS.md)、[路线图](docs/ROADMAP.md) 和 [文档导航](docs/WP8_C_DOCUMENTATION.md)。
 
 ```
-npm ci              # 干净检出的锁文件缺项由 WP8-E 跟进
+npm ci              # 按锁文件独立洁净安装（WP8 已验证）
 npm run dev          # http://localhost:5173
 npm run sync:serve   # 本地同步中继，默认 http://127.0.0.1:8787
 npm run verify       # format + lint + typecheck + test + build
@@ -53,7 +53,7 @@ npm run security     # npm audit（high 及以上）
 - [同步协议](docs/SYNC.md)、[服务接口](docs/SYNC_SERVICE.md)、[安全与威胁模型](docs/SECURITY.md)、[同步界面](docs/WEB_SYNC.md)、[桌面外壳](docs/DESKTOP.md)
 - [测试体系](docs/TESTING.md)、[当前状态](docs/PROJECT_STATUS.md)、[路线图](docs/ROADMAP.md)、[WP8 工作包](docs/WP8_WORK_PACKAGES.md)
 - [架构决策](docs/adr/README.md)、[开源选型](docs/OPEN_SOURCE.md)、[设计与交互](docs/DESIGN.md)、[设计资料库](design/README.md)
-- [文档导航、权威来源及历史索引](docs/WP8_C_DOCUMENTATION.md)，含 WP7 独立设计树查阅方式和未决事项。
+- [文档导航、权威来源及历史索引](docs/WP8_C_DOCUMENTATION.md)，含 WP7 设计台账查阅方式和未决事项。
 
 ## 开发者命令
 
@@ -85,4 +85,4 @@ npm run verify         # CI 等价的全套检查
 - Web 使用 IndexedDB SQLite 快照与 EncryptedVault（AES-GCM 包裹、不可导出包裹密钥）；桌面通过系统钥匙串及本机密文文件保护密钥。见 [安全边界](docs/SECURITY.md)。
 - 历史 Windows x64 NSIS 0.1.0/0.1.1 生命周期曾通过 96 项断言。12 月 18 日复验曾超时，随后 Explorer 覆盖安装 0.1.1 并读到既有数据。详见 [TESTING](docs/TESTING.md) 与 [DESKTOP](docs/DESKTOP.md)。安装包未签名。
 - 单个 SQLite 备份含库及附件字节、恢复守卫与同步时钟栅栏；桌面安装版 Save As 已打开，实际保存和恢复 UI 等验收待完成。单笔记 Markdown 导出已有，整库可读导出未做。
-- 当前门禁及审计状态查 [WP8-A 审计](docs/WP8_A_AUDIT.md)、[WP8-B 候选记录](docs/WP8_B_REPOSITORY.md)、[F 测试稳定性](docs/WP8_F_TEST_STABILITY.md)、[E 依赖调研](docs/WP8_E_RESEARCH.md)。历史测试数量及审计结果适用于当时版本，虚拟认证器 E2E 的范围见 [TESTING](docs/TESTING.md)。
+- 当前门禁及审计见 [WP8-I 综合验收](docs/WP8_I_ACCEPTANCE.md)。历史基线见 [WP8-A 审计](docs/WP8_A_AUDIT.md)、[WP8-B 候选记录](docs/WP8_B_REPOSITORY.md)、[F 测试稳定性](docs/WP8_F_TEST_STABILITY.md)、[E 依赖调研](docs/WP8_E_RESEARCH.md)。历史测试数量及审计结果适用于当时版本，虚拟认证器 E2E 的范围见 [TESTING](docs/TESTING.md)。

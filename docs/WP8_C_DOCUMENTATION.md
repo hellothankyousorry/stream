@@ -1,6 +1,6 @@
 # WP8-C · 文档导航与决策治理
 
-2026-12-19 · 主工作树 `master @ 5f2641f`（含未提交的 WP7-B、WP8 等候选修改）；WP7 独立设计树 `design/wp7-stream-design-language @ b6043bf`。正式合并待 F/E 门禁。
+2026-12-19 · 主工作树 `master @ 5f2641f`（含未提交的 WP7-B、WP8 等候选修改）；WP7 独立设计树 `design/wp7-stream-design-language @ b6043bf`。此句所述为 C 交付时的历史状态。12-19 WP8-I 已验证最终合并候选，见 [综合验收](WP8_I_ACCEPTANCE.md)。
 
 ## 1. 权威来源与阅读顺序
 
@@ -32,7 +32,7 @@
 
 ## 3. WP7 设计树及未决事项
 
-在正式合并前，需从仓库同级 `stream-wp7/docs/` 或本地 Git 读取固定设计版本：
+WP7 设计台账与材料已纳入 WP8-I 合并候选，可直接读取 [决策台账](WP7_DECISION_LOG.md)、[决策提案](WP7_DECISION_PROPOSAL.md)、[设置 IA](WP7_SETTINGS_IA.md) 和 [命令面板](WP7_COMMAND_PALETTE.md)。历史固定版本也可从同级 `stream-wp7/docs/` 或本地 Git 读取：
 
 ```powershell
 git show b6043bf:docs/WP7_DECISION_LOG.md
@@ -41,7 +41,7 @@ git show b6043bf:docs/WP7_SETTINGS_IA.md
 git show b6043bf:docs/WP7_COMMAND_PALETTE.md
 ```
 
-若当前仓库未持有该对象，使用同级 WP7 工作树中对应文件。B 已保存 [候选与预演记录](WP8_B_REPOSITORY.md)，无冲突不代表正式合并。以下文件均为设计侧材料，现阶段不以主线相对链接指向尚未合并的路径。
+B 阶段历史 [候选与预演记录](WP8_B_REPOSITORY.md) 与 WP8-I 的最终验收共同提供来源。以下材料仍按决策台账所列状态解释。
 
 - 决策优先读 `WP7_DECISION_LOG.md`（版本 b6043bf），提案与编号映射见 `WP7_DECISION_PROPOSAL.md`；`stream.design.md` 为设计规格，按决策台账解释状态。
 - Settings 待用户裁定 S-01（六页 IA）、S-02（诊断高级折叠）、S-07（分组）、S-08（语言开关）、S-09（密度/减少动效）、S-10/S-11（主题/语言作用域）、S-12（整库导出位置）、S-13（旧路由别名或改写）。当前候选布局不升级台账状态。
