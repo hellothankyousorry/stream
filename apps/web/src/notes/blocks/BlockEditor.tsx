@@ -695,6 +695,7 @@ function MathPopover({
         aria-label={t('editor.mathSource')}
         onChange={(event) => setLatex(event.target.value)}
         onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
           if (event.key === 'Enter' && !event.shiftKey) {
             event.preventDefault();
             apply();

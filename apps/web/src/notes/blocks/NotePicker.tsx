@@ -62,6 +62,7 @@ export function NotePicker({
             aria-label={t('editor.notePicker.search')}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return;
               if (event.key === 'Escape') {
                 event.preventDefault();
                 onClose();
