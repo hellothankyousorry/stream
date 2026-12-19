@@ -33,14 +33,14 @@
 
 ## 5. 复刻优先级
 
-| 模式 | 参考 | Stream 适配 | 风险/验证 |
-| --- | --- | --- | --- |
-| 独立折叠侧栏与层级展开 | Notion | Rail、模块索引、辅助面板各自显隐 | 核对窄屏、键盘焦点与状态记忆 |
-| 拖拽嵌套与最近/收藏入口 | Notion、Evernote | Notes 单归属文件夹；全局快捷入口可指向查询/对象 | 撤销、循环保护、同步顺序 |
-| 标签与保存查询 | Evernote | Tag 跨文件夹；查询可组合条件 | 当前搜索能力是子串匹配，避免虚称语义搜索 |
-| 页面排版偏好 | Notion | 默认系统无衬线，候选 Serif/Mono 页面样式 | Markdown/Tiptap 映射及中文样稿 |
-| 平台原生字体 | Apple HIG、Fluent | 系统字体栈，不捆绑 Apple 字体 | Windows/macOS/CJK 实测 |
-| 专业白板嵌入 | 当前 Stream + Excalidraw | 独立实体、上下文嵌入、轻松返回 | 引用删除与画布生命周期测试 |
+| 模式                    | 参考                     | Stream 适配                                     | 风险/验证                                |
+| ----------------------- | ------------------------ | ----------------------------------------------- | ---------------------------------------- |
+| 独立折叠侧栏与层级展开  | Notion                   | Rail、模块索引、辅助面板各自显隐                | 核对窄屏、键盘焦点与状态记忆             |
+| 拖拽嵌套与最近/收藏入口 | Notion、Evernote         | Notes 单归属文件夹；全局快捷入口可指向查询/对象 | 撤销、循环保护、同步顺序                 |
+| 标签与保存查询          | Evernote                 | Tag 跨文件夹；查询可组合条件                    | 当前搜索能力是子串匹配，避免虚称语义搜索 |
+| 页面排版偏好            | Notion                   | 默认系统无衬线，候选 Serif/Mono 页面样式        | Markdown/Tiptap 映射及中文样稿           |
+| 平台原生字体            | Apple HIG、Fluent        | 系统字体栈，不捆绑 Apple 字体                   | Windows/macOS/CJK 实测                   |
+| 专业白板嵌入            | 当前 Stream + Excalidraw | 独立实体、上下文嵌入、轻松返回                  | 引用删除与画布生命周期测试               |
 
 ## 6. 评估来源
 
@@ -59,6 +59,7 @@ WP7 台账已确认：Rail 分组为四个内容环境、AI 独立组、Settings
 - Excalidraw 官方文档提供 React 组件扩展点；Stream 应保持其原生绘图工具和独立 Canvas 格式，通过 Stream 外围界面解决命名、嵌入预览、返回上下文，而不是深改第三方工具栏。
 
 官方来源：
+
 - [Obsidian Canvas](https://obsidian.md/help/plugins/canvas)
 - [Obsidian Properties](https://obsidian.md/help/properties)
 - [Obsidian Bases](https://obsidian.md/help/bases)
