@@ -105,7 +105,7 @@ export interface AccountSetup {
 }
 
 export async function createAccount(
-  device: TestDevice,
+  device: Pick<TestDevice, 'client'>,
   origin: string,
   userName: string,
 ): Promise<AccountSetup> {
@@ -147,7 +147,10 @@ export async function passkeyLogin(
 }
 
 /** Joins `device` to the account owned by `host` using the pairing-code flow. */
-export async function joinDevice(host: TestDevice, device: TestDevice): Promise<void> {
+export async function joinDevice(
+  host: Pick<TestDevice, 'client'>,
+  device: Pick<TestDevice, 'client'>,
+): Promise<void> {
   const { code } = await device.client.createJoinCode();
   await host.client.approveJoinCode(code);
   const status = await device.client.claimJoinCode(code);

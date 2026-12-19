@@ -44,12 +44,14 @@ let server: RunningSyncServer;
 let laptop: TestDevice;
 
 const directories: string[] = [];
+const attachmentStores = new Map<string, Map<string, Uint8Array>>();
 
 /** A device whose database is a file, so a restore can replace it like the app does. */
 async function fileDevice(name: string) {
   const directory = await mkdtemp(join(tmpdir(), 'stream-fence-'));
   directories.push(directory);
   const databasePath = join(directory, 'stream.sqlite');
+  const attachments = new Map<string, Uint8Array>();
   const vault = new MemoryVault();
   const client = await SyncClient.create({
     endpoint: origin,
@@ -60,7 +62,7 @@ async function fileDevice(name: string) {
   const store = SqlStore.open(createNodeSqliteDriver(databasePath), {
     deviceId: client.device.id,
   });
-  return {
+  const device = {
     client,
     store,
     vault,
@@ -69,11 +71,15 @@ async function fileDevice(name: string) {
       return client.device.id;
     },
   };
+  attachmentStores.set(databasePath, attachments);
+  return device;
 }
 
 type FileDevice = Awaited<ReturnType<typeof fileDevice>>;
 
 function platformFor(databasePath: string): AppPlatform {
+  const blobs = attachmentStores.get(databasePath) ?? new Map<string, Uint8Array>();
+  attachmentStores.set(databasePath, blobs);
   return {
     kind: 'desktop',
     database: {
@@ -91,8 +97,10 @@ function platformFor(databasePath: string): AppPlatform {
     },
     attachments: {
       describe: () => 'none',
-      put: async () => {},
-      bytes: async () => null,
+      put: async ({ id, bytes }: { id: string; bytes: Uint8Array }) => {
+        blobs.set(id, bytes.slice());
+      },
+      bytes: async (id: string) => blobs.get(id)?.slice() ?? null,
       url: async () => null,
       remove: async () => {},
       release: () => {},
@@ -246,6 +254,47 @@ describe('restore fence (clockFloor)', () => {
     expect(await titles(restored)).toContain('手机自己的历史');
 
     restored.close();
+  });
+
+  it('restores A backup and attachment bytes on B, then converges with later A writes', async () => {
+    const laptopFile = await fileDevice('Laptop-A2-cross-device');
+    const phone = await fileDevice('Phone-A2-cross-device');
+    await createAccount(laptopFile, origin, 'a2-cross-device-owner');
+    await joinDevice(laptopFile, phone);
+
+    const note = await laptopFile.store.createNote({ title: '设备 A 备份内容', text: '备份正文' });
+    const payload = new TextEncoder().encode('WP6-A2 attachment bytes from device A');
+    const digest = 'b'.repeat(64);
+    const attachment = await laptopFile.store.createAttachment({
+      nodeId: note.node.id,
+      fileName: 'evidence.txt',
+      mimeType: 'text/plain',
+      byteSize: payload.length,
+      sha256: digest,
+      blobKey: digest,
+    });
+    await platformFor(laptopFile.databasePath).attachments.put({
+      id: attachment.id,
+      bytes: payload,
+    });
+
+    const backup = await backupOf(laptopFile);
+    const restored = await restoreOver(phone, backup);
+    expect(await titles(restored)).toContain('设备 A 备份内容');
+    expect(await restored.listAttachments(note.node.id)).toContainEqual(
+      expect.objectContaining({ id: attachment.id, fileName: 'evidence.txt' }),
+    );
+    expect(await platformFor(phone.databasePath).attachments.bytes(attachment.id)).toEqual(payload);
+
+    await laptopFile.store.createNote({ title: '设备 A 备份后的新内容', text: '后续同步' });
+    await syncAll([
+      { client: laptopFile.client, store: laptopFile.store },
+      { client: phone.client, store: restored },
+    ]);
+    expect(await titles(restored)).toContain('设备 A 备份后的新内容');
+
+    restored.close();
+    laptopFile.store.close();
   });
 
   it('S4: backing up a restored database and restoring it again is stable', async () => {
