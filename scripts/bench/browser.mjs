@@ -165,6 +165,7 @@ try {
   assert.ok((await editor.innerText()).includes('x'.repeat(23)));
   await save();
 
+  const notesHash = new URL(page.url()).hash;
   const cdp = await context.newCDPSession(page);
   const counters = async (gc) => {
     if (gc) await cdp.send('HeapProfiler.collectGarbage');
@@ -174,16 +175,20 @@ try {
     };
   };
   obs.retention = { before: await counters(true), checkpoints: [] };
+  await save();
   for (let i = 1; i <= 50; i++) {
     await page.evaluate(() => {
       location.hash = '#/library';
     });
     await editor.waitFor({ state: 'detached' });
-    await page.evaluate(() => {
-      location.hash = '#/notes';
-    });
-    await editor.waitFor();
-    if (i % 10 === 0) obs.retention.checkpoints.push({ cycles: i, ...(await counters(false)) });
+    await page.evaluate((hash) => {
+      location.hash = hash;
+    }, notesHash);
+    await editor.waitFor({ timeout: 60000 });
+    if (i % 10 === 0) {
+      obs.retention.checkpoints.push({ cycles: i, ...(await counters(false)) });
+      await save();
+    }
   }
   obs.retention.after = await counters(false);
   await page.waitForTimeout(15000);

@@ -58,7 +58,7 @@ for (const kind of ['node-sqlite', 'sqljs']) {
       rows.snapshotBytes = store.export().byteLength;
       rows.snapshotExport = await measure(() => store.export(), 8, 2);
       await save();
-      console.log(kind, count, rows.snapshotBytes);
+      console.info(kind, count, rows.snapshotBytes);
     }
   } finally {
     store.close();
