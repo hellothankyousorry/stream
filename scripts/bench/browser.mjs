@@ -9,7 +9,7 @@ import { performance } from 'node:perf_hooks';
 import { report, root, summarize } from './common.mjs';
 
 const { result, save } = await report('browser');
-const dist = resolve(process.argv[2] ?? join(root, 'build', 'wp8-h-dist'));
+const dist = resolve(process.argv[2] ?? join(root, 'build', 'wp8-h-build', 'dist'));
 result.dist = {
   path: dist,
   indexModified: (await stat(join(dist, 'index.html'))).mtime.toISOString(),

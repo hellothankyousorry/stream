@@ -107,3 +107,5 @@ Node 24.21.0、npm 11.19.0，使用官方 registry。隔离候选恢复 7 项 es
 | [GHSA-qxg6-89mg-rqv8](https://github.com/advisories/GHSA-qxg6-89mg-rqv8) | root dev → vitest → @vitest/mocker 3.2.7               | moderate，mocker ≥4.1.12；未经认证的手工 mock 注册可能注入代码，未验证 Stream 有可利用入口                |
 
 四条公告所涉包均为 dev-only。npm 建议将 Vitest 更新至 5.1.2（major 迁移）。4.1.12 或更新的 v4 也是候选，因为 v4 已移除 tinypool；需另行验证可用版本、实际审计和测试行为。保持现有五组 overrides，具体原因及退出条件见 [WP8-E 调研](WP8_E_RESEARCH.md) §3.3。生产审计结果仅对应此次隔离锁候选，干净安装及质量门禁仍需单独核实；不以零生产告警代表完整发布验收。
+
+A-06 组合候选 501 项干净安装成功后，使用同一官方 API 再跑两种审计，生产 exit 0（总计 0），全量 exit 1（2 critical、1 moderate；同样三个包）。该候选与当前主树锁 SHA256 相同。完整过程与证据位置见 [WP8-E3 实施记录](WP8_E_IMPLEMENTATION.md)。

@@ -50,3 +50,7 @@ F 的主树普通权限 verify 第二轮已全绿（48 文件 / 633 项以及 We
 随后先核对主锁仍为原始 SHA256、三个清单未被其他工作改动，再同步四个文件（package-lock.json、apps/web/package.json、packages/connectors/package.json、packages/db/package.json）。主锁 SHA256 与成功安装的组合候选完全一致。没有主树 npm ci、build/test、截图、Git 暂存、提交或推送。
 
 组合候选实际安装树 npm ls @stream/feeds @stream/crypto sql.js zod esbuild --all（exit 0），四项新增声明均解析至预期版本，tsx 和 Vite 共同解析 esbuild 0.28.2。使用 esbuild.transformSync 编译 TypeScript 得到 const x = 1;，确认 Windows 二进制能够执行，Vite 版本为 7.3.8。主树四文件与文档 git diff --check 通过。
+
+组合候选在干净安装后再次访问官方 audit：生产 exit 0，各严重度均为 0；全量 exit 1，`@vitest/mocker`、`tinypool`、`vitest` 三包合计 2 critical / 1 moderate，与锁修复候选一致。原始第二轮 JSON 同样保留在证据目录。相关四个清单/锁文件及三份变更文档的 Prettier 检查通过。
+
+A-07a 已在本机 Windows Node 24/npm 11 的独立目录恢复干净安装，并且主树已接收同一锁；A-06 的四项最小依赖声明已接收并验证实际解析；A-07b 的当前生产审计已通过。Ubuntu Node 22/24 CI、WP8-I 的两轮门禁、根 UI 依赖所有权与测试工具 major 升级仍为后续验收项，当前未授予整个 WP8 发布资格。

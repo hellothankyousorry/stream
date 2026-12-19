@@ -15,7 +15,7 @@ async function pressDuringComposition(input: Locator, key: string) {
 
 test('note link picker leaves composing keys to the IME', async ({ page }) => {
   await page.goto('/#/notes');
-  await page.getByRole('button', { name: '新建笔记' }).click();
+  await page.getByRole('button', { name: '新建笔记' }).first().click();
   await page.locator('.ProseMirror').click();
   await page.keyboard.type('/link');
   await page.getByRole('option', { name: '内部链接', exact: true }).click();
@@ -36,7 +36,7 @@ test('formula editor leaves composing keys to the IME and still applies Enter', 
   page,
 }) => {
   await page.goto('/#/notes');
-  await page.getByRole('button', { name: '新建笔记' }).click();
+  await page.getByRole('button', { name: '新建笔记' }).first().click();
   await page.locator('.ProseMirror').click();
   await page.getByRole('button', { name: '行内公式', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '编辑公式' });
