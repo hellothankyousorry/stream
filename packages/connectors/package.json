@@ -9,6 +9,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@stream/core": "0.1.0"
+    "@stream/core": "0.1.0",
+    "@stream/feeds": "0.1.0"
   }
 }
