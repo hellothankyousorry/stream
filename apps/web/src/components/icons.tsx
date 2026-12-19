@@ -99,6 +99,19 @@ export const SyncIcon = (props: IconProps) => (
   </svg>
 );
 
+/**
+ * Settings: a gear drawn as a ring with eight teeth.
+ *
+ * Same 24px grid and 1.6 stroke as the rest of the set — a settings entry that
+ * looked like a different icon family would read as a different product.
+ */
+export const SettingsIcon = (props: IconProps) => (
+  <svg {...base(props)}>
+    <circle cx="12" cy="12" r="3.2" />
+    <path d="M12 3.2v2.1M12 18.7v2.1M20.8 12h-2.1M5.3 12H3.2M18.2 5.8l-1.5 1.5M7.3 16.7l-1.5 1.5M18.2 18.2l-1.5-1.5M7.3 7.3 5.8 5.8" />
+  </svg>
+);
+
 export const KeyIcon = (props: IconProps) => (
   <svg {...base(props)}>
     <circle cx="8" cy="15" r="3.5" />

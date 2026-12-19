@@ -111,7 +111,7 @@ async function syncCredential(
 
 async function openSync(page: Page): Promise<void> {
   await page.goto('/#/sync');
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /设置|Settings/ })).toBeVisible();
 }
 
 async function syncNow(page: Page): Promise<void> {
@@ -156,13 +156,18 @@ test.beforeAll(async ({ browser }) => {
 });
 
 test.afterAll(async () => {
+  // Closing a context does not detach a CDP session explicitly created for its
+  // virtual authenticator. Leaving the sessions attached keeps Playwright's
+  // browser connection alive after the last test has reported success.
+  await cdpA?.detach();
+  await cdpB?.detach();
   await contextA?.close();
   await contextB?.close();
 });
 
 test('creates an account with a real passkey and shows the phrase exactly once', async () => {
   await openSync(pageA);
-  await expect(pageA.getByRole('heading', { level: 1 })).toContainText('多设备同步');
+  await expect(pageA.getByRole('heading', { name: '多设备同步' })).toBeVisible();
 
   await pageA.getByTestId('choose-create').click();
   await pageA.getByTestId('account-name').fill(ACCOUNT_NAME);
@@ -193,13 +198,17 @@ test('creates an account with a real passkey and shows the phrase exactly once',
   await pageA.getByTestId('phrase-word-4').fill(phraseWords[3]!);
   await pageA.getByTestId('phrase-confirm').click();
 
-  await expect(pageA.getByRole('heading', { level: 1 })).toContainText('账户与设备');
+  await expect(pageA.getByRole('heading', { name: '账户与设备' })).toBeVisible();
   await expect(pageA.getByTestId('device-list')).toContainText('本机');
   await expect(pageA.getByTestId('sync-notice')).toContainText('账户已建立');
+  const pushStatus = pageA.getByTestId('push-status');
+  await expect(pushStatus).toBeVisible();
+  await expect(pushStatus).toHaveAttribute('data-state', 'open', { timeout: 20_000 });
+  await expect(pushStatus).toContainText('推送已连接');
 
   // Reloading must not resurrect the phrase anywhere in the interface.
   await pageA.reload();
-  await expect(pageA.getByRole('heading', { level: 1 })).toContainText('账户与设备');
+  await expect(pageA.getByRole('heading', { name: '账户与设备' })).toBeVisible();
   await expect(pageA.getByTestId('recovery-phrase')).toHaveCount(0);
 });
 
@@ -222,7 +231,7 @@ test('joins a second browser profile and syncs content in both directions', asyn
 
   // B claims the grants and becomes an authorized device.
   await pageB.getByTestId('join-wait').click();
-  await expect(pageB.getByRole('heading', { level: 1 })).toContainText('账户与设备', {
+  await expect(pageB.getByRole('heading', { name: '账户与设备' })).toBeVisible({
     timeout: 60_000,
   });
   await expect(pageB.getByTestId('device-list')).toContainText('本机');
@@ -306,7 +315,7 @@ test('restores the account from the phrase after its storage is wiped', async ()
   await pageB.getByTestId('restore-phrase').fill(phrase);
   await pageB.getByTestId('restore-submit').click();
 
-  await expect(pageB.getByRole('heading', { level: 1 })).toContainText('账户与设备', {
+  await expect(pageB.getByRole('heading', { name: '账户与设备' })).toBeVisible({
     timeout: 60_000,
   });
   await expect(pageB.getByTestId('sync-notice')).toContainText('恢复');

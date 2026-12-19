@@ -133,7 +133,7 @@ export function SyncBackup({ enrolled }: { enrolled: boolean }) {
   return (
     <section className="panel" data-testid="backup-panel">
       <div className="panel__head">
-        <h2>{t('backup.title')}</h2>
+        <h3>{t('backup.title')}</h3>
         <p className="muted">{t('backup.lede')}</p>
       </div>
 

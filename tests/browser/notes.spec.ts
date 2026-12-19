@@ -13,7 +13,7 @@ import { expect, test, type Page } from '@playwright/test';
  * and asserts against that note's text rather than absolute counts.
  */
 
-const SHOTS = 'docs/screenshots';
+const SHOTS = 'test-results';
 
 async function openNotes(page: Page): Promise<void> {
   await page.goto('/#/notes');

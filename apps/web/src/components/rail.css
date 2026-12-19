@@ -1,7 +1,17 @@
-/* The language switch sits at the bottom edge: reachable, out of the way, and
-   visibly a setting rather than a destination. */
-.rail__lang {
+/* The foot holds the two things that are not destinations: Settings and the
+   language switch. It is pinned to the bottom edge, so "system management" reads
+   as a different zone from "places you can go". */
+.rail__foot {
   margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.rail__lang {
+  margin-top: 0;
   width: 32px;
   height: 26px;
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -21,8 +31,19 @@
 }
 
 @media (max-width: 720px) {
-  .rail__lang {
+  .rail__foot {
     margin-top: 0;
+    flex-direction: row;
+    gap: 0;
+    width: auto;
+  }
+
+  .rail__item--foot {
+    width: auto;
+    padding: 6px 10px 4px;
+  }
+
+  .rail__lang {
     margin-left: 6px;
   }
 }

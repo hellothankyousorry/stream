@@ -38,7 +38,7 @@ export const zh = {
     library: '书房',
     ai: 'AI',
     connectors: '连接器',
-    sync: '同步',
+    settings: '设置',
   },
   notes: {
     title: '笔记',
@@ -151,6 +151,15 @@ export const zh = {
     notesCreate: '新建笔记',
     languageToggle: '切换界面语言',
   },
+  settings: {
+    eyebrow: '设置',
+    title: '设置',
+    lede: '系统与数据所在的地方。内容环境里的东西不在这里改。',
+    groupSystem: '系统',
+    dataSync: '数据与同步',
+    dataSyncLede:
+      '备份是这台设备上的一个文件；同步是把改动送到你的其它设备。两件事互不依赖，关掉同步也照样能备份。',
+  },
   backup: {
     title: '备份与恢复',
     lede: '备份是一个 SQLite 文件：数据库加上附件字节。不含任何密钥。',
@@ -165,7 +174,8 @@ export const zh = {
     madeAt: '备份时间',
     contains: '包含',
     counts: '{{spaces}} 个空间 · {{notes}} 条笔记 · {{attachments}} 个附件',
-    confirmBody: '当前数据会被替换。恢复前会自动留一份回退副本，启动失败时会自动还原。',
+    confirmBody:
+      '恢复目标：当前设备的 Stream 数据库。备份内容将替换此库中的全部数据（包括空间、笔记、白板、设置、同步记录和附件元数据），备份中的附件字节也会写入。恢复前会自动保存回退副本；若启动失败会自动还原。',
     confirmSync:
       '同步已开启：恢复后本机回到备份时刻，其它设备上更新的内容不会被删除，可能会重新出现。',
     confirmApply: '恢复并重启',
@@ -210,7 +220,7 @@ export const en: Resources = {
     library: 'Library',
     ai: 'AI',
     connectors: 'Connectors',
-    sync: 'Sync',
+    settings: 'Settings',
   },
   notes: {
     title: 'Notes',
@@ -323,6 +333,15 @@ export const en: Resources = {
     notesCreate: 'New note',
     languageToggle: 'Switch interface language',
   },
+  settings: {
+    eyebrow: 'Settings',
+    title: 'Settings',
+    lede: 'Where the system and your data live. The content surfaces are not edited here.',
+    groupSystem: 'System',
+    dataSync: 'Data & Sync',
+    dataSyncLede:
+      'A backup is one file on this device; sync is what carries changes to your other devices. They are independent — turning sync off leaves backup working.',
+  },
   backup: {
     title: 'Backup and restore',
     lede: 'A backup is one SQLite file: the database plus the attachment bytes. No keys.',
@@ -339,7 +358,7 @@ export const en: Resources = {
     contains: 'Contains',
     counts: '{{spaces}} spaces · {{notes}} notes · {{attachments}} attachments',
     confirmBody:
-      'Your current data will be replaced. A rollback copy is taken first and is applied automatically if the app cannot start.',
+      'Target: this device’s current Stream database. The backup replaces all data in that database, including spaces, notes, whiteboards, settings, sync history, and attachment metadata; attachment bytes from the backup are written too. A rollback copy is saved first and restored automatically if the app cannot start.',
     confirmSync:
       'Sync is on: this device returns to the moment of the backup. Newer changes on your other devices are not deleted and may reappear.',
     confirmApply: 'Restore and reload',

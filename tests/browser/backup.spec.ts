@@ -16,7 +16,8 @@ import { expect, test, type Page } from '@playwright/test';
 const workdir = mkdtempSync(join(tmpdir(), 'stream-backup-'));
 
 async function openSync(page: Page): Promise<void> {
-  await page.goto('/#/sync');
+  // The backup panel lives in Settings › 数据与同步 now.
+  await page.goto('/#/settings/sync');
   await expect(page.getByTestId('backup-panel')).toBeVisible();
 }
 
@@ -57,7 +58,10 @@ test.describe('Local backup', () => {
 
     await expect(page.getByTestId('backup-notice')).toContainText(/已保存|Saved/);
     await expect(page.getByTestId('backup-notice')).toContainText(/附件|attachments/);
-    await page.screenshot({ path: 'docs/screenshots/sync-backup.png' });
+    // The click scrolled the panel into view; capture from the top so the title
+    // is visible in the isolated test artifact.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({ path: 'test-results/sync-backup.png' });
   });
 
   test('restores the data that was in the file', async ({ page }) => {
@@ -77,6 +81,12 @@ test.describe('Local backup', () => {
     await openSync(page);
     await page.getByTestId('backup-file').setInputFiles(backup);
     await expect(page.getByTestId('backup-confirm')).toBeVisible();
+    await expect(page.getByTestId('backup-confirm')).toContainText(
+      /当前设备的 Stream 数据库|this device’s current Stream database/,
+    );
+    await expect(page.getByTestId('backup-confirm')).toContainText(
+      /全部数据|all data in that database/,
+    );
     // The file also contains the seeded welcome note, so assert the shape of the
     // summary rather than an exact count that depends on first-run content.
     await expect(page.getByTestId('backup-confirm')).toContainText(/\d+ 条笔记|\d+ notes/);

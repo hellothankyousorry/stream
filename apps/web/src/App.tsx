@@ -8,7 +8,7 @@ import { WorldView } from './views/World';
 import { LibraryView } from './views/Library';
 import { AiView } from './views/Ai';
 import { ConnectorsView } from './views/Connectors';
-import { SyncView } from './views/Sync';
+import { SettingsView } from './views/Settings';
 import { DesignSystemView } from './views/DesignSystem';
 
 // The whiteboard pulls in Excalidraw (~50 MB). It must never be part of the
@@ -33,7 +33,7 @@ export function App() {
         {route === 'library' && <LibraryView onNavigate={navigate} initialNodeId={arg} />}
         {route === 'ai' && <AiView />}
         {route === 'connectors' && <ConnectorsView />}
-        {route === 'sync' && <SyncView />}
+        {route === 'settings' && <SettingsView subpage={arg} />}
         {route === 'design' && <DesignSystemView />}
         {route === 'canvas' && arg && (
           <Suspense fallback={<div className="canvas-page" />}>

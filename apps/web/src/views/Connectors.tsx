@@ -1,39 +1,51 @@
 import { useState } from 'react';
+import { listConnectorDescriptors } from '@stream/connectors';
 import { useMutation, useQuery } from '../lib/hooks';
 import { CheckIcon, PlusIcon } from '../components/icons';
 
-const DESCRIPTORS = [
-  {
-    type: 'newsletter',
-    name: 'Newsletter',
+// Keep the established card presentation while the registered descriptors own
+// the catalog, names, and capabilities. Unlisted types use registry defaults.
+const PRESENTATION: Partial<
+  Record<string, { order: number; detail: string; mediaFirst?: boolean }>
+> = {
+  newsletter: {
+    order: 0,
     detail: '通过邮件转 RSS 桥接读取订阅邮件，不直接登录邮箱。',
-    capabilities: ['email', 'feed'],
   },
-  {
-    type: 'youtube',
-    name: 'YouTube',
+  youtube: {
+    order: 1,
     detail: '读取频道公开 Feed，不需要 API key。',
-    capabilities: ['media', 'feed'],
+    mediaFirst: true,
   },
-  {
-    type: 'podcast',
-    name: 'Podcast',
+  podcast: {
+    order: 2,
     detail: '订阅播客 RSS，保留节目音频与简介。',
-    capabilities: ['media', 'feed'],
+    mediaFirst: true,
   },
-  {
-    type: 'webpage',
-    name: '网页',
+  webpage: {
+    order: 3,
     detail: '把单个页面变成一条可归档条目，不做站内抓取。',
-    capabilities: ['page'],
   },
-  {
-    type: 'paper',
-    name: 'arXiv',
+  paper: {
+    order: 4,
     detail: '按检索式订阅最新论文。',
-    capabilities: ['paper', 'feed'],
   },
-];
+};
+
+const DESCRIPTORS = listConnectorDescriptors()
+  .map((descriptor) => {
+    const presentation = PRESENTATION[descriptor.type];
+    const capabilities = presentation?.mediaFirst
+      ? [...descriptor.capabilities].sort((a, b) => Number(b === 'media') - Number(a === 'media'))
+      : descriptor.capabilities;
+    return {
+      ...descriptor,
+      order: presentation?.order ?? Number.MAX_SAFE_INTEGER,
+      detail: presentation?.detail ?? descriptor.description,
+      capabilities,
+    };
+  })
+  .sort((a, b) => a.order - b.order);
 
 export function ConnectorsView() {
   const connectors = useQuery((store) => store.listConnectors());

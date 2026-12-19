@@ -3,7 +3,6 @@ import type { SyncState } from '../lib/sync';
 import { useStore, useSyncState } from '../lib/hooks';
 import { getSyncController } from '../lib/sync';
 import { CheckIcon, CopyIcon, KeyIcon, ShieldIcon, SyncIcon, TrashIcon } from '../components/icons';
-import { SyncBackup } from './SyncBackup';
 
 function shortId(id: string): string {
   return id.length <= 12 ? id : `${id.slice(0, 6)}…${id.slice(-4)}`;
@@ -487,7 +486,8 @@ function Onboarding() {
       <section className="panel panel--hero">
         <div className="panel__header">
           <div>
-            <p className="eyebrow">多设备同步</p>
+            {/* The section heading above already names this; repeating it here
+                made the page say "多设备同步" twice in a row. */}
             <h2 className="panel__title">让同一份数据出现在你的每台设备上</h2>
           </div>
           <SyncIcon size={26} />
@@ -906,26 +906,37 @@ function ConnectionPanel({ state }: { state: SyncState }) {
   );
 }
 
-export function SyncView() {
+/**
+ * The sync half of Settings › 数据与同步.
+ *
+ * No page shell and no `h1`: this renders inside the settings environment, where
+ * "数据与同步" is the page title. What it keeps is every control the old top-level
+ * page had — account, device, roster, approval, diagnostics, relay.
+ */
+export function SyncSections() {
   const state = useSyncState();
 
   return (
-    <div className="page">
-      <header className="page__header">
+    <>
+      <div className="settings__section-head">
         <div>
-          <p className="eyebrow">同步</p>
-          <h1>{state.enrolled ? '账户与设备' : '多设备同步'}</h1>
-          <p className="lede">
+          <h3>{state.enrolled ? '账户与设备' : '多设备同步'}</h3>
+          <p className="muted">
             {state.enrolled
               ? '身份用 passkey，数据用空间密钥。中继服务只搬运密文。'
               : '本机已经能独立工作。开启同步只是让同一份数据出现在更多设备上。'}
           </p>
         </div>
-        <div className="device-chip" data-testid="sync-status">
-          <StatusDot tone={state.enrolled ? (state.reachable === false ? 'warn' : 'ok') : 'idle'} />
-          {state.enrolled ? (state.busy === 'syncing' ? '同步中' : '已开启') : '仅本机'}
+        <div className="settings__status">
+          <div className="device-chip" data-testid="sync-status">
+            <StatusDot
+              tone={state.enrolled ? (state.reachable === false ? 'warn' : 'ok') : 'idle'}
+            />
+            {state.enrolled ? (state.busy === 'syncing' ? '同步中' : '已开启') : '仅本机'}
+          </div>
+          <PushStatus enrolled={state.enrolled} stream={state.stream} />
         </div>
-      </header>
+      </div>
 
       <Notice state={state} />
 
@@ -944,11 +955,38 @@ export function SyncView() {
       )}
 
       <ConnectionPanel state={state} />
+    </>
+  );
+}
 
-      {/* Lives here because this page is what Settings › 数据与同步 will become
-          (WP7_SETTINGS_IA §3.2). Building a Settings shell now would decide the
-          information architecture and icons that WP7-B still owns. */}
-      <SyncBackup enrolled={state.enrolled} />
-    </div>
+/**
+ * What the notification channel is doing — which is not the same question as
+ * "is my data up to date".
+ *
+ * `stream` only says whether the relay will tell us about other devices' writes.
+ * When it is down nothing is lost: the five-second tick still runs, and an idle
+ * device still checks once a minute. Saying "未连接" without saying that would
+ * make a working app look broken; saying "实时同步" would be a promise the
+ * transport cannot keep.
+ */
+function PushStatus({ enrolled, stream }: { enrolled: boolean; stream: SyncState['stream'] }) {
+  if (!enrolled) return null;
+
+  const label =
+    stream === 'open'
+      ? '推送已连接 · 其它设备的改动会立即通知'
+      : stream === 'connecting'
+        ? '推送连接中…'
+        : '推送未连接 · 仍每分钟检查一次';
+
+  return (
+    <p
+      className={`push-status${stream === 'open' ? ' is-live' : ''}`}
+      data-testid="push-status"
+      data-state={stream}
+    >
+      <span className={`dot dot--${stream === 'open' ? 'ok' : 'idle'}`} aria-hidden />
+      {label}
+    </p>
   );
 }
