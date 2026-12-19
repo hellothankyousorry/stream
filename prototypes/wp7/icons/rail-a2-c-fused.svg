@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Rail mark A2 — C, fused with window">
+  <!-- A2 / variant C. Deep overlap fuses the four lobes into one block; the corner radius
+       drops to 32 so the silhouette keeps four corners instead of turning into a petal
+       shape. The window is a rounded diamond, not a circle — a circle here reads as a
+       flower centre, which is the failure mode this variant has to avoid. -->
+  <defs>
+    <linearGradient id="a2g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2b5fd9"/><stop offset="1" stop-color="#8a5cd6"/>
+    </linearGradient>
+    <mask id="a2hole">
+      <rect width="512" height="512" fill="#fff"/>
+      <rect x="210" y="210" width="92" height="92" rx="14" fill="#000" transform="rotate(45 256 256)"/>
+    </mask>
+  </defs>
+  <g mask="url(#a2hole)">
+    <rect x="161" y="83" width="190" height="190" rx="32" fill="url(#a2g)"/>
+    <rect x="239" y="161" width="190" height="190" rx="32" fill="url(#a2g)"/>
+    <rect x="161" y="239" width="190" height="190" rx="32" fill="url(#a2g)"/>
+    <rect x="83" y="161" width="190" height="190" rx="32" fill="url(#a2g)"/>
+  </g>
+</svg>

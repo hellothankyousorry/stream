@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="Confluence, small">
+  <!-- 32 grid: separation between the two inputs is widened to 12 units so 16px still
+       shows two lines; the merge point moves to x=20 to keep a readable stem. -->
+  <rect width="32" height="32" rx="7" fill="#191A1D"/>
+  <path d="M6 10H12C16 10 16 16 20 16H26" fill="none" stroke="#FFFDF8" stroke-width="3" stroke-linecap="round"/>
+  <path d="M6 22H12C16 22 16 16 20 16H26" fill="none" stroke="#8FB2FF" stroke-width="3" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Stream icon concept B — Current">
+  <!-- Concept B "Current": one continuous stroke that reads as both an S and a water course.
+       Single shape, so it survives down to 16px. v2: the tail curls upward, because the
+       previous version's flat exit read as a "2" at 128px. The accent dot marks the moving end. -->
+  <path d="M112 0H400A112 112 0 0 1 512 112V400A112 112 0 0 1 400 512H112A112 112 0 0 1 0 400V112A112 112 0 0 1 112 0Z" fill="#191A1D"/>
+  <path d="M170 150C316 150 316 252 256 258C196 264 196 356 300 356C336 356 352 338 352 314" fill="none" stroke="#FFFDF8" stroke-width="66" stroke-linecap="round"/>
+  <circle cx="352" cy="314" r="33" fill="#8FB2FF"/>
+</svg>

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="Current, small">
+  <!-- 32 grid: the S is shallower and the stroke is 4 (2px at 16). The 512 version's
+       up-curl is dropped here — it was 3px wide and never survived rasterisation. -->
+  <rect width="32" height="32" rx="7" fill="#191A1D"/>
+  <path d="M8 10C22 10 22 16 16 16C10 16 10 22 24 22" fill="none" stroke="#FFFDF8" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="24" cy="22" r="2" fill="#8FB2FF"/>
+</svg>

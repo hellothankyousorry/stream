@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Stream icon concept D — Portal">
+  <!-- Concept D "Portal": a space you enter, with a threshold line. Reads as environment
+       rather than as a document. Two shapes only, so the silhouette holds at 16px. -->
+  <path d="M112 0H400A112 112 0 0 1 512 112V400A112 112 0 0 1 400 512H112A112 112 0 0 1 0 400V112A112 112 0 0 1 112 0Z" fill="#191A1D"/>
+  <path d="M128 400V232A128 128 0 0 1 384 232V400Z" fill="#FFFDF8"/>
+  <rect x="180" y="312" width="152" height="44" rx="22" fill="#8FB2FF"/>
+</svg>

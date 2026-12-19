@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Stream icon concept E — Nested">
+  <!-- Concept E "Nested": a space that contains something. The outer frame is the
+       environment, the inner solid square is the object inside it. Reads as a container
+       rather than as a document or a wave. -->
+  <path d="M112 0H400A112 112 0 0 1 512 112V400A112 112 0 0 1 400 512H112A112 112 0 0 1 0 400V112A112 112 0 0 1 112 0Z" fill="#191A1D"/>
+  <rect x="122" y="122" width="268" height="268" rx="62" fill="none" stroke="#FFFDF8" stroke-width="40"/>
+  <rect x="238" y="238" width="132" height="132" rx="30" fill="#8FB2FF"/>
+</svg>

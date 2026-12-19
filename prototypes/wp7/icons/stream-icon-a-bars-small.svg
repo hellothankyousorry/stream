@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="Bars, small">
+  <!-- 32 grid: three bars snapped to whole pixels, 3 units tall so 16px gets 1.5px
+       strokes instead of the 1.1px a straight downscale would produce. -->
+  <rect width="32" height="32" rx="7" fill="#191A1D"/>
+  <rect x="6" y="9" width="20" height="3" rx="1.5" fill="#FFFDF8"/>
+  <rect x="6" y="15" width="15" height="3" rx="1.5" fill="#8FB2FF"/>
+  <rect x="6" y="21" width="10" height="3" rx="1.5" fill="#FFFDF8"/>
+</svg>
