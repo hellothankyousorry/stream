@@ -4,10 +4,17 @@ import type { Locator } from '@playwright/test';
 // Chromium dispatches KeyboardEvent.isComposing while an IME owns a key.
 // A synthetic event exercises that contract without requiring an OS-level IME.
 async function pressDuringComposition(input: Locator, key: string) {
-  const accepted = await input.evaluate((element, key) =>
-    element.dispatchEvent(
-      new KeyboardEvent('keydown', { key, isComposing: true, bubbles: true, cancelable: true }),
-    ),
+  const accepted = await input.evaluate(
+    (element, composingKey) =>
+      element.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: composingKey,
+          isComposing: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      ),
+    key,
   );
   expect(accepted).toBe(true);
   await expect(input).toBeFocused();
