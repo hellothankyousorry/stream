@@ -9,6 +9,7 @@
  * same SQLite file.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
+import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url));
@@ -18,7 +19,7 @@ export interface ServiceProcess {
   origin: string;
   port: number;
   pid: number | undefined;
-  /** Recent stderr, for a useful failure message if the service dies. */
+  /** Recent output, for a useful failure message if the service dies. */
   output(): string;
   stop(): Promise<void>;
 }
@@ -28,6 +29,7 @@ export async function startServiceProcess(options: {
   database: string;
   /** Defaults to 127.0.0.1, matching what the SDK sends as the WebAuthn origin. */
   rpId?: string;
+  startupTimeoutMs?: number;
 }): Promise<ServiceProcess> {
   const rpId = options.rpId ?? '127.0.0.1';
   const origin = `http://${rpId}:${options.port}`;
@@ -46,67 +48,94 @@ export async function startServiceProcess(options: {
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 
-  const chunks: string[] = [];
-  child.stdout?.on('data', (chunk: Buffer) => chunks.push(chunk.toString()));
-  child.stderr?.on('data', (chunk: Buffer) => chunks.push(chunk.toString()));
-
-  const output = () => chunks.join('').slice(-4000);
-
-  let exited: { code: number | null; signal: NodeJS.Signals | null } | null = null;
-  child.once('exit', (code, signal) => {
-    exited = { code, signal };
-  });
-
-  await waitForHealth(origin, () => exited, output);
-
-  return {
-    url: origin,
-    origin,
-    port: options.port,
-    pid: child.pid,
-    output,
-    async stop() {
-      await stopChild(child, () => exited, output);
-    },
+  let recentOutput = '';
+  const append = (chunk: Buffer) => {
+    recentOutput = (recentOutput + chunk.toString()).slice(-4000);
   };
+  child.stdout?.on('data', append);
+  child.stderr?.on('data', append);
+  const output = () => recentOutput;
+
+  let spawnError: Error | undefined;
+  child.on('error', (error) => {
+    spawnError = error;
+  });
+  let closed = false;
+  // `close` follows both spawn failure and normal exit, after the captured pipes close.
+  const done = new Promise<void>((resolve) => {
+    child.once('close', () => {
+      closed = true;
+      resolve();
+    });
+  });
+  const stop = () => stopChild(child, done, () => closed);
+
+  try {
+    await waitForHealth(
+      origin,
+      child,
+      () => spawnError,
+      done,
+      output,
+      options.startupTimeoutMs ?? 30_000,
+    );
+  } catch (error) {
+    try {
+      await stop();
+    } catch (cleanupError) {
+      throw new AggregateError([error, cleanupError], String(error), { cause: error });
+    }
+    throw error;
+  }
+
+  return { url: origin, origin, port: options.port, pid: child.pid, output, stop };
 }
 
 async function waitForHealth(
   origin: string,
-  exited: () => { code: number | null } | null,
+  child: ChildProcess,
+  spawnError: () => Error | undefined,
+  done: Promise<void>,
   output: () => string,
+  timeoutMs: number,
 ): Promise<void> {
-  const deadline = Date.now() + 30_000;
-  while (Date.now() < deadline) {
-    const gone = exited();
-    if (gone) throw new Error(`sync service exited during boot (code ${gone.code}):\n${output()}`);
+  const deadline = Date.now() + timeoutMs;
+  const context = `pid ${child.pid ?? 'unavailable'}`;
+  for (;;) {
+    const error = spawnError();
+    if (error) throw new Error(`sync service failed to spawn (${context})`, { cause: error });
+    if (child.exitCode !== null || child.signalCode !== null) {
+      await Promise.race([done, setTimeout(5_000, undefined, { ref: false })]);
+      throw new Error(
+        `sync service exited during boot (${context}, code ${child.exitCode}, signal ${child.signalCode}):\n${output()}`,
+      );
+    }
+    if (Date.now() >= deadline) break;
     try {
-      const response = await fetch(`${origin}/v1/health`);
+      const response = await fetch(`${origin}/v1/health`, {
+        signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())),
+      });
       if (response.ok) return;
     } catch {
       // Not listening yet; the child needs a moment to compile TypeScript.
     }
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await setTimeout(Math.min(100, Math.max(0, deadline - Date.now())));
   }
-  throw new Error(`sync service did not become healthy:\n${output()}`);
+  throw new Error(`sync service did not become healthy (${context}):\n${output()}`);
 }
 
 async function stopChild(
   child: ChildProcess,
-  exited: () => { code: number | null } | null,
-  output: () => string,
+  done: Promise<void>,
+  closed: () => boolean,
 ): Promise<void> {
-  if (child.exitCode !== null || child.signalCode !== null) return;
-  const done = new Promise<void>((resolve) => child.once('exit', () => resolve()));
-  child.kill('SIGTERM');
-  const timeout = new Promise<'timeout'>((resolve) => {
-    setTimeout(() => resolve('timeout'), 5_000).unref();
-  });
-  const result = await Promise.race([done.then(() => 'exited' as const), timeout]);
-  if (result === 'timeout') {
-    child.kill('SIGKILL');
-    await done;
+  if (closed()) return;
+  if (child.pid !== undefined && child.exitCode === null && child.signalCode === null) {
+    child.kill('SIGTERM');
   }
-  if (exited() === null) await done;
-  void output;
+  const exited = done.then(() => true);
+  const wait = () => Promise.race([exited, setTimeout(5_000, false, { ref: false })]);
+  if (await wait()) return;
+  child.kill('SIGKILL');
+  if (!(await wait())) throw new Error(`sync service did not close (pid ${child.pid})`);
 }

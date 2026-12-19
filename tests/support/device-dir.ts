@@ -7,12 +7,13 @@
  * outside the database, or that two clients do not share a cache. This one can,
  * which is why the lifecycle suite uses it.
  */
-import { mkdir } from 'node:fs/promises';
+import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { SqlStore } from '@stream/db';
 import { createNodeSqliteDriver } from '@stream/db/driver/node-sqlite';
 import { FileVault } from '@stream/identity/node';
 import { SyncClient } from '@stream/sync/service';
+import type { ServiceProcess } from './service-process.js';
 
 export interface DiskDevice {
   name: string;
@@ -46,9 +47,7 @@ export async function createDiskDevice(options: {
     ...(options.fetch ? { fetch: options.fetch } : {}),
   });
   const databasePath = join(directory, 'stream.sqlite');
-  const store = SqlStore.open(createNodeSqliteDriver(databasePath), {
-    deviceId: client.device.id,
-  });
+  const store = openStore(databasePath, client.device.id);
 
   return {
     name: options.name,
@@ -75,7 +74,7 @@ export async function reopenDiskDevice(
   endpoint: string,
   fetchImpl?: typeof fetch,
 ): Promise<DiskDevice> {
-  device.store.close();
+  closeDiskDevice(device);
   const vault = new FileVault(device.vaultDirectory);
   const client = await SyncClient.create({
     endpoint,
@@ -84,9 +83,7 @@ export async function reopenDiskDevice(
     platform: 'desktop',
     ...(fetchImpl ? { fetch: fetchImpl } : {}),
   });
-  const store = SqlStore.open(createNodeSqliteDriver(device.databasePath), {
-    deviceId: client.device.id,
-  });
+  const store = openStore(device.databasePath, client.device.id);
 
   return {
     name: device.name,
@@ -102,8 +99,47 @@ export async function reopenDiskDevice(
   };
 }
 
-export function closeDiskDevice(device: DiskDevice): void {
+function openStore(path: string, deviceId: string): SqlStore {
+  const driver = createNodeSqliteDriver(path);
+  try {
+    return SqlStore.open(driver, { deviceId });
+  } catch (error) {
+    try {
+      driver.close();
+    } catch (cleanupError) {
+      throw new AggregateError([error, cleanupError], String(error), { cause: error });
+    }
+    throw error;
+  }
+}
+
+const closedDevices = new WeakSet<DiskDevice>();
+
+export function closeDiskDevice(device: DiskDevice | undefined): void {
+  if (!device || closedDevices.has(device)) return;
   device.store.close();
+  closedDevices.add(device);
+}
+
+/** Attempt every cleanup step even when setup only acquired some resources. */
+export async function cleanupDiskSuite(
+  root: string | undefined,
+  service: ServiceProcess | undefined,
+  ...devices: Array<DiskDevice | undefined>
+): Promise<void> {
+  const results = await Promise.allSettled([
+    Promise.resolve().then(() => service?.stop()),
+    ...devices.map(async (device) => closeDiskDevice(device)),
+  ]);
+  const errors = results.flatMap((result) =>
+    result.status === 'rejected' ? [result.reason as unknown] : [],
+  );
+  try {
+    if (root) await rm(root, { recursive: true, force: true });
+  } catch (error) {
+    errors.push(error);
+  }
+  if (errors.length) throw new AggregateError(errors, 'disk synchronization suite cleanup failed');
 }
 
 function slug(name: string): string {

@@ -12,12 +12,12 @@
  * Also under test: an `article` reference node syncs while its World body stays
  * a local cache (ADR-0027), and re-saving an article is idempotent.
  */
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createRecoveryPhrase } from '@stream/crypto';
-import { closeDiskDevice, createDiskDevice, type DiskDevice } from './support/device-dir.js';
+import { cleanupDiskSuite, createDiskDevice, type DiskDevice } from './support/device-dir.js';
 import { freePort } from './support/test-server.js';
 import { startServiceProcess, type ServiceProcess } from './support/service-process.js';
 import { SoftwareAuthenticator } from './support/software-authenticator.js';
@@ -79,10 +79,7 @@ describe('Library: spaces, memberships and relations sync across devices', () =>
   }, 60_000);
 
   afterAll(async () => {
-    await service?.stop();
-    closeDiskDevice(laptop);
-    closeDiskDevice(phone);
-    await rm(root, { recursive: true, force: true });
+    await cleanupDiskSuite(root, service, laptop, phone);
   });
 
   it('syncs a space tree and a note placed inside it', async () => {

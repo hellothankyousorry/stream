@@ -13,14 +13,14 @@
  * service process) so the assertions run against the actual sync path, not an
  * in-memory double.
  */
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { articleStateId } from '@stream/core';
 import { createRecoveryPhrase } from '@stream/crypto';
 import { createNodeSqliteDriver } from '@stream/db/driver/node-sqlite';
-import { closeDiskDevice, createDiskDevice, type DiskDevice } from './support/device-dir.js';
+import { cleanupDiskSuite, createDiskDevice, type DiskDevice } from './support/device-dir.js';
 import { freePort } from './support/test-server.js';
 import { startServiceProcess, type ServiceProcess } from './support/service-process.js';
 import { SoftwareAuthenticator } from './support/software-authenticator.js';
@@ -102,10 +102,7 @@ describe('World: subscriptions and state sync, bodies stay local', () => {
   }, 60_000);
 
   afterAll(async () => {
-    await service?.stop();
-    closeDiskDevice(laptop);
-    closeDiskDevice(phone);
-    await rm(root, { recursive: true, force: true });
+    await cleanupDiskSuite(root, service, laptop, phone);
   });
 
   it('syncs a subscription and its metadata without syncing article bodies', async () => {

@@ -17,7 +17,7 @@
  * docs/PROJECT_STATUS.md and docs/TESTING.md.
  */
 import { readFile } from 'node:fs/promises';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -28,6 +28,7 @@ import { BlobIntegrityError } from '@stream/sync/blobs';
 import { SyncHttpError } from '@stream/sync/service';
 import type { SpaceKeyRing } from '@stream/identity';
 import {
+  cleanupDiskSuite,
   closeDiskDevice,
   createDiskDevice,
   reopenDiskDevice,
@@ -111,10 +112,7 @@ describe('two devices, real directories, real service process', () => {
   }, 60_000);
 
   afterAll(async () => {
-    await service?.stop();
-    if (laptop) closeDiskDevice(laptop);
-    if (phone) closeDiskDevice(phone);
-    await rm(root, { recursive: true, force: true });
+    await cleanupDiskSuite(root, service, laptop, phone);
   });
 
   it('registers an account with a real passkey ceremony and one device', async () => {
@@ -299,7 +297,7 @@ describe('two devices, real directories, real service process', () => {
     expect(['笔记本最终版', '手机最终版']).toContain(laptopText);
   });
 
-  it('propagates deletion, ignores replays and does not resurrect', async () => {
+  it('propagates deletion, ignores replays and does not resurrect', async ({ onTestFinished }) => {
     const note = await laptop.store.createNote({ title: '将被删除', text: '再见' });
     await syncAll([laptop, phone]);
     expect(await phone.store.getNode(note.node.id)).not.toBeNull();
@@ -327,13 +325,16 @@ describe('two devices, real directories, real service process', () => {
     // Nor does the tombstone expire: a device joining now inherits the deletion
     // instead of learning about a note that no longer exists.
     const latecomer = await createDiskDevice({ root, name: 'Latecomer', endpoint: origin });
+    onTestFinished(() => closeDiskDevice(latecomer));
     await enrollDevice(laptop, latecomer);
     await latecomer.client.syncNow(latecomer.store);
     expect(await latecomer.store.getNode(note.node.id)).toBeNull();
     closeDiskDevice(latecomer);
   });
 
-  it('recovers from a mid-flight network failure without duplicating data', async () => {
+  it('recovers from a mid-flight network failure without duplicating data', async ({
+    onTestFinished,
+  }) => {
     let failOnce = true;
     const flaky: typeof fetch = async (input, init) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -350,6 +351,7 @@ describe('two devices, real directories, real service process', () => {
       endpoint: origin,
       fetch: flaky,
     });
+    onTestFinished(() => closeDiskDevice(flakyDevice));
     await enrollDevice(laptop, flakyDevice);
 
     const note = await flakyDevice.store.createNote({ title: '重试', text: '第一次会失败' });
@@ -408,7 +410,9 @@ describe('two devices, real directories, real service process', () => {
     expect(recovered.size).toBe(interrupted.length);
   });
 
-  it('revokes a device: token dies, key rotates, future data stays out of reach', async () => {
+  it('revokes a device: token dies, key rotates, future data stays out of reach', async ({
+    onTestFinished,
+  }) => {
     const epochBefore = laptop.client.keyEpoch;
     const phoneToken = await deviceTokenOf(phone);
 
@@ -470,6 +474,7 @@ describe('two devices, real directories, real service process', () => {
 
     // A device that joins after the rotation reads both eras of history.
     const tablet = await createDiskDevice({ root, name: 'Tablet', endpoint: origin });
+    onTestFinished(() => closeDiskDevice(tablet));
     await enrollDevice(laptop, tablet);
     expect(tablet.client.keyEpoch).toBe(laptop.client.keyEpoch);
     await tablet.client.syncNow(tablet.store);
@@ -481,6 +486,7 @@ describe('two devices, real directories, real service process', () => {
     // The recovery phrase still rebuilds access to the newest epoch on a fresh
     // device, without any other device being online.
     const restored = await createDiskDevice({ root, name: 'Restored', endpoint: origin });
+    onTestFinished(() => closeDiskDevice(restored));
     const login = await fetch(`${origin}/v1/account/lookup`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
