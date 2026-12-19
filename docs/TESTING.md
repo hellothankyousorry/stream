@@ -390,3 +390,7 @@ E2E 里值得记住的两个坑（都真实发生过）：
 仓库里（`SKILL` 之外的临时工具），结论与截图留在 `docs/screenshots/desktop-*.png`。
 
 **安装版文案限制**：0.1.1 安装包早于“目标数据库与覆盖范围”恢复确认文案的源码更新；新文案只在 Chromium 专测中验证，没有在该安装包的桌面恢复确认页验证。第二次 Save As 控制失败的错误为 `sky.set_value` 报 `foreground window did not report a process id`，恢复观察时报 `user input was detected in this window`；随后按恢复流程停止输入，未观察到生成的 `.sqlite` 文件。
+
+### WP8-D/G 浏览器回归（2026-12-19）
+
+`tests/browser/connectors.spec.ts` 固定目录顺序、原中文信息、选择与创建、本地启停及刷新状态。`tests/browser/editor-ime.spec.ts` 使用 Chromium 合成 `isComposing` 键盘事件，对内部链接和公式弹层检查真实焦点、组合按键归属与正常提交/关闭。公式工具栏聚焦回归曾实际失败：Tiptap 的异步 `focus()` 可夺回弹层焦点，修复后仍保留聚焦断言。实际系统中文输入法验收另行记录。WP8-I 的完整门禁及已知间歇性拖拽失败见综合验收报告。

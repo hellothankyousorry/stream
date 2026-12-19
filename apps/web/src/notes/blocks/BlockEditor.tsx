@@ -175,7 +175,9 @@ export function BlockEditor({
     (kind: 'inlineMath' | 'blockMath') => {
       if (!editor) return;
       const latex = kind === 'inlineMath' ? 'E = mc^2' : 'a^2 + b^2 = c^2';
-      editor.chain().focus().insertContent({ type: kind, attrs: { latex } }).run();
+      // The popover owns focus after insertion; Tiptap's focus command schedules
+      // an animation frame that can steal focus back from its textarea.
+      editor.commands.insertContent({ type: kind, attrs: { latex } });
       const pos = editor.state.selection.from - 1;
       setMath({ pos, latex, kind });
     },
