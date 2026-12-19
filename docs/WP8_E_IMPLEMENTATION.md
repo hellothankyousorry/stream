@@ -33,7 +33,7 @@
 | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | 原锁两次 npm ci（B/E1）                                                                                         | exit 1 / EUSAGE，缺 7 项平台可选包                                              |
 | 锁修复候选 `npm ci --no-audit --no-fund --fetch-retries=1 --fetch-timeout=30000`                                | 已越过 EUSAGE，进入下载/解包；exit 1 / ECONNRESET，Windows 清理时部分目录 EPERM |
-| 组合候选 `npm ci --no-audit --no-fund --prefer-offline --maxsockets=8 --fetch-retries=3 --fetch-timeout=120000` | 进行中                                                                          |
+| 组合候选 `npm ci --no-audit --no-fund --prefer-offline --maxsockets=8 --fetch-retries=3 --fetch-timeout=120000` | exit 0，安装 501 项（8 min）                                                    |
 | `npm audit --omit=dev --json`（锁修复候选）                                                                     | exit 0，0 项漏洞                                                                |
 | `npm audit --json`（锁修复候选）                                                                                | exit 1，3 个受影响包（2 critical、1 moderate）                                  |
 
@@ -41,4 +41,12 @@
 
 生产审计实际为 0。全量审计为 `tinypool@1.1.1`、`vitest@3.2.7`、`@vitest/mocker@3.2.7` 三个 dev-only 包，涉及四条 GHSA。逐条公告、路径、可达性与修复范围见 [SECURITY_AUDIT.md](SECURITY_AUDIT.md) §6。npm 建议 Vitest 5.1.2；v4 去除 tinypool，仍需验证 ≥4.1.12 对 mocker 两条公告的实际修复。未执行 `audit fix`、未切换测试框架版本。KaTeX 0.18.11 下载时提示误发了 breaking change，需后续单独评估 0.19.0 与 Tiptap peer 及公式回归；本轮没有改变已锁版本。
 
-F 的主树普通权限 verify 第二轮已全绿（48 文件 / 633 项以及 Web build），但其随后同步专项因竞争负载出现超时，候选的依赖修复尚未参与该验证。依据 F 的当前协调记录，暂停并发整仓门禁，后续由 WP8-I 在独立稳定候选顺序完成两个全绿轮次。Node 22/24 Ubuntu CI、组合候选全量审计和新依赖候选 verify 均待单独验收。
+F 的主树普通权限 verify 第二轮已全绿（48 文件 / 633 项以及 Web build），但其随后同步专项因竞争负载出现超时，候选的依赖修复尚未参与该验证。依据 F 的当前协调记录，暂停并发整仓门禁，后续由 WP8-I 在独立稳定候选顺序完成两个全绿轮次。Node 22/24 Ubuntu CI 和新依赖候选 verify 均待单独验收。
+
+## 3. 主工作树接收
+
+组合候选正常 npm ci 完成（exit 0，501 packages，8 min），npm 11 提示 esbuild 的 postinstall 尚未列入 allowScripts。未修改脚本策略。首次下载失败后，同一候选的原始 TypeScript 5.9.3 tarball 最终成功从官方 registry 获取并验收。安装前后候选锁 SHA256 一致。
+
+随后先核对主锁仍为原始 SHA256、三个清单未被其他工作改动，再同步四个文件（package-lock.json、apps/web/package.json、packages/connectors/package.json、packages/db/package.json）。主锁 SHA256 与成功安装的组合候选完全一致。没有主树 npm ci、build/test、截图、Git 暂存、提交或推送。
+
+组合候选实际安装树 npm ls @stream/feeds @stream/crypto sql.js zod esbuild --all（exit 0），四项新增声明均解析至预期版本，tsx 和 Vite 共同解析 esbuild 0.28.2。使用 esbuild.transformSync 编译 TypeScript 得到 const x = 1;，确认 Windows 二进制能够执行，Vite 版本为 7.3.8。主树四文件与文档 git diff --check 通过。

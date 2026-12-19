@@ -32,11 +32,13 @@
 
 H 已在独立 `build/wp8-h-dist` 完成基准构建，之后才改动 `Connectors.tsx`。
 
-首轮目录库、旧链接 helper 与新增边界测试共 31/31，通过命令：
+目录库、旧链接 helper 与新增边界测试首轮 31/31 通过；修改 UI 与收窄生产源码枚举之后再次执行，3 个文件 31/31 通过（2026-12-19 09:04:22，Vitest 3.2.7，16.74 秒）。命令：
 
 ```powershell
 node node_modules/vitest/vitest.mjs run tests/architecture.test.ts packages/connectors/src/index.test.ts apps/web/src/notes/links.test.ts --maxWorkers=1 --minWorkers=1
 ```
+
+四个改动文件的 Prettier 检查通过，三个 TypeScript/TSX 文件定向 ESLint 通过，生产 diff 的 git diff --check 通过。此次尚未测量改动后的构建包字节与首屏请求。
 
 新增 `tests/browser/connectors.spec.ts` 固定旧页面交互，计划由 WP8-I 在真实 Chromium 中运行（单测无浏览器 UI 证据）。可独立复跑 `npm run test:e2e -- tests/browser/connectors.spec.ts --output=test-results/wp8-d-connectors`，不会写入 docs/screenshots。按协调安排将本轮的全量 `npm run verify` 留给 I，避免与 F/H 并发争抢构建、测试及测量资源。
 
