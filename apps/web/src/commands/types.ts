@@ -13,6 +13,7 @@ export interface CommandContext {
   readonly route: Route;
   readonly arg: string | null;
   navigate: (route: Route, arg?: string) => void;
+  openPalette?: () => void;
   /** The same funnel every view uses: writes an entity, persists, notifies. */
   mutate: <T>(fn: (store: SqlStore) => Promise<T>) => Promise<T>;
 }

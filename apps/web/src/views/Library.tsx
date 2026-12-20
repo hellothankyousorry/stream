@@ -2,22 +2,19 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Node, Space } from '@stream/core';
 import { useMutation, useQuery } from '../lib/hooks';
 import type { Route } from '../lib/router';
+import { ArrowIcon, LibraryIcon, PlusIcon, SearchIcon, TrashIcon } from '../components/icons';
+import { emptyCanvasEnvelope } from '../canvas/document';
+import { NodeIcon, RelationExplorer, direction } from '../library/RelationExplorer';
 import {
-  ArrowIcon,
-  LibraryIcon,
-  NoteIcon,
-  PlusIcon,
-  TrashIcon,
-  WorldIcon,
-} from '../components/icons';
-
-/**
- * Library — the unified personal knowledge space (Work Package 5).
- *
- * Space tree + breadcrumb + node list + inspector, built from Design System v1.
- * A node lives in several spaces via Membership; opening a note or an article
- * deep-links into the Notes / World surface rather than copying content.
- */
+  filterNodes,
+  nodeExcerpt,
+  nodeTitle,
+  nodeTypes,
+  origins,
+  relationships,
+} from '../library/model';
+import type { LibraryMode, SortMode } from '../library/model';
+import '../library/library.css';
 
 interface TreeNode {
   space: Space;
@@ -27,43 +24,29 @@ interface TreeNode {
 function buildTree(spaces: Space[]): TreeNode[] {
   const byParent = new Map<string | null, Space[]>();
   for (const space of spaces) {
-    const key = space.parentId;
-    const list = byParent.get(key) ?? [];
+    const list = byParent.get(space.parentId) ?? [];
     list.push(space);
-    byParent.set(key, list);
+    byParent.set(space.parentId, list);
   }
-  const build = (parentId: string | null): TreeNode[] =>
+  const build = (parentId: string | null, ancestors: Set<string>): TreeNode[] =>
     (byParent.get(parentId) ?? [])
-      .sort((a, b) => (a.orderKey < b.orderKey ? -1 : 1))
-      .map((space) => ({ space, children: build(space.id) }));
-  return build(null);
+      .filter((space) => !ancestors.has(space.id))
+      .sort((a, b) => a.orderKey.localeCompare(b.orderKey))
+      .map((space) => ({ space, children: build(space.id, new Set([...ancestors, space.id])) }));
+  return build(null, new Set());
 }
 
-/** Breadcrumb path from root to the active space. */
 function pathTo(spaces: Space[], spaceId: string): Space[] {
   const byId = new Map(spaces.map((s) => [s.id, s]));
   const out: Space[] = [];
-  let cursor: Space | undefined = byId.get(spaceId);
-  while (cursor) {
+  const visited = new Set<string>();
+  let cursor = byId.get(spaceId);
+  while (cursor && !visited.has(cursor.id)) {
+    visited.add(cursor.id);
     out.unshift(cursor);
     cursor = cursor.parentId ? byId.get(cursor.parentId) : undefined;
   }
   return out;
-}
-
-function typeIcon(type: Node['type']) {
-  if (type === 'note') return <NoteIcon size={15} />;
-  if (type === 'article') return <WorldIcon size={15} />;
-  return <LibraryIcon size={15} />;
-}
-
-function typeLabel(type: Node['type']): string {
-  if (type === 'note') return '笔记';
-  if (type === 'article') return '文章';
-  if (type === 'canvas') return '白板';
-  if (type === 'attachment') return '附件';
-  if (type === 'resource') return '资源';
-  return '合集';
 }
 
 export function LibraryView({
@@ -74,25 +57,94 @@ export function LibraryView({
   initialNodeId?: string | null;
 }) {
   const spaces = useQuery((store) => store.listSpaces());
+  const notes = useQuery((store) => store.listNotes());
   const [selectedSpaceId, setSelectedSpaceId] = useState<string | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(initialNodeId ?? null);
+  const [inspectorOpen, setInspectorOpen] = useState(Boolean(initialNodeId));
   const [newSpaceName, setNewSpaceName] = useState('');
   const [editingSpaceId, setEditingSpaceId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
-  const [movingNodeId, setMovingNodeId] = useState<string | null>(null);
+  const [attachSpaceId, setAttachSpaceId] = useState('');
+  const [existingNodeId, setExistingNodeId] = useState('');
+  const [relationTarget, setRelationTarget] = useState('');
+  const [showRelationForm, setShowRelationForm] = useState(false);
+  const [viewOverrides, setViewOverrides] = useState<Record<string, LibraryMode>>({});
+  const [includeChildren, setIncludeChildren] = useState(false);
+  const [query, setQuery] = useState('');
+  const [type, setType] = useState<Node['type'] | ''>('');
+  const [origin, setOrigin] = useState<Node['origin'] | ''>('');
+  const [sort, setSort] = useState<SortMode>('membership');
 
   const tree = useMemo(() => buildTree(spaces.data ?? []), [spaces.data]);
   const allSpaces = spaces.data ?? [];
   const activeSpaceId = selectedSpaceId ?? tree[0]?.space.id ?? null;
+  const activeSpace = allSpaces.find((space) => space.id === activeSpaceId) ?? null;
+  const breadcrumb = activeSpaceId ? pathTo(allSpaces, activeSpaceId) : [];
+  const childSpaces = allSpaces.filter((space) => space.parentId === activeSpaceId);
+  const preferredMode = activeSpace?.view.mode;
+  const mode =
+    (activeSpaceId && viewOverrides[activeSpaceId]) ||
+    (preferredMode === 'gallery' || preferredMode === 'graph' ? preferredMode : 'list');
 
-  // Selecting a node: fetch its memberships for the inspector.
-  const nodes = useQuery(
-    (store) => (activeSpaceId ? store.listNodesInSpace(activeSpaceId) : Promise.resolve([])),
-    [activeSpaceId],
+  // The existing membership query is the source for every view. The broader scope
+  // deduplicates by node id so a multiply placed item remains one item.
+  const content = useQuery(async (store) => {
+    const members = await Promise.all(
+      (await store.listSpaces()).map(async (space) => ({
+        spaceId: space.id,
+        entries: await store.listNodesInSpace(space.id),
+      })),
+    );
+    return members;
+  });
+  const index = useMemo(() => {
+    const map = new Map<string, Node>();
+    for (const group of content.data ?? [])
+      for (const { node } of group.entries) map.set(node.id, node);
+    for (const entry of notes.data ?? []) map.set(entry.node.id, entry.node);
+    return map;
+  }, [content.data, notes.data]);
+  const scope = new Set(activeSpaceId ? [activeSpaceId] : []);
+  if (includeChildren && activeSpaceId) {
+    for (const space of allSpaces) {
+      if (pathTo(allSpaces, space.id).some((parent) => parent.id === activeSpaceId))
+        scope.add(space.id);
+    }
+  }
+  const scoped = new Map<string, Node>();
+  for (const group of content.data ?? []) {
+    if (scope.has(group.spaceId)) for (const { node } of group.entries) scoped.set(node.id, node);
+  }
+  const noteIndex = new Map((notes.data ?? []).map((entry) => [entry.node.id, entry]));
+  const entries = filterNodes([...scoped.values()], noteIndex, query, type, origin, sort);
+  const focusId = selectedNodeId;
+  const details = useQuery(
+    async (store) => {
+      if (!focusId) return null;
+      const node = await store.getNode(focusId);
+      const memberships = await store.listSpacesOfNode(focusId);
+      const relations = await store.listRelations(focusId);
+      const links = relationships(focusId, await store.listNotes(), relations);
+      const related = await Promise.all(
+        links.map(async (link) => ({
+          ...link,
+          node: await store.getNode(link.nodeId),
+        })),
+      );
+      return { id: focusId, node, memberships, related };
+    },
+    [focusId],
   );
-  const nodeSpaces = useQuery(
-    (store) => (selectedNodeId ? store.listSpacesOfNode(selectedNodeId) : Promise.resolve([])),
-    [selectedNodeId],
+  const current = details.data?.id === focusId ? details.data : null;
+  const selected = current?.node ?? (focusId ? index.get(focusId) : null) ?? null;
+  const nodeSpaces = current?.memberships ?? [];
+  const related = current?.related ?? [];
+  const attachable = allSpaces.filter(
+    (space) => !nodeSpaces.some((known) => known.id === space.id),
+  );
+  const relationTargets = [...index.values()].filter(
+    (node) =>
+      node.id !== focusId && !related.some((link) => link.nodeId === node.id && link.outgoing),
   );
 
   const createSpace = useMutation((store, name: string, parentId: string | null) =>
@@ -106,79 +158,93 @@ export function LibraryView({
   const createNote = useMutation((store, spaceId: string) =>
     store.createNote({ title: '未命名笔记', spaceId }),
   );
+  const createCanvas = useMutation(async (store, spaceId: string) => {
+    const entry = await store.createCanvas({ document: { ...emptyCanvasEnvelope() } });
+    await store.attachNodeToSpace(entry.node.id, spaceId);
+    return entry;
+  });
   const attach = useMutation((store, nodeId: string, spaceId: string) =>
     store.attachNodeToSpace(nodeId, spaceId),
   );
   const detach = useMutation((store, nodeId: string, spaceId: string) =>
     store.detachNodeFromSpace(nodeId, spaceId),
   );
-
-  const entries = nodes.data ?? [];
-  const selectedEntry = entries.find((entry) => entry.node.id === selectedNodeId) ?? null;
-  const activeSpace = allSpaces.find((space) => space.id === activeSpaceId) ?? null;
-  const breadcrumb = activeSpaceId ? pathTo(allSpaces, activeSpaceId) : [];
-
-  // The list of spaces a node is NOT yet in, for the "add to space" control.
-  const attachable = allSpaces.filter(
-    (space) => !(nodeSpaces.data ?? []).some((known) => known.id === space.id),
+  const createRelation = useMutation((store, fromNodeId: string, toNodeId: string) =>
+    store.createRelation({ fromNodeId, toNodeId }),
   );
+  const error =
+    spaces.error ||
+    notes.error ||
+    content.error ||
+    details.error ||
+    createSpace.error ||
+    renameSpace.error ||
+    moveSpace.error ||
+    deleteSpace.error ||
+    createNote.error ||
+    createCanvas.error ||
+    attach.error ||
+    detach.error ||
+    createRelation.error;
 
-  // When the current space disappears (deleted), reset selection.
   useEffect(() => {
-    if (selectedSpaceId && !allSpaces.some((s) => s.id === selectedSpaceId)) {
+    if (spaces.data && selectedSpaceId && !spaces.data.some((s) => s.id === selectedSpaceId)) {
       setSelectedSpaceId(null);
       setSelectedNodeId(null);
     }
-  }, [allSpaces, selectedSpaceId]);
+  }, [spaces.data, selectedSpaceId]);
 
-  // Deep link `#/library/<nodeId>` (e.g. "manage this note's spaces" from Notes):
-  // auto-select the node's first space so its memberships are visible.
-  const nodeSpaceList = nodeSpaces.data ?? [];
   useEffect(() => {
-    if (selectedNodeId && !selectedSpaceId && nodeSpaceList.length > 0) {
-      setSelectedSpaceId(nodeSpaceList[0]!.id);
+    if (
+      initialNodeId &&
+      current?.id === initialNodeId &&
+      !selectedSpaceId &&
+      current.memberships[0]
+    ) {
+      setSelectedSpaceId(current.memberships[0].id);
     }
-  }, [selectedNodeId, selectedSpaceId, nodeSpaceList]);
+  }, [initialNodeId, current, selectedSpaceId]);
 
-  const openNode = (node: Node) => {
-    if (node.type === 'note') {
-      onNavigate('notes', node.id);
-    } else if (node.type === 'article' && node.originRef) {
-      onNavigate('world', node.originRef);
-    }
-    // Other types have no dedicated surface yet; selecting shows the inspector.
+  const selectNode = (id: string | null, showInspector = true) => {
+    setSelectedNodeId(id);
+    setInspectorOpen(Boolean(id) && showInspector);
+    setAttachSpaceId('');
+    setRelationTarget('');
+    setShowRelationForm(false);
   };
-
+  const selectSpace = (id: string) => {
+    setSelectedSpaceId(id);
+    setExistingNodeId('');
+    selectNode(null);
+  };
+  const openNode = (node: Node) => {
+    if (node.type === 'note') onNavigate('notes', node.id);
+    else if (node.type === 'article' && node.originRef) onNavigate('world', node.originRef);
+    else if (node.type === 'canvas') onNavigate('canvas', node.id);
+  };
   const submitNewSpace = async () => {
     const name = newSpaceName.trim();
-    if (name === '') return;
-    await createSpace(name, activeSpaceId);
-    setNewSpaceName('');
+    if (name && (await createSpace(name, activeSpaceId))) setNewSpaceName('');
   };
-
   const startRename = (space: Space) => {
     setEditingSpaceId(space.id);
     setEditingName(space.name);
   };
-
   const commitRename = async () => {
     if (editingSpaceId === null) return;
+    const id = editingSpaceId;
     const name = editingName.trim();
-    if (name !== '') await renameSpace(editingSpaceId, name);
     setEditingSpaceId(null);
-    setEditingName('');
+    if (name) await renameSpace(id, name);
   };
 
   return (
-    <div className="page page--triple">
-      {/* ------------------------------------------------ Space tree ----- */}
-      <aside className="sidebar">
+    <div className="page page--triple library-page">
+      <aside className="sidebar library-sidebar">
         <header className="sidebar__header">
           <h1>书房</h1>
-          <span className="badge">{allSpaces.length}</span>
+          <span className="library-space-count">{allSpaces.length} 个空间</span>
         </header>
-        <p className="hint sidebar__hint">空间可嵌套，一条内容可属于多个空间。归属不是复制。</p>
-
         <nav aria-label="空间树">
           <ul className="tree">
             {tree.map((node) => (
@@ -189,33 +255,20 @@ export function LibraryView({
                 selectedId={activeSpaceId}
                 editingId={editingSpaceId}
                 editingName={editingName}
-                onSelect={(id) => {
-                  setSelectedSpaceId(id);
-                  setSelectedNodeId(null);
-                }}
+                onSelect={selectSpace}
                 onStartRename={startRename}
                 onChangeEditingName={setEditingName}
                 onCommitRename={commitRename}
                 onDelete={(id) => {
-                  if (window.confirm('删除这个空间及其子空间？其中的内容不会被删除。')) {
+                  if (window.confirm('删除这个空间及其子空间？其中的内容不会被删除。'))
                     void deleteSpace(id);
-                  }
                 }}
-                onMove={async (id, parentId) => {
-                  try {
-                    await moveSpace(id, parentId);
-                  } catch (error) {
-                    window.alert(error instanceof Error ? error.message : String(error));
-                  }
-                }}
+                onMove={moveSpace}
                 spaces={allSpaces}
               />
             ))}
           </ul>
         </nav>
-
-        {allSpaces.length === 0 && <p className="empty">还没有空间。在下面新建一个开始整理。</p>}
-
         <form
           className="inline-form"
           onSubmit={(event) => {
@@ -235,121 +288,342 @@ export function LibraryView({
             className="icon-btn"
             aria-label="新建空间"
             data-testid="new-space-submit"
+            disabled={createSpace.pending}
           >
             <PlusIcon size={16} />
           </button>
         </form>
       </aside>
 
-      {/* ------------------------------------------------ Node list ------ */}
-      <section className="panel panel--flush">
-        <header className="panel__header panel__header--padded">
-          <div>
-            <nav className="breadcrumb" aria-label="空间路径">
-              {breadcrumb.length === 0 ? (
-                <span className="muted">根</span>
-              ) : (
-                breadcrumb.map((space, index) => (
-                  <span key={space.id} className="breadcrumb__item">
-                    {index > 0 && <ArrowIcon size={11} className="breadcrumb__sep" />}
-                    <button
-                      type="button"
-                      className="breadcrumb__link"
-                      onClick={() => {
-                        setSelectedSpaceId(space.id);
-                        setSelectedNodeId(null);
-                      }}
-                    >
-                      {space.name}
-                    </button>
-                  </span>
-                ))
-              )}
-            </nav>
-            <p className="muted">{activeSpace?.description || '这个空间还没有描述'}</p>
-          </div>
-          <div className="panel__tools">
-            <button
-              type="button"
-              className="btn btn--primary"
-              disabled={!activeSpaceId}
-              onClick={async () => {
-                if (!activeSpaceId) return;
-                const entry = await createNote(activeSpaceId);
-                if (entry) setSelectedNodeId(entry.node.id);
-              }}
-              data-testid="new-note"
-            >
-              <PlusIcon size={16} /> 新建笔记
-            </button>
-          </div>
-        </header>
-
-        <ul className="nodes" data-testid="node-list">
-          {entries.map((entry) => (
-            <li key={entry.membership.id}>
+      <section className="library-workspace">
+        <header className="library-heading">
+          <nav className="breadcrumb" aria-label="空间路径">
+            {breadcrumb.map((space, index) => (
+              <span key={space.id} className="breadcrumb__item">
+                {index > 0 && <ArrowIcon size={11} className="breadcrumb__sep" />}
+                <button
+                  type="button"
+                  className="breadcrumb__link"
+                  onClick={() => selectSpace(space.id)}
+                >
+                  {space.name}
+                </button>
+              </span>
+            ))}
+          </nav>
+          <div className="library-heading__line">
+            <div>
+              <h2>{activeSpace?.name === '书房' ? '根空间' : activeSpace?.name || '空间'}</h2>
+              <p>
+                {scoped.size} 条内容 · {childSpaces.length} 个子空间
+              </p>
+            </div>
+            <div className="library-actions">
               <button
                 type="button"
-                className={`node${selectedNodeId === entry.node.id ? ' is-active' : ''}`}
-                onClick={() => setSelectedNodeId(entry.node.id)}
-                onDoubleClick={() => openNode(entry.node)}
-                data-testid="node-row"
+                className="btn"
+                disabled={!activeSpaceId || createCanvas.pending}
+                onClick={async () => {
+                  if (!activeSpaceId) return;
+                  const entry = await createCanvas(activeSpaceId);
+                  if (entry) {
+                    selectNode(entry.node.id);
+                    onNavigate('canvas', entry.node.id);
+                  }
+                }}
               >
-                {typeIcon(entry.node.type)}
-                <span className="node__title">{entry.node.title || '未命名'}</span>
-                <span className="node__kind">{typeLabel(entry.node.type)}</span>
-                {entry.node.type === 'article' && (
-                  <span className="node__origin" title={entry.node.originRef ?? undefined}>
-                    来自世界
-                  </span>
-                )}
+                <PlusIcon size={15} /> 白板
               </button>
-            </li>
-          ))}
-        </ul>
-        {entries.length === 0 && (
-          <div className="empty empty--boxed">
-            <p>这个空间还是空的。</p>
-            <p className="hint">新建一条笔记，或从世界把文章加进来。</p>
+              <button
+                type="button"
+                className="btn btn--primary"
+                disabled={!activeSpaceId || createNote.pending}
+                data-testid="new-note"
+                onClick={async () => {
+                  if (activeSpaceId) {
+                    const entry = await createNote(activeSpaceId);
+                    if (entry) selectNode(entry.node.id);
+                  }
+                }}
+              >
+                <PlusIcon size={15} /> 新建笔记
+              </button>
+            </div>
+          </div>
+          {activeSpace?.description && <p>{activeSpace.description}</p>}
+        </header>
+        {childSpaces.length > 0 && (
+          <div className="library-subspaces" aria-label="子空间">
+            {childSpaces.map((space) => (
+              <button key={space.id} type="button" onClick={() => selectSpace(space.id)}>
+                <LibraryIcon size={18} />
+                <span>{space.name}</span>
+                <small>
+                  {content.data?.find((group) => group.spaceId === space.id)?.entries.length ?? 0}{' '}
+                  条
+                </small>
+                <ArrowIcon size={13} />
+              </button>
+            ))}
           </div>
         )}
+        <div className="library-controls">
+          <div className="library-view-tabs" role="group" aria-label="内容视图">
+            {(['list', 'gallery', 'graph'] as const).map((view) => (
+              <button
+                type="button"
+                key={view}
+                aria-pressed={mode === view}
+                onClick={() => {
+                  if (activeSpaceId)
+                    setViewOverrides((previous) => ({ ...previous, [activeSpaceId]: view }));
+                }}
+              >
+                {view === 'list' ? '列表' : view === 'gallery' ? '卡片' : '图谱'}
+              </button>
+            ))}
+          </div>
+          <label className="library-search">
+            <SearchIcon size={16} />
+            <input
+              aria-label="搜索空间内容"
+              placeholder="搜索内容"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </label>
+          <div className="library-filters">
+            <select
+              aria-label="类型筛选"
+              value={type}
+              onChange={(event) => setType(event.target.value as Node['type'] | '')}
+            >
+              <option value="">全部类型</option>
+              {Object.entries(nodeTypes).map(([id, label]) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="来源筛选"
+              value={origin}
+              onChange={(event) => setOrigin(event.target.value as Node['origin'] | '')}
+            >
+              <option value="">全部来源</option>
+              {Object.entries(origins).map(([id, label]) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="排序"
+              value={sort}
+              onChange={(event) => setSort(event.target.value as SortMode)}
+            >
+              <option value="membership">归属顺序</option>
+              <option value="recent">最近更新</option>
+              <option value="title">标题</option>
+            </select>
+            <label>
+              <input
+                type="checkbox"
+                checked={includeChildren}
+                onChange={(event) => setIncludeChildren(event.target.checked)}
+              />{' '}
+              含子空间
+            </label>
+          </div>
+        </div>
+        {activeSpaceId && (
+          <details className="library-add-existing">
+            <summary>加入已有内容</summary>
+            <div className="library-actions">
+              <select
+                className="ds-select"
+                aria-label="选择已有内容"
+                value={existingNodeId}
+                onChange={(event) => setExistingNodeId(event.target.value)}
+              >
+                <option value="">选择内容…</option>
+                {[...index.values()]
+                  .filter(
+                    (node) =>
+                      !content.data
+                        ?.find((group) => group.spaceId === activeSpaceId)
+                        ?.entries.some((entry) => entry.node.id === node.id),
+                  )
+                  .map((node) => (
+                    <option key={node.id} value={node.id}>
+                      {nodeTitle(node)} · {nodeTypes[node.type]}
+                    </option>
+                  ))}
+              </select>
+              <button
+                type="button"
+                className="btn"
+                disabled={!existingNodeId || attach.pending}
+                onClick={async () => {
+                  if (existingNodeId && (await attach(existingNodeId, activeSpaceId))) {
+                    selectNode(existingNodeId);
+                    setExistingNodeId('');
+                  }
+                }}
+              >
+                加入空间
+              </button>
+            </div>
+          </details>
+        )}
+        {error && (
+          <p role="alert" className="library-error">
+            {error}
+          </p>
+        )}
+        <div className="library-results">
+          <div className="library-results__header">
+            {mode === 'graph' && selected && (
+              <button
+                type="button"
+                className="btn btn--ghost library-graph-properties"
+                onClick={() => setInspectorOpen(true)}
+              >
+                查看属性
+              </button>
+            )}
+            <span>内容</span>
+            <span>
+              {entries.length} / {scoped.size} 条
+            </span>
+          </div>
+          {mode === 'graph' ? (
+            <RelationExplorer
+              nodes={entries}
+              focus={selected}
+              related={related}
+              onSelect={(id) => selectNode(id, false)}
+            />
+          ) : (
+            <ul
+              className={mode === 'gallery' ? 'library-gallery' : 'library-list'}
+              data-testid="node-list"
+            >
+              {entries.map((node) => (
+                <li key={node.id}>
+                  <button
+                    type="button"
+                    className="library-node"
+                    data-type={node.type}
+                    aria-pressed={selectedNodeId === node.id}
+                    onClick={() => selectNode(node.id)}
+                    onDoubleClick={() => openNode(node)}
+                    data-testid="node-row"
+                  >
+                    <span className="library-node__icon">
+                      <NodeIcon type={node.type} />
+                    </span>
+                    <span className="library-node__text">
+                      <strong>{nodeTitle(node)}</strong>
+                      {nodeExcerpt(node, noteIndex.get(node.id)) && (
+                        <small>{nodeExcerpt(node, noteIndex.get(node.id))}</small>
+                      )}
+                    </span>
+                    <span className="library-node__meta">
+                      {nodeTypes[node.type]} · {origins[node.origin]}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {entries.length === 0 && mode !== 'graph' && (
+            <div className="library-empty">
+              <LibraryIcon size={28} />
+              <p>{scoped.size ? '没有匹配的内容' : '这个空间还没有内容'}</p>
+              <span>
+                {scoped.size ? '调整筛选条件或搜索词。' : '新建笔记、白板，或从世界加入文章。'}
+              </span>
+            </div>
+          )}
+        </div>
       </section>
 
-      {/* ------------------------------------------------ Inspector ----- */}
-      <aside className="inspector">
-        {selectedEntry ? (
+      <aside
+        className={`inspector library-inspector${selected && inspectorOpen ? ' library-inspector--selected' : ''}`}
+      >
+        {selected ? (
           <>
-            <h2 className="inspector__title">{selectedEntry.node.title || '未命名'}</h2>
+            <header className="library-inspector__header">
+              <span className="library-node__icon" data-type={selected.type}>
+                <NodeIcon type={selected.type} size={22} />
+              </span>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="关闭属性"
+                onClick={() => selectNode(null)}
+              >
+                ×
+              </button>
+            </header>
+            <h2 className="inspector__title">{nodeTitle(selected)}</h2>
             <p className="muted">
-              {typeLabel(selectedEntry.node.type)} · 来源{' '}
-              {selectedEntry.node.origin === 'world'
-                ? '世界'
-                : selectedEntry.node.origin === 'notes'
-                  ? '笔记'
-                  : '书房'}
+              {nodeTypes[selected.type]} · 来源 {origins[selected.origin]}
             </p>
-
             <button
               type="button"
               className="btn btn--primary"
-              onClick={() => openNode(selectedEntry.node)}
-              disabled={selectedEntry.node.type !== 'note' && selectedEntry.node.type !== 'article'}
+              onClick={() => openNode(selected)}
+              disabled={
+                selected.type !== 'note' &&
+                selected.type !== 'canvas' &&
+                !(selected.type === 'article' && selected.originRef)
+              }
               data-testid="open-node"
             >
-              {selectedEntry.node.type === 'article' ? '在世界中打开' : '打开'}
+              {selected.type === 'article'
+                ? '在世界中打开'
+                : selected.type === 'canvas'
+                  ? '编辑白板'
+                  : '打开'}
             </button>
-
-            <h3 className="inspector__section">所在空间</h3>
+            <h3 className="inspector__section">属性</h3>
+            <dl className="library-properties">
+              <dt>类型</dt>
+              <dd>{nodeTypes[selected.type]}</dd>
+              <dt>来源</dt>
+              <dd>{origins[selected.origin]}</dd>
+              <dt>创建</dt>
+              <dd>{new Date(selected.createdAt).toLocaleDateString()}</dd>
+              <dt>更新</dt>
+              <dd>{new Date(selected.updatedAt).toLocaleDateString()}</dd>
+            </dl>
+            {nodeExcerpt(selected, noteIndex.get(selected.id)) && (
+              <p className="library-preview">{nodeExcerpt(selected, noteIndex.get(selected.id))}</p>
+            )}
+            <h3 className="inspector__section">
+              所在空间 <span>{nodeSpaces.length}</span>
+            </h3>
             <ul className="chip-list">
-              {(nodeSpaces.data ?? []).map((space) => (
+              {nodeSpaces.map((space) => (
                 <li key={space.id} className="chip">
-                  {space.name}
+                  <button
+                    className="library-chip-link"
+                    type="button"
+                    onClick={() => {
+                      setSelectedSpaceId(space.id);
+                      selectNode(selected.id);
+                    }}
+                  >
+                    {space.name}
+                  </button>
                   {space.id !== activeSpaceId && (
                     <button
                       type="button"
                       className="chip__remove"
                       aria-label={`从 ${space.name} 移除`}
-                      onClick={() => void detach(selectedEntry.node.id, space.id)}
+                      onClick={() => void detach(selected.id, space.id)}
                     >
                       ×
                     </button>
@@ -357,45 +631,94 @@ export function LibraryView({
                 </li>
               ))}
             </ul>
-
-            <h3 className="inspector__section">加入另一个空间</h3>
-            {attachable.length === 0 ? (
-              <p className="hint">已加入所有空间。</p>
-            ) : (
+            <div className="stack">
+              <select
+                className="ds-select"
+                value={attachSpaceId}
+                aria-label="选择要加入的空间"
+                onChange={(event) => setAttachSpaceId(event.target.value)}
+              >
+                <option value="">加入另一个空间…</option>
+                {attachable.map((space) => (
+                  <option key={space.id} value={space.id}>
+                    {space.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="btn btn--ghost"
+                disabled={!attachSpaceId || attach.pending}
+                onClick={async () => {
+                  if (attachSpaceId && (await attach(selected.id, attachSpaceId)))
+                    setAttachSpaceId('');
+                }}
+              >
+                <PlusIcon size={14} /> 加入
+              </button>
+            </div>
+            <h3 className="inspector__section">
+              关系 <span>{related.length}</span>
+            </h3>
+            <ul className="library-related">
+              {related.map((entry) => (
+                <li key={entry.nodeId}>
+                  <button
+                    type="button"
+                    disabled={!entry.node}
+                    onClick={() => selectNode(entry.nodeId)}
+                  >
+                    {entry.node && <NodeIcon type={entry.node.type} size={15} />}
+                    <span>{entry.node ? nodeTitle(entry.node) : '不可用的节点'}</span>
+                    <small>{direction(entry)}</small>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {showRelationForm ? (
               <div className="stack">
                 <select
                   className="ds-select"
-                  value={movingNodeId ?? ''}
-                  onChange={(event) => setMovingNodeId(event.target.value)}
-                  aria-label="选择要加入的空间"
+                  aria-label="关联对象"
+                  value={relationTarget}
+                  onChange={(event) => setRelationTarget(event.target.value)}
                 >
-                  <option value="">选择空间…</option>
-                  {attachable.map((space) => (
-                    <option key={space.id} value={space.id}>
-                      {space.name}
+                  <option value="">选择关联内容…</option>
+                  {relationTargets.map((node) => (
+                    <option key={node.id} value={node.id}>
+                      {nodeTitle(node)} · {nodeTypes[node.type]}
                     </option>
                   ))}
                 </select>
                 <button
                   type="button"
                   className="btn btn--ghost"
-                  disabled={movingNodeId === null || movingNodeId === ''}
+                  disabled={!relationTarget || createRelation.pending}
                   onClick={async () => {
-                    if (!movingNodeId) return;
-                    await attach(selectedEntry.node.id, movingNodeId);
-                    setMovingNodeId(null);
+                    if (relationTarget && (await createRelation(selected.id, relationTarget))) {
+                      setRelationTarget('');
+                      setShowRelationForm(false);
+                    }
                   }}
                 >
-                  <PlusIcon size={14} /> 加入
+                  建立关联
                 </button>
               </div>
+            ) : (
+              <button
+                type="button"
+                className="btn btn--ghost"
+                onClick={() => setShowRelationForm(true)}
+              >
+                <PlusIcon size={14} /> 添加关联
+              </button>
             )}
-            <p className="hint">加入不会复制内容：同一条笔记在两个空间里是同一个对象。</p>
           </>
         ) : (
-          <div className="empty">
-            <p>选择左侧的一条内容查看归属。</p>
-            <p className="hint">双击可打开笔记或文章。</p>
+          <div className="library-inspector__empty">
+            <LibraryIcon size={25} />
+            <h2>内容属性</h2>
+            <p>选择内容，查看来源、归属与关系。</p>
           </div>
         )}
       </aside>
@@ -450,6 +773,7 @@ function SpaceTreeItem({
         <button
           type="button"
           className="tree__hit"
+          aria-current={selectedId === node.space.id ? 'page' : undefined}
           onClick={() => onSelect(node.space.id)}
           data-testid="space-item"
         >

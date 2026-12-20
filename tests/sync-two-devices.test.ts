@@ -297,6 +297,86 @@ describe('two devices, real directories, real service process', () => {
     expect(['笔记本最终版', '手机最终版']).toContain(laptopText);
   });
 
+  it('retains and restores both bodies after genuine offline concurrent edits', async () => {
+    const firstBody = 'wp9-history-laptop-offline';
+    const secondBody = 'wp9-history-phone-offline';
+    const note = await laptop.store.createNote({ title: '正文并发历史', text: 'common base' });
+    const id = note.node.id;
+    await syncAll([laptop, phone]);
+    await service.stop();
+    await expect(laptop.client.syncNow(laptop.store)).rejects.toBeInstanceOf(SyncHttpError);
+    await expect(phone.client.syncNow(phone.store)).rejects.toBeInstanceOf(SyncHttpError);
+    await laptop.store.updateNote(id, { text: firstBody });
+    await phone.store.updateNote(id, { text: secondBody });
+    expect((await laptop.store.listNoteHistory(id)).map((version) => version.text)).toEqual([
+      firstBody,
+      'common base',
+    ]);
+    expect((await phone.store.listNoteHistory(id)).map((version) => version.text)).toEqual([
+      secondBody,
+      'common base',
+    ]);
+    service = await boot();
+    await syncAll([laptop, phone]);
+    const history = await laptop.store.listNoteHistory(id);
+    expect(history.map((version) => version.text).sort()).toEqual(
+      ['common base', firstBody, secondBody].sort(),
+    );
+    expect(await phone.store.listNoteHistory(id)).toEqual(history);
+    const winner = (await laptop.store.listNotes()).find((entry) => entry.node.id === id)?.note
+      .text;
+    expect([firstBody, secondBody]).toContain(winner);
+    expect((await phone.store.listNotes()).find((entry) => entry.node.id === id)?.note.text).toBe(
+      winner,
+    );
+    const lost = history.find(
+      (version) => version.text === (winner === firstBody ? secondBody : firstBody),
+    );
+    expect(lost).toBeDefined();
+    const batches = queryService<BatchRow>('SELECT * FROM batches');
+    for (const body of [firstBody, secondBody]) {
+      expect(batches.map((batch) => batch.ciphertext).join('|')).not.toContain(body);
+    }
+    const decoded: Array<{ entityId: string; field: string; value: unknown }> = [];
+    for (const batch of batches) {
+      const key = laptop.client.keyRing?.keys.get(batch.epoch);
+      expect(key).toBeDefined();
+      const payload = await openJson<{ ops: typeof decoded }>(
+        key!,
+        {
+          v: 1,
+          epoch: batch.epoch,
+          nonce: batch.nonce,
+          ciphertext: batch.ciphertext,
+        },
+        batchAad({
+          accountId,
+          deviceId: batch.device_id,
+          seqFrom: batch.seq_from,
+          seqTo: batch.seq_to,
+          epoch: batch.epoch,
+        }),
+      );
+      decoded.push(...payload.ops);
+    }
+    expect(
+      decoded.filter((op) => op.entityId === id && op.field === 'text').map((op) => op.value),
+    ).toEqual(expect.arrayContaining([firstBody, secondBody]));
+    await phone.store.restoreNoteBody(id, lost!.opId);
+    await syncAll([phone, laptop]);
+    const restored = await laptop.store.listNoteHistory(id);
+    expect(restored.slice(1)).toEqual(history);
+    expect(restored[0]?.opId).not.toBe(lost?.opId);
+    for (const device of [laptop, phone]) {
+      expect(await device.store.listNoteHistory(id)).toEqual(restored);
+      expect(
+        (await device.store.listNotes()).find((entry) => entry.node.id === id)?.note.text,
+      ).toBe(lost?.text);
+    }
+    await syncAll([phone, laptop]);
+    expect(await laptop.store.listNoteHistory(id)).toEqual(restored);
+  });
+
   it('propagates deletion, ignores replays and does not resurrect', async ({ onTestFinished }) => {
     const note = await laptop.store.createNote({ title: '将被删除', text: '再见' });
     await syncAll([laptop, phone]);

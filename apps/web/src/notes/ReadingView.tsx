@@ -16,6 +16,7 @@ import { noteExtensions, parseNoteMarkdown } from './markdown/schema';
 import { ResolvableImage, canvasIdFromUrl } from './blocks/ResolvableImage';
 import { attachmentIdFromUrl } from './attachments';
 import { resolvePlatform } from '../platform';
+import { NoteOutline } from './NoteOutline';
 
 export function ReadingView({
   markdown,
@@ -117,6 +118,7 @@ export function ReadingView({
 
   return (
     <div className="note-reading">
+      <NoteOutline editor={editor} />
       <EditorContent editor={editor} />
     </div>
   );

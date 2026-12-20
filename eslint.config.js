@@ -6,6 +6,8 @@ import globals from 'globals';
 export default tseslint.config(
   {
     ignores: [
+      // Archived worktrees and generated browser evidence duplicate the source tree.
+      'build/**',
       '**/dist/**',
       '**/node_modules/**',
       '**/coverage/**',

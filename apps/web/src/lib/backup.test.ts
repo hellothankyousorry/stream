@@ -390,6 +390,36 @@ describe('restore guard', () => {
     restored.close();
   });
 
+  it('keeps the restored database when clearing the restore marker fails', async () => {
+    const { store, platform, blobs, live } = await harness();
+    await seed(store, blobs);
+    const { bytes } = await buildBackup({ store, platform });
+    await store.createNote({ title: 'later note', text: 'after backup' });
+    const guard = guardStore();
+    await runRestore({ store, platform, guard, bytes, reload: () => {} });
+    const restored = live()?.slice();
+    expect(restored).not.toEqual(guard.saved?.database);
+    guard.clearPending = async () => {
+      throw new Error('marker write failed');
+    };
+
+    await expect(settleRestore(platform, guard, () => {})).rejects.toThrow('marker write failed');
+    expect(live()).toEqual(restored);
+    expect(guard.saved).not.toBeNull();
+  });
+
+  it('preserves the pending marker when the live database is broken and no guard is available', async () => {
+    const { platform, live } = await harness();
+    const guard = guardStore();
+    const broken = new Uint8Array([1, 2, 3, 4]);
+    await guard.markPending();
+    await platform.database.replace(broken);
+
+    await expect(settleRestore(platform, guard, () => {})).rejects.toThrow();
+    expect(guard.pending).toBe(true);
+    expect(live()).toEqual(broken);
+  });
+
   it('blocks background writes while the restore commits', async () => {
     // The app persists after every sync tick (5 s) and after every local write.
     // One of those landing between "new database written" and "page reloads"
@@ -401,6 +431,48 @@ describe('restore guard', () => {
 
     await runRestore({ store, platform, guard, bytes, reload: () => {} });
     expect(guard.frozen).toBe(true);
+  });
+
+  it('captures the rollback copy after draining existing writes', async () => {
+    const { store, platform, blobs } = await harness();
+    await seed(store, blobs);
+    const { bytes } = await buildBackup({ store, platform });
+    const guard = guardStore();
+    guard.freeze = async () => {
+      guard.frozen = true;
+      await store.createNote({ title: 'last issued write', text: 'before commit' });
+    };
+
+    await runRestore({ store, platform, guard, bytes, reload: () => {} });
+    const driver = await platform.database.scratch(guard.saved!.database);
+    const previous = SqlStore.open(driver, { deviceId: 'device-a' });
+    try {
+      expect((await previous.listNotes()).map((entry) => entry.node.title)).toContain(
+        'last issued write',
+      );
+    } finally {
+      previous.close();
+    }
+  });
+
+  it('keeps the old database frozen if reload fails after replacement', async () => {
+    const { store, platform, blobs } = await harness();
+    await seed(store, blobs);
+    const { bytes } = await buildBackup({ store, platform });
+    const guard = guardStore();
+    await expect(
+      runRestore({
+        store,
+        platform,
+        guard,
+        bytes,
+        reload: () => {
+          throw new Error('reload failed');
+        },
+      }),
+    ).rejects.toThrow('reload failed');
+    expect(guard.frozen).toBe(true);
+    expect(guard.pending).toBe(true);
   });
 
   it('releases the block when the write fails, so the app keeps saving', async () => {

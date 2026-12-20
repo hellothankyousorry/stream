@@ -1,7 +1,8 @@
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useRef, useState } from 'react';
 import { Rail } from './components/Rail';
 import { useCommandLayer } from './commands';
-import { useRoute } from './lib/router';
+import { CommandPalette } from './commands/CommandPalette.js';
+import { useRoute, type Route } from './lib/router';
 import { HomeView } from './views/Home';
 import { NotesView } from './views/Notes';
 import { WorldView } from './views/World';
@@ -11,24 +12,69 @@ import { ConnectorsView } from './views/Connectors';
 import { SettingsView } from './views/Settings';
 import { DesignSystemView } from './views/DesignSystem';
 
-// The whiteboard pulls in Excalidraw (~50 MB). It must never be part of the
-// bundle a note or the home screen loads, so it is split at the route.
 const CanvasView = lazy(() =>
   import('./canvas/CanvasView').then((module) => ({ default: module.CanvasView })),
 );
 
 export function App() {
-  const { route, arg, navigate } = useRoute();
-  // Registers the commands and attaches the one global keydown listener. The
-  // returned registry is what a palette will read in C2e; nothing renders it yet.
-  useCommandLayer({ route, arg, navigate });
+  const { route, arg, navigate: changeRoute } = useRoute();
+  const [compact, setCompact] = useState(true);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const paletteSource = useRef<HTMLElement | null>(null);
+  const lastNote = useRef<string | null>(null);
+  const notesVisited = useRef(false);
+  const main = useRef<HTMLElement>(null);
+
+  if (route === 'notes') {
+    notesVisited.current = true;
+    if (arg) lastNote.current = arg;
+  }
+
+  function navigate(next: Route, target?: string) {
+    if (next === 'notes' && !target) {
+      if (route === 'notes') return;
+      target = lastNote.current ?? undefined;
+    }
+    changeRoute(next, target);
+  }
+
+  function openPalette() {
+    if (paletteOpen) return;
+    paletteSource.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setPaletteOpen(true);
+  }
+
+  function closePalette() {
+    setPaletteOpen(false);
+    const source = paletteSource.current;
+    requestAnimationFrame(() => {
+      if (source?.isConnected && source.getClientRects().length) source.focus();
+      else main.current?.focus();
+    });
+  }
+
+  const { registry, context } = useCommandLayer({ route, arg, navigate, openPalette });
 
   return (
-    <div className="app">
-      <Rail route={route} onNavigate={navigate} />
-      <main className="main">
+    <div className="app" data-rail-expanded={!compact}>
+      <Rail
+        route={route}
+        onNavigate={navigate}
+        compact={compact}
+        onToggle={() => setCompact((value) => !value)}
+        onSearch={openPalette}
+      />
+      <main className="main" ref={main} tabIndex={-1}>
         {route === 'home' && <HomeView onNavigate={navigate} />}
-        {route === 'notes' && <NotesView initialNodeId={arg} onNavigate={navigate} />}
+        {notesVisited.current && (
+          <div
+            hidden={route !== 'notes'}
+            style={{ display: route === 'notes' ? 'contents' : 'none' }}
+          >
+            <NotesView initialNodeId={lastNote.current} onNavigate={navigate} />
+          </div>
+        )}
         {route === 'world' && <WorldView initialRef={arg} onNavigate={navigate} />}
         {route === 'library' && <LibraryView onNavigate={navigate} initialNodeId={arg} />}
         {route === 'ai' && <AiView />}
@@ -40,7 +86,6 @@ export function App() {
             <CanvasView
               nodeId={arg}
               onBack={() => {
-                // The board is opened from a note; going back keeps the note.
                 if (window.history.length > 1) window.history.back();
                 else navigate('notes');
               }}
@@ -48,6 +93,9 @@ export function App() {
           </Suspense>
         )}
       </main>
+      {paletteOpen && (
+        <CommandPalette registry={registry} context={context} onClose={closePalette} />
+      )}
     </div>
   );
 }

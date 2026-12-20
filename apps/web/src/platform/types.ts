@@ -25,6 +25,8 @@ export type PlatformKind = 'web' | 'desktop';
 export interface DatabaseBackend {
   /** Where the data actually is. Shown in the sync surface and in backups. */
   describe(): string;
+  /** Holds exclusive ownership of the live database for the document's lifetime. */
+  acquire(onWaiting: (waiting: boolean) => void): Promise<() => void>;
   /** Opens the database, reusing whatever is already stored. */
   open(): Promise<SqlDriver>;
   /** Makes the current state durable. Must be safe to call after every write. */

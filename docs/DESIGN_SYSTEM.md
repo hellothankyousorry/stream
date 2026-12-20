@@ -1,5 +1,7 @@
 # DESIGN_SYSTEM.md — Stream Design System v1
 
+> **WP10 运行版本（2026-12-19）：** 产品视觉以用户《回流 · 青墨融合版 V5》为同期参考。实际公共 token、亮暗对比与实现差异见 [WP10-A/B](WP10_AB_UPGRADE.md)，旧表保留为设计沿革。
+
 > **范围说明（2026-12）：** 本文件负责**视觉层**（色彩、字体、间距、基础组件）。
 > **空间结构、交互模式（Focus/Immersive）、图标系统与命令面板**已由
 > [`docs/stream.design.md`](./stream.design.md) 接管；两者冲突时以 `stream.design.md` 为准。

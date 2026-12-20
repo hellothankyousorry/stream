@@ -441,9 +441,8 @@ export interface RunRestoreOptions extends BackupDeps {
 /**
  * The whole restore: prove the file, keep a way back, write, reload.
  *
- * The guard is written *before* the database is replaced and the marker after
- * it, so a crash in between leaves either "nothing happened" or "recover on next
- * boot" — never a live database with no way back.
+ * The guard and marker are both written before the database is replaced, so
+ * a crash during replacement can be recovered on the next boot.
  */
 export async function runRestore({
   store,
@@ -454,22 +453,23 @@ export async function runRestore({
 }: RunRestoreOptions): Promise<RestoreResult> {
   const inspected = await inspectBackup(bytes, { platform });
 
-  const current = store.export();
-  if (current) await guard.save({ database: current, at: Date.now() });
-
-  await guard.markPending();
-  // From here on, a background sync tick must not write the old database over
-  // the restored one. Released again if the write fails, so the app keeps
-  // saving rather than going quietly read-only.
-  guard.freeze();
+  let result: RestoreResult;
   try {
-    const result = await applyBackup(inspected, { store, platform });
-    reload();
-    return result;
+    // Drain writes already issued, then capture the rollback copy within the fence.
+    await guard.freeze();
+    const current = store.export();
+    if (!current) throw new BackupError('unsupported', 'the live database cannot export');
+    await guard.save({ database: current, at: Date.now() });
+    await guard.markPending();
+    result = await applyBackup(inspected, { store, platform });
   } catch (error) {
     guard.unfreeze();
     throw error;
   }
+  // Once replacement succeeds, the old in-memory database must stay frozen
+  // even if the browser cannot reload the document immediately.
+  reload();
+  return result;
 }
 
 /**
@@ -494,20 +494,18 @@ export async function settleRestore(
     } finally {
       probe.close();
     }
-    await guard.clearPending();
-    await guard.clear();
-    return 'ok';
-  } catch {
+  } catch (error) {
     const saved = await guard.load();
-    if (!saved) {
-      // The restore never reached the write step, so there is nothing to undo.
-      await guard.clearPending();
-      return 'none';
-    }
+    // Without a valid rollback copy, preserve the marker and the failed file.
+    if (!saved) throw error;
     await platform.database.replace(saved.database);
     await guard.clearPending();
     await guard.clear();
     reload();
     return 'recovered';
   }
+  // A cleanup error must not trigger a rollback of a healthy restored database.
+  await guard.clearPending();
+  await guard.clear();
+  return 'ok';
 }

@@ -13,8 +13,6 @@ import { expect, test, type Page } from '@playwright/test';
  * and asserts against that note's text rather than absolute counts.
  */
 
-const SHOTS = 'test-results';
-
 async function openNotes(page: Page): Promise<void> {
   await page.goto('/#/notes');
   await expect(page.locator('.ProseMirror').first()).toBeVisible();
@@ -29,6 +27,39 @@ async function newNote(page: Page): Promise<void> {
 }
 
 test.describe('Notes block editor', () => {
+  test('previews and explicitly restores a saved body without discarding history', async ({
+    page,
+  }) => {
+    await openNotes(page);
+    await newNote(page);
+    await page.locator('.note-title').fill('WP9-B history');
+    const editor = page.locator('.ProseMirror').first();
+    await editor.fill('first historical body');
+    const historyButton = page.getByRole('button', { name: /正文历史|Body history/ });
+    const dialog = page.getByRole('dialog', { name: /正文历史|Body history/ });
+    await historyButton.click();
+    const first = dialog.getByRole('option').filter({ hasText: 'first historical body' });
+    await dialog.getByRole('combobox').selectOption((await first.getAttribute('value')) ?? '');
+    await dialog.getByRole('button', { name: /关闭|Close/ }).click();
+    await editor.fill('second historical body');
+    await historyButton.click();
+    await dialog.getByRole('combobox').selectOption((await first.getAttribute('value')) ?? '');
+    await expect(dialog.getByRole('textbox')).toHaveValue('first historical body');
+    page.once('dialog', (confirmation) => confirmation.dismiss());
+    await dialog.getByRole('button', { name: /恢复正文|Restore body/ }).click();
+    await expect(dialog).toBeVisible();
+    page.once('dialog', (confirmation) => confirmation.accept());
+    await dialog.getByRole('button', { name: /恢复正文|Restore body/ }).click();
+    await expect(dialog).not.toBeVisible();
+    await expect(editor).toHaveText('first historical body');
+    await page.reload();
+    await expect(editor).toHaveText('first historical body');
+    await historyButton.click();
+    const second = dialog.getByRole('option').filter({ hasText: 'second historical body' });
+    await dialog.getByRole('combobox').selectOption((await second.getAttribute('value')) ?? '');
+    await expect(dialog.getByRole('textbox')).toHaveValue('second historical body');
+  });
+
   test('types rich content, keeps formulas and tasks, and survives a reload', async ({ page }) => {
     await openNotes(page);
     await newNote(page);
@@ -47,7 +78,7 @@ test.describe('Notes block editor', () => {
     await page.keyboard.press('Enter');
     await page.keyboard.type('/');
     await expect(page.locator('.slash-menu')).toBeVisible();
-    await page.screenshot({ path: `${SHOTS}/notes-slash-menu.png` });
+    await page.screenshot({ path: test.info().outputPath('notes-slash-menu.png') });
     await page.keyboard.type('task');
     await expect(page.locator('.slash-menu__item').first()).toContainText(/任务|Task/);
     await page.keyboard.press('Enter');
@@ -69,7 +100,7 @@ test.describe('Notes block editor', () => {
     await expect(page.locator('.ProseMirror ul[data-type="taskList"]')).toBeVisible();
     await expect(page.locator('.ProseMirror pre')).toContainText('const answer = 42;');
 
-    await page.screenshot({ path: `${SHOTS}/notes-rich-note.png` });
+    await page.screenshot({ path: test.info().outputPath('notes-rich-note.png') });
 
     // Autosave is debounced; give it a beat, then reload from storage.
     await page.waitForTimeout(1200);
@@ -96,7 +127,7 @@ test.describe('Notes block editor', () => {
     await expect(page.locator('.note-prose--reading')).toBeVisible();
     await expect(page.locator('.note-toolbar')).toHaveCount(0);
     await expect(page.locator('.note-prose--reading')).toContainText('阅读模式验证段落');
-    await page.screenshot({ path: `${SHOTS}/notes-reading-mode.png` });
+    await page.screenshot({ path: test.info().outputPath('notes-reading-mode.png') });
 
     await page.getByTestId('toggle-mode').click();
     await expect(page.locator('.note-toolbar')).toBeVisible();
@@ -135,12 +166,12 @@ test.describe('Notes block editor', () => {
     await page.mouse.move(box.x + 420, box.y + 320, { steps: 8 });
     await page.mouse.up();
     await page.waitForTimeout(1600);
-    await page.screenshot({ path: `${SHOTS}/notes-whiteboard.png` });
+    await page.screenshot({ path: test.info().outputPath('notes-whiteboard.png') });
 
     // Back to the note: the cached preview should be there, not a placeholder.
     await page.getByRole('button', { name: /返回笔记|Back to note/ }).click();
     await expect(page.locator('.note-canvas-card img')).toBeVisible({ timeout: 20_000 });
-    await page.screenshot({ path: `${SHOTS}/notes-whiteboard-preview.png` });
+    await page.screenshot({ path: test.info().outputPath('notes-whiteboard-preview.png') });
 
     // Reopen the board and confirm the drawing came back.
     await page.locator('.note-canvas-card').click();
@@ -152,7 +183,7 @@ test.describe('Notes block editor', () => {
     await openNotes(page);
     await newNote(page);
     await page.locator('.note-title').fill('');
-    await page.screenshot({ path: `${SHOTS}/notes-empty.png` });
+    await page.screenshot({ path: test.info().outputPath('notes-empty.png') });
 
     await page.setViewportSize({ width: 420, height: 860 });
     await page.locator('.ProseMirror').first().click();
@@ -164,7 +195,7 @@ test.describe('Notes block editor', () => {
     await expect(page.locator('.slash-menu')).toBeVisible();
     await page.keyboard.press('Enter');
     await page.waitForTimeout(900);
-    await page.screenshot({ path: `${SHOTS}/notes-narrow.png` });
+    await page.screenshot({ path: test.info().outputPath('notes-narrow.png') });
     await expect(page.locator('.tiptap-mathematics-render').first()).toBeVisible();
     await expect(page.locator('.ProseMirror table')).toBeVisible();
 
@@ -180,7 +211,7 @@ test.describe('Notes block editor', () => {
     // The same layout in the dark theme, which has its own contrast budget.
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.waitForTimeout(400);
-    await page.screenshot({ path: `${SHOTS}/notes-narrow-dark.png` });
+    await page.screenshot({ path: test.info().outputPath('notes-narrow-dark.png') });
   });
 
   test('switches the interface language without touching note content', async ({ page }) => {
@@ -232,13 +263,13 @@ test.describe('Notes block selection', () => {
     // even though the click never touched it.
     await expect(page.locator('.ProseMirror-selectednoderange')).toHaveCount(3);
     await expect(page.locator('.ProseMirror')).toHaveClass(/ProseMirror-noderangeselection/);
-    await page.screenshot({ path: `${SHOTS}/notes-block-selection.png` });
+    await page.screenshot({ path: test.info().outputPath('notes-block-selection.png') });
 
     // The highlight is a translucent accent: it has to stay legible on the dark
     // paper too, where the same alpha lands on a much darker base.
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.waitForTimeout(400);
-    await page.screenshot({ path: `${SHOTS}/notes-block-selection-dark.png` });
+    await page.screenshot({ path: test.info().outputPath('notes-block-selection-dark.png') });
   });
 
   test('deletes a multi-block selection and keeps the rest', async ({ page }) => {

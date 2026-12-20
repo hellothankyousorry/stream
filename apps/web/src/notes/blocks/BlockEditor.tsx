@@ -16,7 +16,7 @@
  *  - **Formulas are edited in place.** Clicking a formula opens its LaTeX source
  *    above the node; the rendered maths is never the thing being edited.
  */
-import { EditorContent, useEditor, type Editor } from '@tiptap/react';
+import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
 import { DragHandle } from '@tiptap/extension-drag-handle-react';
 import type { Range } from '@tiptap/core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -54,6 +54,10 @@ import {
 } from './icons';
 import { LinkIcon } from '../../components/icons';
 import { NotePicker } from './NotePicker';
+import { BlockActions, actOnBlocks, canActOnBlocks, type BlockAction } from './block-actions';
+import { WikiLinks, WikiLinkMenu, type WikiMenuState } from './wiki-link';
+import { NoteOutline } from '../NoteOutline';
+import { noteIdFromUrl } from '@stream/core';
 
 export interface NoteCandidateView {
   id: string;
@@ -74,6 +78,7 @@ export interface BlockEditorProps {
   candidates: ReadonlyArray<NoteCandidateView>;
   onChange: (markdown: string) => void;
   onOpenCanvas: (nodeId: string) => void;
+  onOpenNote: (nodeId: string) => void;
   onCreateCanvas: () => Promise<string | null>;
   onPickImage: () => void;
   onPickAttachment: () => void;
@@ -91,6 +96,7 @@ export function BlockEditor({
   candidates,
   onChange,
   onOpenCanvas,
+  onOpenNote,
   onCreateCanvas,
   onPickImage,
   onPickAttachment,
@@ -102,6 +108,11 @@ export function BlockEditor({
 
   const [math, setMath] = useState<MathTarget | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [wikiMenu, setWikiMenu] = useState<WikiMenuState | null>(null);
+  const candidatesRef = useRef(candidates);
+  candidatesRef.current = candidates;
+  const onOpenNoteRef = useRef(onOpenNote);
+  onOpenNoteRef.current = onOpenNote;
   const lastEmitted = useRef(markdown);
   /** Document position of the block the drag handle currently points at. */
   const hoveredBlock = useRef<number | null>(null);
@@ -121,7 +132,11 @@ export function BlockEditor({
         onMathClick,
       })
         .concat(SlashMenuExtension(() => itemsRef.current))
-        .concat(BlockSelection),
+        .concat(
+          BlockSelection,
+          BlockActions,
+          WikiLinks(() => candidatesRef.current, setWikiMenu),
+        ),
     // `onOpenCanvas`/`onMathClick` are stable callbacks; the schema itself must
     // not be rebuilt per render or the editor would lose its state.
     [onOpenCanvas, onMathClick],
@@ -133,6 +148,15 @@ export function BlockEditor({
       content: markdown,
       contentType: 'markdown',
       editorProps: {
+        handleClick: (_view, _pos, event) => {
+          if (!event.ctrlKey && !event.metaKey) return false;
+          const anchor = (event.target as HTMLElement | null)?.closest?.('a');
+          const id = noteIdFromUrl(anchor?.getAttribute('href') ?? '');
+          if (!id) return false;
+          event.preventDefault();
+          onOpenNoteRef.current(id);
+          return true;
+        },
         attributes: {
           class: 'note-prose',
           'aria-label': t('notes.title'),
@@ -147,6 +171,30 @@ export function BlockEditor({
     // Created once. The note is swapped through the effect below.
     [],
   );
+
+  // Only chrome state needs React updates when a selection changes. The editor
+  // keeps its own document state and can apply text edits independently.
+  const toolbarState = useEditorState({
+    editor,
+    selector: ({ editor: instance }) =>
+      instance
+        ? {
+            from: instance.state.selection.from,
+            to: instance.state.selection.to,
+            bold: instance.isActive('bold'),
+            italic: instance.isActive('italic'),
+            strike: instance.isActive('strike'),
+            code: instance.isActive('code'),
+            link: instance.isActive('link'),
+            table: instance.isActive('table'),
+            heading: instance.getAttributes('heading').level as number | undefined,
+            undo: instance.can().undo(),
+            redo: instance.can().redo(),
+            canMoveUp: canActOnBlocks(instance, 'moveBlockUp'),
+            canMoveDown: canActOnBlocks(instance, 'moveBlockDown'),
+          }
+        : null,
+  });
 
   // Swap documents when the selection changes, without remounting the editor.
   useEffect(() => {
@@ -383,13 +431,30 @@ export function BlockEditor({
 
   if (!editor) return <div className="note-prose note-prose--loading" />;
 
-  const inTable = editor.isActive('table');
+  const inTable = toolbarState?.table ?? false;
 
   return (
     <div className="note-editor-shell">
       <div className="note-toolbar" role="toolbar" aria-label={t('editor.toolbar')}>
         <div className="note-toolbar__group">
           <BlockTypeSelect editor={editor} />
+          <select
+            className="note-block-actions"
+            aria-label={t('editor.blockActions')}
+            value=""
+            onChange={(event) => actOnBlocks(editor, event.target.value as BlockAction)}
+          >
+            <option value="" disabled>
+              {t('editor.blockActions')}
+            </option>
+            {(['duplicateBlock', 'moveBlockUp', 'moveBlockDown', 'deleteBlock'] as const).map(
+              (action) => (
+                <option key={action} value={action} disabled={!canActOnBlocks(editor, action)}>
+                  {t(`editor.${action}`)}
+                </option>
+              ),
+            )}
+          </select>
         </div>
         <span className="note-toolbar__divider" aria-hidden />
         <div className="note-toolbar__group">
@@ -457,6 +522,9 @@ export function BlockEditor({
           <ToolButton label={t('editor.slash.whiteboard')} onClick={() => void insertCanvas()}>
             <CanvasIcon />
           </ToolButton>
+          <ToolButton label={t('editor.slash.noteLink')} onClick={openNotePicker}>
+            <LinkIcon />
+          </ToolButton>
         </div>
         <span className="note-toolbar__spacer" />
         <div className="note-toolbar__group">
@@ -517,6 +585,8 @@ export function BlockEditor({
         </div>
       )}
 
+      <NoteOutline editor={editor} />
+
       <div className="note-editor-surface">
         {/*
           `nested` lets the handle target list items and blockquote children, not
@@ -550,6 +620,7 @@ export function BlockEditor({
         </DragHandle>
         <EditorContent editor={editor} className="note-editor-content" />
         <SlashMenu />
+        <WikiLinkMenu menu={wikiMenu} />
       </div>
 
       {math && <MathPopover editor={editor} target={math} onClose={() => setMath(null)} />}

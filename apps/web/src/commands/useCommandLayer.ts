@@ -10,6 +10,7 @@ export interface CommandLayerNav {
   route: Route;
   arg: string | null;
   navigate: (route: Route, arg?: string) => void;
+  openPalette: () => void;
 }
 
 /**
@@ -17,11 +18,12 @@ export interface CommandLayerNav {
  * window listener, and a context that is refreshed on every render so `when`
  * sees the current route rather than the one from mount.
  *
- * The registry is returned so a palette can read it. It is intentionally not put
- * in a context yet — there is exactly one consumer (this hook's caller) until
- * C2e, and an empty provider would be scaffolding.
+ * The palette receives exactly the same registry and current context.
  */
-export function useCommandLayer(nav: CommandLayerNav): CommandRegistry {
+export function useCommandLayer(nav: CommandLayerNav): {
+  registry: CommandRegistry;
+  context: CommandContext;
+} {
   const { mutate } = useStore();
   const registryRef = useRef<CommandRegistry | null>(null);
 
@@ -50,9 +52,15 @@ export function useCommandLayer(nav: CommandLayerNav): CommandRegistry {
     return () => window.removeEventListener('keydown', dispatcher);
   }, []);
 
-  return registryRef.current;
+  return { registry: registryRef.current, context: contextRef.current };
 }
 
 function toContext(nav: CommandLayerNav, mutate: CommandContext['mutate']): CommandContext {
-  return { route: nav.route, arg: nav.arg, navigate: nav.navigate, mutate };
+  return {
+    route: nav.route,
+    arg: nav.arg,
+    navigate: nav.navigate,
+    openPalette: nav.openPalette,
+    mutate,
+  };
 }

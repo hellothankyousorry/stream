@@ -29,6 +29,7 @@ import {
   type CreateSpaceInput,
   type Membership,
   type Node,
+  type NoteBodyVersion,
   type NoteEntry,
   type SearchCapability,
   type SearchHit,
@@ -507,6 +508,43 @@ export class SqlStore implements StreamStore, SyncStore {
       );
     }
     if (ops.length > 0) this.commit(ops);
+  }
+
+  async listNoteHistory(nodeId: string): Promise<NoteBodyVersion[]> {
+    const rows = this.driver.all<Record<string, unknown>>(
+      `SELECT * FROM ops WHERE entity = 'note' AND entity_id = ? AND field = 'text'
+       ORDER BY hlc DESC, id DESC`,
+      [nodeId],
+    );
+    const versions: NoteBodyVersion[] = [];
+    for (const row of rows) {
+      const op = rowToOp(row);
+      if (typeof op.value !== 'string') continue;
+      versions.push({
+        opId: op.id,
+        deviceId: op.deviceId,
+        savedAt: decodeHlc(op.hlc).wall,
+        text: op.value,
+      });
+    }
+    return versions;
+  }
+
+  async restoreNoteBody(nodeId: string, opId: string): Promise<string> {
+    const live = this.driver.get(
+      `SELECT notes.node_id FROM notes JOIN nodes ON nodes.id = notes.node_id
+       WHERE notes.node_id = ? AND notes.deleted_at IS NULL AND nodes.deleted_at IS NULL`,
+      [nodeId],
+    );
+    if (!live) throw new Error('笔记已删除或不存在');
+    const row = this.driver.get<Record<string, unknown>>(
+      `SELECT * FROM ops WHERE id = ? AND entity = 'note' AND entity_id = ? AND field = 'text'`,
+      [opId, nodeId],
+    );
+    const text = row && rowToOp(row).value;
+    if (typeof text !== 'string') throw new Error('正文历史版本不存在');
+    await this.updateNote(nodeId, { text });
+    return text;
   }
 
   /* ---------------------------------------------------------------- */
@@ -1165,17 +1203,18 @@ export class SqlStore implements StreamStore, SyncStore {
     // is no way to order by relevance in SQL, and the scan itself is cheap
     // (measured at 37 ms for 100k notes).
     const rows = this.driver.all<{ node_id: string; title: string; body: string }>(
-      `SELECT node_id, title, body FROM note_search
-        WHERE instr(body, ?) > 0 OR instr(title, ?) > 0
-        ORDER BY updated_at DESC
+      `SELECT s.node_id, n.title, t.text AS body FROM note_search s
+         JOIN nodes n ON n.id = s.node_id JOIN notes t ON t.node_id = s.node_id
+        WHERE instr(s.body, ?) > 0 OR instr(s.title, ?) > 0
+        ORDER BY s.updated_at DESC
         LIMIT 500`,
       [needle, needle],
     );
 
     const hits: SearchHit[] = [];
     for (const row of rows) {
-      const inTitle = row.title.includes(needle);
-      const bodyHits = countOccurrences(row.body, needle);
+      const inTitle = row.title.toLowerCase().includes(needle);
+      const bodyHits = countOccurrences(row.body.toLowerCase(), needle);
       if (!inTitle && bodyHits === 0) continue;
       hits.push({
         nodeId: row.node_id,

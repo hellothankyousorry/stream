@@ -46,7 +46,10 @@ type Resolved =
 function ImageView(props: NodeViewProps) {
   const src = String(props.node.attrs.src ?? '');
   const alt = String(props.node.attrs.alt ?? '');
-  const { store } = useStore();
+  const { store, revision } = useStore();
+  // Notes stays mounted behind the canvas. Refresh its preview after saves without
+  // recreating attachment URLs on every store mutation.
+  const canvasRevision = canvasIdFromUrl(src) ? revision : 0;
   const { t } = useTranslation();
   const [resolved, setResolved] = useState<Resolved>(() =>
     src.startsWith('stream://') ? { kind: 'loading' } : { kind: 'image', url: src },
@@ -112,7 +115,7 @@ function ImageView(props: NodeViewProps) {
         void resolvePlatform().then((platform) => platform.attachments.release(objectUrl!));
       }
     };
-  }, [src, store]);
+  }, [src, store, canvasRevision]);
 
   return (
     <NodeViewWrapper className="note-image" data-type="note-image">

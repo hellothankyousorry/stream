@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next';
 import { useSyncState } from '../lib/hooks';
 import { SyncSections } from './Sync';
 import { SyncBackup } from './SyncBackup';
+import { LibraryExport } from './LibraryExport';
 
 type SectionId = 'sync';
 
@@ -63,6 +64,7 @@ export function SettingsView({ subpage }: { subpage: string | null }) {
               is how users come to believe a backup is a cloud copy.
             */}
             <SyncBackup enrolled={state.enrolled} />
+            <LibraryExport />
             <SyncSections />
           </section>
         </div>

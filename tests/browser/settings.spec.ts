@@ -31,7 +31,7 @@ test.describe('Settings environment', () => {
     await expect(page.getByTestId('settings-sync')).toBeVisible();
     await expect(page.getByRole('heading', { name: '数据与同步' })).toBeVisible();
 
-    await page.screenshot({ path: 'test-results/settings-sync.png', fullPage: true });
+    await page.screenshot({ path: test.info().outputPath('settings-sync.png'), fullPage: true });
 
     await page.reload();
     await expect(page.getByTestId('settings-sync')).toBeVisible();

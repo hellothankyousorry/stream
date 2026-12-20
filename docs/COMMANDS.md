@@ -1,5 +1,7 @@
 # COMMANDS.md — 命令注册表与快捷键分发（WP6-C2d）
 
+> **WP10-C2e 运行版本：** 注册项 ui.palette.open 由 App 注入可用入口，绑定 mod+k；Rail 搜索调用同一入口。面板使用 available/dispatch 及 C2 searchNotes。键盘、模态焦点和搜索异步交互见 [WP10-A/B](WP10_AB_UPGRADE.md)。下文旧 C2d 阶段表述作为历史。
+
 > 状态：**基础设施已完成**。命令面板 UI **不存在**（C2e，等 WP7-G 定稿）。
 > 本文件记录契约与规则；数值与交互形态由设计分支定义，工程只负责"怎样做到"。
 
@@ -123,3 +125,7 @@ interface CommandContext {
 2. 注册 `palette.open`，`shortcut: 'mod+k'`——分发器已经保证它能穿透编辑器。
 3. 渲染 `registry.available(context)`，按 `group` 分组；`module` 组标题用当前模块名。
 4. 执行一律 `registry.dispatch(id, context)`，不要直接调 `run`。
+
+## WP11 Notes 编辑器局部快捷键
+
+`Ctrl/Cmd+D` 复制当前顶层块或选区；`Ctrl/Cmd+Shift+↑/↓` 移动整块。仅在 Tiptap 编辑器聚焦时处理，读视图与全局命令注册表不接管。`[[` 打开本地链接建议，Ctrl/Cmd+点击内链打开目标笔记。

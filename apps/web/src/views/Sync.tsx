@@ -148,7 +148,7 @@ function PhraseSheet(props: {
           <>
             <p className="sheet__lede">
               这 24 个词合起来就是你的<strong>账户密钥</strong>：它决定数据能否被解开。
-              <strong>只显示这一次</strong>，Stream 不保存它，也没有任何“找回”按钮。
+              <strong>只显示这一次</strong>，回流不保存它，也没有任何“找回”按钮。
             </p>
 
             <ol className="phrase" data-testid="recovery-phrase">
@@ -493,7 +493,7 @@ function Onboarding() {
           <SyncIcon size={26} />
         </div>
         <p className="hint">
-          同步是可选的。不开启时，Stream
+          同步是可选的。不开启时，回流
           就是一台完全离线的本机应用：能写、能读、能搜索，只是不会跨设备。
           开启后，内容在本机加密后才发往中继服务，服务端只看到密文、序号和时间。
         </p>

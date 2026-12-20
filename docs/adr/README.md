@@ -35,12 +35,14 @@
 | [0027](./0027-article-reference.md)             | World 文章进 Library 用 Article Reference，不复制正文 | 已接受                             |
 | [0028](./0028-note-block-editor.md)             | 笔记编辑器：Tiptap 块编辑，Markdown 仍是唯一规范存储  | 已接受                             |
 
+| [0029](./0029-readable-library-export.md) | 整库可读 ZIP 导出 | 已接受 |
+
 ## 待决策
 
-- ADR-0029：正文协同层（Yjs vs Automerge vs Loro）——WP6-B 结论：**不默认引入 CRDT**，正文协同是独立后继工作（见 `docs/WP6B_NOTES_EDITOR_PROTOTYPE.md` §3.4）。
-- ADR-0030：搜索（SQLite FTS5 + 中文分词方案 vs 前端索引）——**WP6-B 已实测**：FTS5 默认分词对中文不可用，预分词（segmentit）+ unicode61 可行。Web 端 sql.js FTS5 支持待验证。见 `docs/WP6B_SHARED_INFRASTRUCTURE.md`。
-- ADR-0031：白板引擎（Excalidraw 集成）——**WP6-B 已确认** `Canvas.document` 能无损承载 Excalidraw 信封；**WP6-C1 已在真实产品里跑通创建/编辑/保存/重开与预览**，信封格式记在 `docs/DATA_MODEL.md` 与 ADR-0028。是否单独立 ADR 取决于是否还要引入第二个白板引擎。
-- ADR-0032：国际化方案（i18next）——WP6-B 维持倾向（i18next + react-i18next），低风险工程工作。
+- 正文协同层（Yjs vs Automerge vs Loro）——WP6-B 结论：**不默认引入 CRDT**，正文协同是独立后继工作（见 `docs/WP6B_NOTES_EDITOR_PROTOTYPE.md` §3.4）。
+- 搜索（SQLite FTS5 + 中文分词方案 vs 前端索引）——**WP6-B 已实测**：FTS5 默认分词对中文不可用，预分词（segmentit）+ unicode61 可行。Web 端 sql.js FTS5 支持待验证。见 `docs/WP6B_SHARED_INFRASTRUCTURE.md`。
+- 白板引擎（Excalidraw 集成）——**WP6-B 已确认** `Canvas.document` 能无损承载 Excalidraw 信封；**WP6-C1 已在真实产品里跑通创建/编辑/保存/重开与预览**，信封格式记在 `docs/DATA_MODEL.md` 与 ADR-0028。是否单独立 ADR 取决于是否还要引入第二个白板引擎。
+- 国际化方案（i18next）——WP6-B 维持倾向（i18next + react-i18next），低风险工程工作。
 
 > ADR 编号即决策顺序，不预留空号：新增决策取当前最大编号 + 1，并在上表追加一行。
 > WP6-B 已把多项决策从「理论判断」推进到「实测结论」，正式接受需在重建阶段结合 UI 原型落地后新写 ADR。

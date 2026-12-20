@@ -1,8 +1,8 @@
-import { SqlStore } from '@stream/db';
+import { SqlStore, type SqlDriver } from '@stream/db';
 import { newId } from '@stream/core';
 import { resolvePlatform } from '../platform';
 import { settleRestore } from './backup';
-import { indexedDbGuard, persistenceFrozen } from './restore-guard';
+import { indexedDbGuard, persistUnlessFrozen } from './restore-guard';
 import { getSyncController } from './sync';
 
 const DEVICE_KEY = 'stream.deviceId';
@@ -50,46 +50,51 @@ let boot: Promise<AppDatabase> | null = null;
  * development: two concurrent boots would seed the database twice and race on
  * the persisted snapshot.
  */
-export function openAppDatabase(): Promise<AppDatabase> {
-  boot ??= bootDatabase();
+export function openAppDatabase(onWaiting: (waiting: boolean) => void): Promise<AppDatabase> {
+  boot ??= bootDatabase(onWaiting);
   return boot;
 }
 
-async function bootDatabase(): Promise<AppDatabase> {
+async function bootDatabase(onWaiting: (waiting: boolean) => void): Promise<AppDatabase> {
   const platform = await resolvePlatform();
+  const release = await platform.database.acquire(onWaiting);
+  let driver: SqlDriver | undefined;
+  try {
+    // A waiting tab must not inspect the restore marker or initialise its vault
+    // until the previous owner has finished and released the live database.
+    const settled = await settleRestore(platform, indexedDbGuard, () => window.location.reload());
+    if (settled === 'recovered') {
+      return new Promise<AppDatabase>(() => {});
+    }
 
-  // A restore writes a new database and reloads. If that database turns out to
-  // be unopenable, the copy taken just before the write is put back here — this
-  // is the only place where the app can recover from a bad restore, because a
-  // broken database never gets far enough to show any UI.
-  const settled = await settleRestore(platform, indexedDbGuard, () => window.location.reload());
-  if (settled === 'recovered') {
-    // The page is being replaced; do not boot a store that the reload discards.
-    return new Promise<AppDatabase>(() => {});
+    const openedDriver = await platform.database.open();
+    driver = openedDriver;
+
+    const identityId = await getSyncController()
+      .getDeviceId()
+      .catch(() => '');
+    const store = SqlStore.open(openedDriver, {
+      deviceId: identityId || legacyDeviceId(),
+      deviceName: platform.database.describe(),
+    });
+
+    const persist = () => persistUnlessFrozen(() => platform.database.persist(openedDriver));
+
+    const isFirstRun = (await store.listSpaces()).length === 0;
+    if (isFirstRun) {
+      await seed(store);
+      await persist();
+    }
+
+    return { store, isFirstRun, persist };
+  } catch (cause) {
+    try {
+      driver?.close();
+    } finally {
+      release();
+    }
+    throw cause;
   }
-
-  const driver = await platform.database.open();
-
-  const identityId = await getSyncController()
-    .getDeviceId()
-    .catch(() => '');
-  const store = SqlStore.open(driver, {
-    deviceId: identityId || legacyDeviceId(),
-    deviceName: platform.database.describe(),
-  });
-
-  // Skipped while a restore is committing: that window must not be overwritten
-  // by a sync tick or a queued write from the old database.
-  const persist = () =>
-    persistenceFrozen() ? Promise.resolve() : platform.database.persist(driver);
-
-  const isFirstRun = (await store.listSpaces()).length === 0;
-  if (isFirstRun) {
-    await seed(store);
-    await persist();
-  }
-
-  return { store, isFirstRun, persist };
 }
 
 /**
@@ -106,9 +111,9 @@ async function seed(store: SqlStore): Promise<void> {
   await store.createSpace({ name: '归档', parentId: root.id, icon: 'archive' });
 
   await store.createNote({
-    title: '欢迎来到 Stream',
+    title: '欢迎来到回流',
     text: [
-      'Stream 把入口拆成四件事：笔记用来写，书房用来放，世界用来读，AI 可选。',
+      '回流把入口拆成四件事：笔记用来写，书房用来放，世界用来读，AI 可选。',
       '',
       '几个可以立刻试的动作：',
       '',
@@ -126,7 +131,7 @@ async function seed(store: SqlStore): Promise<void> {
   const source = await store.addSource({
     url: 'https://example.com/stream-demo.xml',
     kind: 'rss',
-    title: 'Stream 示例源',
+    title: '回流示例源',
   });
 
   const samples = [

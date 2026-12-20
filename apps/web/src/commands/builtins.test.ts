@@ -111,12 +111,14 @@ describe('built-in commands', () => {
     expect(i18n.language).toBe('zh');
   });
 
-  it('does not register mod+k before the palette exists', () => {
-    // C2e owns that binding. Registering a no-op now would make the palette's
-    // arrival look like a fix rather than a feature.
-    const claimed = builtinCommands()
-      .map((command) => command.shortcut)
-      .filter((shortcut): shortcut is string => typeof shortcut === 'string');
-    expect(claimed).toEqual([]);
+  it('registers mod+k when the palette entry point is available', async () => {
+    const registry = createCommandRegistry();
+    for (const command of builtinCommands()) registry.register(command);
+    expect(registry.resolveShortcut('mod+k', context())).toBeUndefined();
+    const openPalette = vi.fn();
+    const ctx = context({ openPalette });
+    expect(registry.resolveShortcut('mod+k', ctx)?.id).toBe('ui.palette.open');
+    await registry.dispatch('ui.palette.open', ctx);
+    expect(openPalette).toHaveBeenCalledOnce();
   });
 });

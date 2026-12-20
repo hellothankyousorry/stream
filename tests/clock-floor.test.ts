@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SqlStore } from '@stream/db';
+import { sha256Hex } from '@stream/crypto';
 import { createNodeSqliteDriver } from '@stream/db/driver/node-sqlite';
 import { createSqlJsDriver } from '@stream/db/driver/sqljs';
 import { MemoryVault } from '@stream/identity';
@@ -199,17 +200,20 @@ describe('restore fence (clockFloor)', () => {
 
     await phone.store.createNote({ title: '基线 S2', text: '在备份里' });
     const backup = await backupOf(phone);
-    const beforeRestore = phone.store.syncCursor().seq;
-
     await phone.store.createNote({ title: '被丢弃的 S2', text: '正文' });
     await syncAll([phone, laptop]);
+    const beforeRestore = phone.store.syncCursor();
 
     const restored = await restoreOver(phone, backup);
+    expect(restored.syncCursor().seq).toBeGreaterThanOrEqual(beforeRestore.seq);
+    expect(beforeRestore.hlc).not.toBeNull();
+    expect(restored.syncCursor().hlc! >= beforeRestore.hlc!).toBe(true);
     // Write immediately, before any sync: the new op must not reuse a number the
     // relay has already passed.
     const fresh = await restored.createNote({ title: '恢复后立刻写的', text: '正文' });
     expect(fresh.node.id).toBeTruthy();
-    expect(restored.syncCursor().seq).toBeGreaterThan(beforeRestore);
+    expect(restored.syncCursor().seq).toBeGreaterThan(beforeRestore.seq);
+    expect(restored.syncCursor().hlc! > beforeRestore.hlc!).toBe(true);
 
     await syncAll([{ client: phone.client, store: restored }, laptop]);
 
@@ -264,7 +268,8 @@ describe('restore fence (clockFloor)', () => {
 
     const note = await laptopFile.store.createNote({ title: '设备 A 备份内容', text: '备份正文' });
     const payload = new TextEncoder().encode('WP6-A2 attachment bytes from device A');
-    const digest = 'b'.repeat(64);
+    const digest = await sha256Hex(payload);
+    const bodyDigest = await sha256Hex(new TextEncoder().encode(note.note.text));
     const attachment = await laptopFile.store.createAttachment({
       nodeId: note.node.id,
       fileName: 'evidence.txt',
@@ -281,10 +286,17 @@ describe('restore fence (clockFloor)', () => {
     const backup = await backupOf(laptopFile);
     const restored = await restoreOver(phone, backup);
     expect(await titles(restored)).toContain('设备 A 备份内容');
-    expect(await restored.listAttachments(note.node.id)).toContainEqual(
-      expect.objectContaining({ id: attachment.id, fileName: 'evidence.txt' }),
+    const restoredNote = (await restored.listNotes()).find(
+      (entry) => entry.node.id === note.node.id,
     );
-    expect(await platformFor(phone.databasePath).attachments.bytes(attachment.id)).toEqual(payload);
+    expect(restoredNote).toBeDefined();
+    expect(await sha256Hex(new TextEncoder().encode(restoredNote!.note.text))).toBe(bodyDigest);
+    expect(await restored.listAttachments(note.node.id)).toContainEqual(
+      expect.objectContaining({ id: attachment.id, fileName: 'evidence.txt', sha256: digest }),
+    );
+    const restoredBytes = await platformFor(phone.databasePath).attachments.bytes(attachment.id);
+    expect(restoredBytes).toEqual(payload);
+    expect(await sha256Hex(restoredBytes!)).toBe(digest);
 
     await laptopFile.store.createNote({ title: '设备 A 备份后的新内容', text: '后续同步' });
     await syncAll([

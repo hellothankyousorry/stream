@@ -143,6 +143,11 @@ const desktopFeedFetcher: FeedFetcher = {
 };
 
 const database: DatabaseBackend = {
+  async acquire(): Promise<() => void> {
+    // The Tauri single-instance plugin already owns this database's process.
+    return () => {};
+  },
+
   describe(): string {
     return dataDir === null ? '本地数据目录' : dataDir;
   },

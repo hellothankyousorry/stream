@@ -26,6 +26,14 @@ export interface NoteEntry {
   note: Note;
 }
 
+/** A saved body from the local immutable operation log, including losing writes. */
+export interface NoteBodyVersion {
+  opId: string;
+  deviceId: string;
+  savedAt: number;
+  text: string;
+}
+
 /**
  * One search result.
  *
@@ -129,6 +137,10 @@ export interface StreamStore {
   createNote(input: CreateNoteInput): Promise<NoteEntry>;
   listNotes(): Promise<NoteEntry[]>;
   updateNote(nodeId: string, patch: { title?: string; text?: string }): Promise<void>;
+  /** Includes the current and older body writes, newest by HLC first. */
+  listNoteHistory(nodeId: string): Promise<NoteBodyVersion[]>;
+  /** A new body write. The source operation must belong to this live note. */
+  restoreNoteBody(nodeId: string, opId: string): Promise<string>;
 
   /**
    * Full-text search over note titles and bodies.

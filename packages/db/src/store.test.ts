@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createHubTransport, HlcClock, OpFactory, SyncHub } from '@stream/sync';
+import { createHubTransport, decodeHlc, HlcClock, OpFactory, SyncHub } from '@stream/sync';
 import { createNodeSqliteDriver } from './driver/node-sqlite.js';
 import { createSqlJsDriver } from './driver/sqljs.js';
 import type { SqlDriver } from './driver/types.js';
@@ -130,6 +130,68 @@ describe.each(FACTORIES)('storage on $name', ({ open }) => {
     expect(entry.note.text).toBe('one two three');
     expect(entry.note.wordCount).toBe(3);
     expect(entry.node.title).toBe('final');
+  });
+
+  it('reads body history from existing ops and restores it as a new write', async () => {
+    await setup();
+    const { node } = await store.createNote({ title: 'draft', text: 'first draft' });
+    const other = await store.createNote({ title: 'other', text: 'unrelated' });
+    await store.updateNote(node.id, { text: '', title: 'renamed' });
+    await store.updateNote(node.id, { text: 'latest' });
+    const history = await store.listNoteHistory(node.id);
+    expect(history.map((item) => item.text)).toEqual(['latest', '', 'first draft']);
+    expect(history.every((item) => item.deviceId === store.deviceId)).toBe(true);
+    const previous = history[2]!;
+    const count = (await store.stats()).ops;
+    expect(await store.restoreNoteBody(node.id, previous.opId)).toBe('first draft');
+    const after = await store.listNoteHistory(node.id);
+    expect(after).toHaveLength(4);
+    expect(after[0]?.opId).not.toBe(previous.opId);
+    expect(after.slice(1)).toEqual(history);
+    expect((await store.stats()).ops).toBeGreaterThan(count);
+    const entry = (await store.listNotes()).find((item) => item.node.id === node.id);
+    expect(entry?.note).toMatchObject({ text: 'first draft', wordCount: 2 });
+    expect(entry?.node.title).toBe('renamed');
+    await expect(store.restoreNoteBody(other.node.id, previous.opId)).rejects.toThrow();
+    expect((await store.listNoteHistory(other.node.id)).map((item) => item.text)).toEqual([
+      'unrelated',
+    ]);
+    await store.deleteNode(node.id);
+    expect(await store.listNoteHistory(node.id)).toEqual(after);
+    await expect(store.restoreNoteBody(node.id, previous.opId)).rejects.toThrow();
+    expect(await store.getNode(node.id)).toBeNull();
+
+    // A later legitimate tombstone restoration makes the old history usable again.
+    const clock = new HlcClock({ deviceId: 'remote-restore', now: () => 0 });
+    for (const op of store.opsSince({})) clock.receive(decodeHlc(op.hlc));
+    const factory = new OpFactory({ deviceId: 'remote-restore', clock });
+    const restore = [factory.restore('node', node.id), factory.restore('note', node.id)];
+    store.applyRemote(restore);
+    expect(await store.listNoteHistory(node.id)).toEqual(after);
+    expect(await store.restoreNoteBody(node.id, history[1]!.opId)).toBe('');
+    expect((await store.listNotes()).find((item) => item.node.id === node.id)?.note.text).toBe('');
+  });
+
+  it('retains losing body ops on unordered and repeated delivery', async () => {
+    await setup();
+    const source = SqlStore.open(await open(), { deviceId: 'device-b', deviceName: 'test' });
+    try {
+      const { node } = await source.createNote({ text: 'old' });
+      await source.updateNote(node.id, { text: 'new' });
+      const ops = source.opsSince({});
+      store.applyRemote([...ops].reverse());
+      const history = await store.listNoteHistory(node.id);
+      expect(history.map((item) => item.text)).toEqual(['new', 'old']);
+      store.applyRemote(ops);
+      expect(await store.listNoteHistory(node.id)).toEqual(history);
+      expect((await store.listNotes())[0]?.note.text).toBe('new');
+      await store.restoreNoteBody(node.id, history[1]!.opId);
+      source.applyRemote(store.opsSince({}));
+      expect((await source.listNotes())[0]?.note.text).toBe('old');
+      expect(await source.listNoteHistory(node.id)).toEqual(await store.listNoteHistory(node.id));
+    } finally {
+      source.close();
+    }
   });
 
   it('creates, lists and deletes attachment metadata without touching bytes', async () => {

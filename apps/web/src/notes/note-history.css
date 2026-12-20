@@ -1,0 +1,37 @@
+.note-history {
+  width: min(36rem, 90vw);
+  background: var(--bg-raised);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  max-height: 85vh;
+  overflow-y: auto;
+  border-radius: 8px;
+}
+
+.note-history::backdrop {
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.note-history select,
+.note-history textarea {
+  display: block;
+  width: 100%;
+  margin: 0.5rem 0;
+  box-sizing: border-box;
+  font: inherit;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--line-strong);
+}
+
+.note-history textarea {
+  min-height: 14rem;
+  resize: vertical;
+}
+
+.note-history__actions {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+  margin-top: 1rem;
+}

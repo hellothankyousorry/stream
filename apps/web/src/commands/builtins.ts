@@ -11,19 +11,17 @@ import type { Command } from './types.js';
  * behaviour to have something to register; if an action has no reliable entry
  * point yet it is left out and recorded in docs/COMMANDS.md.
  *
- * Two deliberate omissions:
- *   - `mod+k` is not registered. The palette it will open does not exist yet
- *     (C2e waits for WP7-G), and a command that does nothing would be a lie the
- *     palette would later have to work around. The dispatcher's ability to let
- *     `mod+k` through the editor is proved by tests instead.
- *   - `/` is never registered: the slash menu belongs to the editor, and a
- *     global layer that also claims it would fight the editor for the key.
+ * The editor owns single-key slash commands. The palette entry is enabled
+ * only when the App supplies its open function.
  */
 const NAV_ROUTES: Array<{ route: Route; titleKey: string }> = [
   { route: 'home', titleKey: 'nav.home' },
   { route: 'notes', titleKey: 'nav.notes' },
   { route: 'world', titleKey: 'nav.world' },
   { route: 'library', titleKey: 'nav.library' },
+  { route: 'ai', titleKey: 'nav.ai' },
+  { route: 'settings', titleKey: 'nav.settings' },
+  { route: 'connectors', titleKey: 'nav.connectors' },
 ];
 
 function navigationCommands(): Command[] {
@@ -68,7 +66,20 @@ const toggleLanguage: Command = {
 };
 
 export function builtinCommands(): Command[] {
-  return [...navigationCommands(), createNote, toggleLanguage];
+  return [
+    ...navigationCommands(),
+    createNote,
+    toggleLanguage,
+    {
+      id: 'ui.palette.open',
+      titleKey: 'palette.title',
+      group: 'view',
+      scope: 'global',
+      shortcut: 'mod+k',
+      when: (context) => !!context.openPalette,
+      run: (context) => context.openPalette?.(),
+    },
+  ];
 }
 
 /** Registers everything and returns a disposer that removes it again. */

@@ -130,7 +130,7 @@ UI 调用 store.createNote()
 interface AppPlatform {
   kind: 'web' | 'desktop';
   createVault(): Promise<SecretVault>; // 密钥存哪
-  database: DatabaseBackend; // 字节怎么落盘（open / persist / describe）
+  database: DatabaseBackend; // 独占所有权与字节落盘（acquire / open / persist / describe）
   attachments: AttachmentStore; // 附件字节存哪（put / bytes / url / remove）
   feedFetcher: FeedFetcher; // feed 怎么抓（Web 走 fetch + CORS 边界，桌面走 Rust 命令）
   saveBackup(bytes, name): Promise<string | null>;
@@ -145,6 +145,10 @@ interface AppPlatform {
 - 窗口、托盘、菜单**不进**这个接口：它们没有产品语义，不随实现变化，留在 Rust 与外壳配置里。
 
 代价是 Web 端每写一次要序列化整个数据库（当前数据量下可接受）。桌面端目前复用同一路径，原生驱动是 ADR-0019 记录的下一步。
+
+同一 origin 的多个浏览器页面有各自的内存 SQLite，因此整个数据库生命周期必须先获得 `DatabaseBackend.acquire()` 的独占所有权。Web 端使用原生 Web Locks，等待页面不读取业务数据库、初始化同步或恢复；关闭或刷新所有者页面后，下一页面打开最新快照。桌面仍由原生单实例管理独占。页内持久化按请求顺序执行，恢复提交先冻结新的持久化并等待已发出的写入结束，随后才保存回滚副本与替换数据库。读取错误会显式报告，不触发首次运行种子写入。
+
+恢复成功后旧页面保持冻结直至重新加载。下一次启动在持锁状态下检查恢复标记，验证成功后清理标记与副本；清理失败不会把健康的新库替换为旧库。待恢复库不可打开且保护副本缺失时，保留现场并报告启动错误。实现及限制见 [WP9-A 验收](WP9_A_RELIABILITY.md)。
 
 细节：`docs/DESKTOP.md`，决策：ADR-0018 / 0019 / 0020 / 0024。
 
@@ -185,3 +189,5 @@ interface AppPlatform {
 - 微服务。当前单体 + 模块边界，直到有真实证据。
 - 服务端业务逻辑。服务端只做 op 搬运与鉴权，冲突解决在客户端。
 - 通用 ORM。SQL 直接写在 schema/mapping 层，覆盖面小且可控。
+
+WP9-D 可读导出和备份共享脱离快照与平台附件读取/文件保存接口。独立 `lib/library-export.ts` 对快照执行明确内容字段投影，避免通过 Notes 的 200 条视图上限读库。归档格式及限制见 [WP9-D](WP9_D_EXPORT.md)。

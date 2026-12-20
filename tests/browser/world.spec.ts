@@ -114,3 +114,86 @@ test.describe('World three-pane UI', () => {
     await expect(page.locator('.reader__content')).not.toBeEmpty();
   });
 });
+
+test('scopes, searches, keeps a reading selection, retains references and adapts to narrow screens', async ({
+  page,
+}, testInfo) => {
+  let fail = false;
+  await page.route('**/test.xml', (route) =>
+    route.fulfill({
+      status: fail ? 503 : 200,
+      contentType: 'application/rss+xml',
+      body: fail ? 'unavailable' : FEED_BODY,
+    }),
+  );
+  await openWorld(page);
+  await addTestFeed(page);
+  await page
+    .getByTestId('source-row')
+    .filter({ hasText: FEED_TITLE })
+    .getByRole('button', { name: /Stream 测试订阅源/ })
+    .click();
+  await expect(page.getByTestId('feed-item')).toHaveCount(2);
+  await expect(page.getByText('2025年12月1日')).toBeVisible();
+  await page.getByRole('textbox', { name: '搜索文章' }).fill('文章二');
+  await expect(page.getByTestId('feed-item')).toHaveCount(1);
+  await page.getByRole('textbox', { name: '搜索文章' }).clear();
+  await page.getByRole('button', { name: '紧凑列表' }).click();
+  await expect(page.locator('.world-feed')).toHaveClass(/is-compact/);
+  await page.getByRole('button', { name: '显示摘要' }).click();
+  await page.getByRole('tab', { name: /未读/ }).click();
+  await page
+    .getByTestId('feed-item')
+    .filter({ hasText: '端到端测试文章二' })
+    .getByRole('button', { name: /端到端测试文章二/ })
+    .focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('reader-title')).toHaveText('端到端测试文章二');
+  await expect(page.getByTestId('feed-item')).toHaveCount(1);
+  await page.getByTestId('toggle-saved').click();
+  await expect(page.getByTestId('toggle-saved')).toHaveText('取消收藏');
+  await page.getByTestId('save-to-library').click();
+  await expect(page.getByTestId('save-to-library')).toContainText('加入空间');
+  await expect(page.getByTestId('reader-title')).toHaveText('端到端测试文章二');
+  await page.getByRole('tab', { name: /全部/ }).click();
+  await expect(page.getByTestId('feed-item').filter({ hasText: '端到端测试文章二' })).toContainText(
+    '已入库',
+  );
+  await page.screenshot({ path: testInfo.outputPath('world-desktop.png') });
+
+  fail = true;
+  const source = page.getByTestId('source-row').filter({ hasText: FEED_TITLE });
+  await source.locator('summary').click();
+  await source.getByRole('button', { name: '刷新' }).click();
+  await expect(source.getByText('抓取失败', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('reader-title')).toHaveText('端到端测试文章二');
+  await expect(page.getByTestId('feed-item')).toHaveCount(2);
+
+  await page.reload();
+  await expect(
+    page
+      .getByTestId('source-row')
+      .filter({ hasText: FEED_TITLE })
+      .getByText('抓取失败', { exact: true }),
+  ).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('tab', { name: /已收藏/ }).click();
+  await expect(page.getByTestId('feed-item')).toHaveCount(1);
+  await page
+    .getByTestId('feed-item')
+    .getByRole('button', { name: /端到端测试文章二/ })
+    .click();
+  await expect(page.getByTestId('reader-title')).toBeVisible();
+  await expect(page.getByTestId('toggle-saved')).toHaveText('取消收藏');
+  await page.screenshot({ path: testInfo.outputPath('world-mobile.png') });
+  await page.getByRole('button', { name: '‹ 时间轴' }).click();
+  await expect(page.getByTestId('feed-item')).toBeVisible();
+  await page.getByRole('button', { name: '订阅', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '订阅源' })).toBeVisible();
+  await page.getByRole('button', { name: '阅读', exact: true }).click();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.getByRole('button', { name: /查看书房/ }).click();
+  await expect(page.getByTestId('open-node')).toHaveText('在世界中打开');
+  await page.getByTestId('open-node').click();
+  await expect(page.getByTestId('reader-title')).toHaveText('端到端测试文章二');
+});

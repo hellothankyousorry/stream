@@ -61,7 +61,7 @@ test.describe('Local backup', () => {
     // The click scrolled the panel into view; capture from the top so the title
     // is visible in the isolated test artifact.
     await page.evaluate(() => window.scrollTo(0, 0));
-    await page.screenshot({ path: 'test-results/sync-backup.png' });
+    await page.screenshot({ path: test.info().outputPath('sync-backup.png') });
   });
 
   test('restores the data that was in the file', async ({ page }) => {
@@ -82,7 +82,7 @@ test.describe('Local backup', () => {
     await page.getByTestId('backup-file').setInputFiles(backup);
     await expect(page.getByTestId('backup-confirm')).toBeVisible();
     await expect(page.getByTestId('backup-confirm')).toContainText(
-      /当前设备的 Stream 数据库|this device’s current Stream database/,
+      /当前设备的回流数据库|this device’s current Stream database/,
     );
     await expect(page.getByTestId('backup-confirm')).toContainText(
       /全部数据|all data in that database/,
@@ -114,7 +114,7 @@ test.describe('Local backup', () => {
     });
 
     await expect(page.getByTestId('backup-notice')).toContainText(
-      /不是 Stream 备份|not a Stream backup/,
+      /不是回流备份|not a Stream backup/,
     );
     await expect(page.getByTestId('backup-confirm')).toHaveCount(0);
 

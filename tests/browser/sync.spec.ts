@@ -256,6 +256,56 @@ test('joins a second browser profile and syncs content in both directions', asyn
   await expect(pageA.getByTestId('device-list').locator('.devices__row')).toHaveCount(2);
 });
 
+test('a second tab takes over the device after the owner syncs', async () => {
+  const successor = await contextA.newPage();
+  const identity = await enableVirtualAuthenticator(contextA, successor);
+  const copied = await syncCredential({ cdp: cdpA, authenticatorId: authenticatorIdA }, identity);
+  expect(copied).toBeGreaterThan(0);
+
+  await successor.goto('/#/notes');
+  await expect(successor.getByTestId('database-waiting')).toBeVisible();
+  await expect(successor.locator('.ProseMirror')).toHaveCount(0);
+
+  const inboundTitle = 'WP9 same-device inbound';
+  const inboundBody = 'WP9 inbound payload from the second profile';
+  await writeNote(pageB, inboundTitle, inboundBody);
+  await syncNow(pageB);
+  await syncNow(pageA);
+  await pageA.goto('/#/notes');
+  await expect(pageA.locator('.notes__title').filter({ hasText: inboundTitle })).toBeVisible();
+
+  await cdpA.detach();
+  await pageA.close();
+  pageA = successor;
+  cdpA = identity.cdp;
+  authenticatorIdA = identity.authenticatorId;
+  const received = pageA.locator('.notes__title').filter({ hasText: inboundTitle });
+  await expect(received).toBeVisible();
+  await received.click();
+  await expect(pageA.locator('.ProseMirror').first()).toContainText(inboundBody);
+
+  const outboundTitle = 'WP9 same-device outbound';
+  const outboundBody = 'WP9 outbound payload from the successor tab';
+  await writeNote(pageA, outboundTitle, outboundBody);
+  await syncNow(pageA);
+  await syncNow(pageB);
+  await pageB.goto('/#/notes');
+  const outgoing = pageB.locator('.notes__title').filter({ hasText: outboundTitle });
+  await expect(outgoing).toBeVisible();
+  await outgoing.click();
+  await expect(pageB.locator('.ProseMirror').first()).toContainText(outboundBody);
+
+  const db = new DatabaseSync(serviceDatabase(), { readOnly: true });
+  try {
+    const rows = db.prepare('SELECT ciphertext FROM batches').all();
+    expect(rows.length).toBeGreaterThan(0);
+    expect(JSON.stringify(rows)).not.toContain(inboundBody);
+    expect(JSON.stringify(rows)).not.toContain(outboundBody);
+  } finally {
+    db.close();
+  }
+});
+
 test('revokes the second device and both sides agree', async () => {
   await openSync(pageA);
   const other = pageA.locator('.devices__row').filter({ hasNotText: '本机' }).first();

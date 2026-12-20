@@ -7,34 +7,28 @@
  * ------------------------------------------------------------------------- */
 
 :root {
-  --bg: #f7f5f1;
-  --bg-raised: #fffdfa;
-  --bg-sunken: #efece6;
+  --bg: #f3f4ed;
+  --bg-raised: #fdfdf8;
+  --bg-sunken: #e5eee6;
   --bg-hover: rgba(24, 22, 19, 0.045);
   --bg-active: rgba(24, 22, 19, 0.075);
 
-  --ink: #1b1917;
-  --ink-soft: #4b4641;
-  /* Measured on the worst surface each token can land on, not on the page
-     background: `--bg-sunken` (inspector, sidebar) is the darkest light
-     surface, so it decides the floor. Values are the WP7 decision
-     (docs/WP7_TOKEN_DECISIONS.md); the previous #6b635a / #786f65 measured
-     4.18 on sunken and did not reach AA. Hierarchy is carried by size and
-     weight, not by making text illegible. */
-  --ink-muted: #635d57; /* worst 5.51 — information */
-  --ink-faint: #726960; /* worst 4.56 — information, must stay AA */
-  --ink-ghost: #8a8278; /* worst 3.21 — decoration and disabled only */
+  --ink: #153833;
+  --ink-soft: #3c5952;
+  /* Information text is measured against every actual theme surface. */
+  --ink-muted: #53615b;
+  --ink-faint: #656c61;
+  --ink-ghost: #8a8278;
 
   --line: rgba(24, 22, 19, 0.1);
   --line-strong: rgba(24, 22, 19, 0.18);
 
-  /* Blue, not green: the primary is an ink blue that reads as "marked by hand"
-     on warm paper rather than as a SaaS success colour (DESIGN_SYSTEM.md §3). */
-  --accent: #2b5fd9;
+  /* WP10 visual palette follows the shared ink, paper and teal reference. */
+  --accent: #285b50;
   --accent-ink: #ffffff;
-  --accent-soft: rgba(43, 95, 217, 0.1);
-  --accent-quiet: rgba(43, 95, 217, 0.055);
-  --danger: #a63a2c;
+  --accent-soft: rgba(40, 91, 80, 0.12);
+  --accent-quiet: rgba(40, 91, 80, 0.06);
+  --danger: #a04232;
 
   /* Notes: a warmer, slightly lighter sheet than the app background, so the
      writing surface is distinguishable without a card or a border. */
@@ -47,8 +41,8 @@
   --code-bg: #1b1c20;
   --code-ink: #eae8e1;
 
-  --rail-bg: #191a1d;
-  --rail-ink: rgba(255, 252, 246, 0.62);
+  --rail-bg: #112f2d;
+  --rail-ink: #b7cfc5;
   --rail-ink-strong: #fffdf8;
 
   --radius-sm: 7px;
@@ -80,7 +74,7 @@
   --space-8: 32px;
   --space-10: 40px;
 
-  --rail-width: 88px;
+  --rail-width: 56px;
   --font-sans:
     'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
     'Microsoft YaHei', system-ui, sans-serif;
@@ -93,38 +87,37 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #14130f;
-    --bg-raised: #1c1a16;
-    --bg-sunken: #100f0c;
+    --bg: #162522;
+    --bg-raised: #20322e;
+    --bg-sunken: #101e1b;
     --bg-hover: rgba(255, 250, 240, 0.05);
     --bg-active: rgba(255, 250, 240, 0.09);
 
-    --ink: #f2ede4;
-    --ink-soft: #cdc5b8;
-    /* Dark floor is `--bg-raised` (#1c1a16), the lightest dark surface. The
-       previous #8a8074 measured 4.48 there — under AA by 0.02. */
-    --ink-muted: #9a9184; /* worst 5.59 */
-    --ink-faint: #8d8377; /* worst 4.67 — information, must stay AA */
-    --ink-ghost: #6f675c; /* worst 3.12 — decoration and disabled only */
+    --ink: #edf2e8;
+    --ink-soft: #d0dfd3;
+    /* Dark information tiers use the same contrast requirement. */
+    --ink-muted: #a7b8aa;
+    --ink-faint: #92a797;
+    --ink-ghost: #6f675c;
 
     --line: rgba(255, 250, 240, 0.1);
     --line-strong: rgba(255, 250, 240, 0.2);
 
-    --accent: #8fb2ff;
-    --accent-ink: #0a1526;
-    --accent-soft: rgba(143, 178, 255, 0.14);
-    --accent-quiet: rgba(143, 178, 255, 0.07);
+    --accent: #92d4b6;
+    --accent-ink: #13332b;
+    --accent-soft: rgba(146, 212, 182, 0.15);
+    --accent-quiet: rgba(146, 212, 182, 0.08);
     --danger: #e08272;
 
-    --note-paper: #17150f;
-    --note-paper-2: #1c1913;
+    --note-paper: #202923;
+    --note-paper-2: #273129;
     --note-rule: rgba(255, 250, 240, 0.08);
 
     --code-bg: #0b0c0e;
     --code-ink: #e6e3da;
 
-    --rail-bg: #0c0d0f;
-    --rail-ink: rgba(255, 252, 246, 0.6);
+    --rail-bg: #0b1d1c;
+    --rail-ink: #b7cfc5;
     --rail-ink-strong: #fffdf8;
 
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
@@ -243,18 +236,10 @@ a {
 }
 
 .rail__mark {
-  display: grid;
-  place-items: center;
+  display: block;
   width: 32px;
   height: 32px;
-  border-radius: 10px;
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-family: var(--font-serif);
-  font-size: 17px;
-  font-weight: 600;
-  letter-spacing: 0;
-  box-shadow: var(--shadow-sm);
+  flex: 0 0 auto;
 }
 
 .rail__items {

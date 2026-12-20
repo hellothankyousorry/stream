@@ -1,0 +1,234 @@
+/* The notebook uses the application's paper and ink tokens. Navigation and
+   document tools share their spacing with Library and World. */
+.notes-page .notes-sidebar {
+  gap: var(--space-3);
+  padding: var(--space-6) var(--space-4);
+}
+
+.notes-page .sidebar__header h1 {
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: 600;
+}
+
+.notes-search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ink-muted);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  padding: var(--space-2) var(--space-3);
+}
+
+.notes-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  background: none;
+  font-size: var(--text-base);
+}
+
+.notes-list-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--ink-muted);
+}
+
+.notes-list-controls select {
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: var(--text-xs);
+  padding: var(--space-1);
+}
+
+.notes-page .notes__item {
+  border-radius: var(--radius-sm);
+  padding: var(--space-3);
+  gap: var(--space-1);
+  border-inline-start: 2px solid transparent;
+}
+
+.notes-page .notes__item.is-active {
+  background: var(--accent-soft);
+  border-inline-start-color: var(--accent);
+  box-shadow: none;
+}
+
+.notes-page .notes__title,
+.notes-page .notes__preview {
+  max-width: 100%;
+}
+
+.notes-page .notes__title {
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.notes-page .note-surface {
+  background: var(--note-paper);
+}
+
+.notes-page .note-head {
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-8);
+}
+
+.notes-page .note-head__main {
+  width: 100%;
+  min-width: 0;
+}
+
+.notes-page .note-title {
+  font-size: var(--text-display);
+  letter-spacing: 0;
+}
+
+.notes-page .note-head__actions {
+  width: 100%;
+  flex-wrap: wrap;
+  border-block-end: 1px solid var(--note-rule);
+  padding: 0 0 var(--space-3);
+}
+
+.notes-page .note-toolbar {
+  flex-wrap: wrap;
+  margin-block-start: var(--space-3);
+  background: var(--note-paper);
+  border-block-end: 1px solid var(--note-rule);
+  border-radius: 0;
+}
+
+.note-block-actions {
+  max-width: 118px;
+  font-size: var(--text-xs);
+  color: var(--ink-soft);
+  background: transparent;
+  border: 1px solid var(--line);
+  padding: var(--space-1);
+}
+
+.note-outline {
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  margin: var(--space-3) 0 var(--space-5);
+  color: var(--ink-soft);
+}
+
+.note-outline summary {
+  cursor: pointer;
+  padding: var(--space-2) 0;
+  color: var(--ink-muted);
+}
+
+.note-outline summary span {
+  margin-inline-start: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.note-outline nav {
+  display: grid;
+  border-inline-start: 2px solid var(--accent-soft);
+  gap: var(--space-1);
+}
+
+.note-outline button {
+  text-align: start;
+  padding: var(--space-1) var(--space-2);
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.note-outline button:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.wiki-link-menu {
+  position: fixed;
+  z-index: 30;
+  width: min(260px, calc(100vw - 16px));
+  max-height: 240px;
+  overflow: auto;
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow);
+}
+
+.notes-page .note-footer__section {
+  border-block-start: 1px solid var(--note-rule);
+  padding-block-start: var(--space-4);
+}
+
+.backlinks__context {
+  display: block;
+  font-weight: 400;
+  font-size: var(--text-xs);
+  color: var(--ink-muted);
+  margin-block-start: var(--space-1);
+}
+
+.note-workspace-nav {
+  display: none;
+}
+
+@media (min-width: 721px) {
+  .page.notes-page.notes-page--focused {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .notes-page.notes-page--focused .notes-sidebar {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .note-focus-toggle {
+    display: none;
+  }
+  .page.notes-page {
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .notes-page .notes-sidebar {
+    display: none;
+  }
+
+  .notes-page.notes-page--list-open {
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .notes-page.notes-page--list-open .notes-sidebar {
+    display: flex;
+  }
+
+  .notes-page.notes-page--list-open .note-surface {
+    display: none;
+  }
+
+  .notes-page .notes {
+    flex-direction: column;
+  }
+
+  .notes-page .notes__item {
+    min-width: 0;
+  }
+
+  .notes-page .note-workspace-nav {
+    display: flex;
+    padding: var(--space-3) var(--space-5) 0;
+  }
+
+  .notes-page .note-head {
+    padding-top: var(--space-4);
+  }
+}

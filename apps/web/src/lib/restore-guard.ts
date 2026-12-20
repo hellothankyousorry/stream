@@ -37,9 +37,19 @@ export interface RestoreMarker {
  * clears it.
  */
 let frozen = false;
+let pendingPersistence = Promise.resolve();
 
-export function freezePersistence(): void {
+export function persistUnlessFrozen(save: () => Promise<void>): Promise<void> {
+  if (frozen) return Promise.resolve();
+  const write = pendingPersistence.then(save);
+  // A failed write is reported to its caller, but must not poison later writes.
+  pendingPersistence = write.catch(() => {});
+  return write;
+}
+
+export async function freezePersistence(): Promise<void> {
   frozen = true;
+  await pendingPersistence;
 }
 
 export function unfreezePersistence(): void {
@@ -52,7 +62,7 @@ export function persistenceFrozen(): boolean {
 
 export interface GuardStore {
   /** Blocks every later write to the stored database. */
-  freeze(): void;
+  freeze(): void | Promise<void>;
   /** Releases the block; used when the restore fails before writing. */
   unfreeze(): void;
   save(guard: RestoreGuard): Promise<void>;

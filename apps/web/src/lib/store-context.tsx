@@ -12,6 +12,7 @@ import type { SqlStore } from '@stream/db';
 import { openAppDatabase } from './db';
 import { isDesktop } from '../platform';
 import { getSyncController } from './sync';
+import { persistenceFrozen } from './restore-guard';
 
 interface StoreContextValue {
   store: SqlStore;
@@ -29,11 +30,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [store, setStore] = useState<SqlStore | null>(null);
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [waiting, setWaiting] = useState(false);
   const persistRef = useRef<(() => Promise<void>) | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    openAppDatabase()
+    openAppDatabase(setWaiting)
       .then((database) => {
         if (cancelled) return;
         persistRef.current = database.persist;
@@ -50,7 +52,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const mutate = useCallback<StoreContextValue['mutate']>(
     async (fn) => {
       if (!store) throw new Error('数据库尚未就绪');
+      if (persistenceFrozen()) throw new Error('正在恢复本地数据库，请等待应用重新打开。');
       const result = await fn(store);
+      if (persistenceFrozen()) throw new Error('正在恢复本地数据库，请等待应用重新打开。');
       await persistRef.current?.();
       setRevision((value) => value + 1);
       // Tell the sync loop there is something new to push. Deliberately fire and
@@ -116,9 +120,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   if (!value) {
     return (
-      <div className="boot">
+      <div className="boot" data-testid={waiting ? 'database-waiting' : undefined}>
         <div className="boot__pulse" />
-        <p>正在打开本地数据库…</p>
+        {waiting ? (
+          <p>
+            正在等待本地数据库的写入权限。请关闭其他已打开的回流标签页，本页将自动打开最新数据。
+          </p>
+        ) : (
+          <p>正在打开本地数据库…</p>
+        )}
       </div>
     );
   }

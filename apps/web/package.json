@@ -17,6 +17,7 @@
     "@stream/identity": "0.1.0",
     "@stream/sync": "0.1.0",
     "@tauri-apps/api": "^2.13.0",
+    "fflate": "0.8.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "sql.js": "^1.12.0"

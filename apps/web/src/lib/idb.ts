@@ -50,12 +50,24 @@ export async function loadSnapshot(): Promise<Uint8Array | null> {
   const db = await openDb();
   try {
     return await new Promise<Uint8Array | null>((resolve, reject) => {
-      const request = db.transaction(SNAPSHOTS, 'readonly').objectStore(SNAPSHOTS).get(DB_KEY);
+      const transaction = db.transaction(SNAPSHOTS, 'readonly');
+      const snapshots = transaction.objectStore(SNAPSHOTS);
+      const request = snapshots.get(DB_KEY);
       request.onsuccess = () => {
         const value: unknown = request.result;
-        resolve(value instanceof Uint8Array ? value : null);
+        if (value === undefined) {
+          // IndexedDB also returns undefined for an existing undefined value.
+          const key = snapshots.getKey(DB_KEY);
+          key.onsuccess = () => {
+            if (key.result === undefined) resolve(null);
+            else reject(new Error('本地数据库快照格式无效'));
+          };
+          key.onerror = () => reject(key.error ?? new Error('indexedDB read failed'));
+        } else if (value instanceof Uint8Array && value.length > 0) resolve(value);
+        else reject(new Error('本地数据库快照格式无效'));
       };
       request.onerror = () => reject(request.error ?? new Error('indexedDB read failed'));
+      transaction.onabort = () => reject(transaction.error ?? new Error('indexedDB read aborted'));
     });
   } finally {
     db.close();
@@ -70,6 +82,7 @@ export async function saveSnapshot(bytes: Uint8Array): Promise<void> {
       transaction.objectStore(SNAPSHOTS).put(bytes, DB_KEY);
       transaction.oncomplete = () => resolve();
       transaction.onerror = () => reject(transaction.error ?? new Error('indexedDB write failed'));
+      transaction.onabort = () => reject(transaction.error ?? new Error('indexedDB write aborted'));
     });
   } finally {
     db.close();
@@ -112,6 +125,7 @@ export async function idbPut(store: string, key: string, value: unknown): Promis
       transaction.objectStore(store).put(value, key);
       transaction.oncomplete = () => resolve();
       transaction.onerror = () => reject(transaction.error ?? new Error('indexedDB write failed'));
+      transaction.onabort = () => reject(transaction.error ?? new Error('indexedDB write aborted'));
     });
   } finally {
     db.close();
@@ -126,6 +140,8 @@ export async function idbDelete(store: string, key: string): Promise<void> {
       transaction.objectStore(store).delete(key);
       transaction.oncomplete = () => resolve();
       transaction.onerror = () => reject(transaction.error ?? new Error('indexedDB delete failed'));
+      transaction.onabort = () =>
+        reject(transaction.error ?? new Error('indexedDB delete aborted'));
     });
   } finally {
     db.close();

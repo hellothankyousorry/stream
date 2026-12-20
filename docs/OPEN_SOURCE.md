@@ -1,5 +1,7 @@
 # OPEN_SOURCE.md — 开源技术生态调研
 
+> WP10 全局面板复用现有命令注册表、SqlStore searchNotes 和原生 HTML dialog。Notion 官方帮助与 W3C APG 交互调研及避免新依赖的依据，见 [WP10-A/B](WP10_AB_UPGRADE.md)。
+
 > 本文档执行 `AGENTS.md` 第 0 节「复用优于重造」。它记录：哪些能力应该直接用成熟项目、哪些需要适配、哪些需要组合、哪些暂时不用、以及我们为什么自己写了某几块。
 >
 > **状态标记**：`采用` = 已在仓库中使用；`计划` = 已选定，尚未接入；`待验证` = 候选，必须先做原型；`不采用` = 已评估并否决（附原因）；`自研` = 明确由 Stream 实现（附退出策略）。
@@ -90,6 +92,8 @@
 | `base64` 0.22                    | 数据库字节过 IPC                             | MIT / Apache-2.0 | 活跃                    | 换原生驱动后这条路径整体删除（ADR-0019）                             |
 
 前端新增一个：`@tauri-apps/api` 2（MIT / Apache-2.0，约 20 KB），只提供 `invoke`。
+
+WP10-A1 图标试装复用已安装的 `@tauri-apps/cli` 2.13.0（MIT / Apache-2.0，官方活跃维护），通过 `tauri icon` 生成标准尺寸。实测六帧 ICO 均可进入 Windows EXE 与 NSIS 安装包，专用光学帧沿用用户原稿。源码与验证见 [WP10_A1_ICONS.md](WP10_A1_ICONS.md)。此次没有新增依赖。
 **没有**自己拼 `window.__TAURI_INTERNALS__`：那是官方 API 的私有实现细节，自己对接会在小版本升级时静默失效。
 
 **为什么是 `keyring` 而不是手写 Credential Manager FFI**：`keyring` 是跨平台统一 API 的成熟实现
@@ -458,3 +462,29 @@ WP6-A「竞品对标、能力盘点与重建方案」对下一批能力做了完
 ## WP8-C 文档链接验证候选（2026-12-19）
 
 [WP8-C 工具调研](WP8_C_DOCUMENTATION.md) 对照了 GitHub 相对链接、remark-validate-links（MIT，Node/remark 生态）及 lychee（MIT/Apache-2.0，Rust CLI/Action）。本轮复用已有 Markdown 解析能力与 Prettier 做一次性本地验证，未引入新依赖或持续 CI 门禁。若后续需要自动化，优先实测 remark CLI 对跨文件标题和图片的离线检查。
+
+## WP9-A 浏览器单写者（2026-12-19）
+
+选用浏览器原生 [Web Locks API](https://w3c.github.io/web-locks/)（W3C Editor’s Draft，§2.3、§2.4、§2.6），由浏览器负责同 origin 独占锁、等待队列与文档卸载清理，无第三方包或附加许可证、运行成本。锁从数据库打开前持有到整个文档关闭，而不是分别锁住 IndexedDB 写事务。IndexedDB 现有事务只能保护一次快照写入，无法保护各页面此前打开的内存 SQLite；自建 localStorage 租约需要自行处理暂停、崩溃与时钟，成本和可靠性均不如原生 API。兼容边界为支持 Web Locks 的安全上下文，缺失时显式失败；不改变 SQLite 格式、核心领域或同步协议。实现可替换在 platform 接缝，浏览器原型和回归记录见 `WP9_A_RELIABILITY.md`。
+
+## WP13 Library 关系探索复核（2026-12-19）
+
+沿用 WP6-B2 的 d3-force（ISC，见项目许可证）原型评估，原型验证了 4 节点交互。主应用尚未安装该包，本轮使用有界的邻接关系视图，复用浏览器自身的布局和现有 Relation/Markdown 查询，无新增依赖。全局力导向布局和规模验证留待共享依赖变更协调。对照 Obsidian Graph 与 Notion 数据库视图见 [WP13_LIBRARY.md](WP13_LIBRARY.md)。
+
+### WP9-D ZIP 归档
+
+| 候选                                                         | 许可证、维护与兼容性                                     | 取舍                                 |
+| ------------------------------------------------------------ | -------------------------------------------------------- | ------------------------------------ |
+| [fflate 0.8.4](https://github.com/101arrowz/fflate/releases) | MIT，持续维护，零运行时依赖，浏览器与 Node，近期发布修复 | 采用，独立 ZIP 编码入口              |
+| [JSZip](https://github.com/Stuk/jszip)                       | MIT/GPL 双许可，成熟浏览器库，2026 年恢复发布，依赖较多  | 备选                                 |
+| CompressionStream                                            | 浏览器原生，维护由浏览器承担                             | gzip/deflate 流，没有 ZIP 多文件目录 |
+
+[GHSA-px8p-9vwx-vf98](https://github.com/advisories/GHSA-px8p-9vwx-vf98) 的 ZIP64 解压循环已在 0.8.3 修复。使用固定 0.8.4，仅编码本地生成的条目。升级须检查原生解包互操作、路径安全、内存与公告；替换成本局限于归档服务，不影响数据库或导出契约。见 [ADR-0029](adr/0029-readable-library-export.md)。
+
+## WP12 World 竞品与生态复核
+
+见 [WP12_WORLD.md](WP12_WORLD.md)。Folo、FreshRSS 的阅读交互及 Readwise Reader、Feedly 官方工作流为本轮产品对标；继续使用现有 fast-xml-parser、DOMPurify、SQLite、React 和浏览器原生控件。无新增依赖。完整外部内容提取、任意平台订阅转换及大缓存分页查询待单独原型验证。
+
+## WP11 Notes 能力复用
+
+继续复用已采用的 Tiptap、ProseMirror、Suggestion、NodeRange（MIT），用既有 schema 表示块，用官方事务完成整块移动和复制，用建议插件管理内链候选。新增交互没有新依赖、平台服务或领域格式；官方来源和定向实测见 [WP11_NOTES.md](WP11_NOTES.md)。

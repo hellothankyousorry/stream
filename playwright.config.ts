@@ -27,6 +27,7 @@ const STAMP = new Date().toISOString().replace(/[:.]/g, '-');
 const DATABASE = `.playwright/sync-${STAMP}.sqlite`;
 
 export default defineConfig({
+  outputDir: process.env.STREAM_TEST_OUTPUT ?? `build/browser-${STAMP}`,
   testDir: './tests/browser',
   timeout: 120_000,
   expect: { timeout: 20_000 },

@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Stream",
+        "title": "回流",
         "width": 1280,
         "height": 840,
         "minWidth": 900,
@@ -49,6 +49,6 @@
       }
     },
     "shortDescription": "本地优先的个人数字环境",
-    "longDescription": "Stream 把笔记、阅读、知识空间与可选的 AI 层放在你自己的设备上。数据存于本机 SQLite，设备密钥存于系统钥匙串，多设备同步端到端加密。"
+    "longDescription": "回流把笔记、阅读、知识空间与可选的 AI 层放在你自己的设备上。数据存于本机 SQLite，设备密钥存于系统钥匙串，多设备同步端到端加密。"
   }
 }

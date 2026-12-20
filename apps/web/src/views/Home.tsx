@@ -1,15 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import type { Route } from '../lib/router';
 import { useMutation, useQuery } from '../lib/hooks';
 import { ArrowIcon, NoteIcon } from '../components/icons';
-
-function greeting(hour: number): string {
-  if (hour < 5) return '夜深了';
-  if (hour < 11) return '早上好';
-  if (hour < 14) return '中午好';
-  if (hour < 18) return '下午好';
-  return '晚上好';
-}
+import './home.css';
 
 function relative(timestamp: number): string {
   const diff = Date.now() - timestamp;
@@ -22,7 +15,7 @@ function relative(timestamp: number): string {
   return days < 30 ? `${days} 天前` : new Date(timestamp).toLocaleDateString('zh-CN');
 }
 
-export function HomeView({ onNavigate }: { onNavigate: (route: Route) => void }) {
+export function HomeView({ onNavigate }: { onNavigate: (route: Route, arg?: string) => void }) {
   const [draft, setDraft] = useState('');
   const stats = useQuery((store) => store.stats());
   const notes = useQuery((store) => store.listNotes());
@@ -30,58 +23,62 @@ export function HomeView({ onNavigate }: { onNavigate: (route: Route) => void })
   const settings = useQuery((store) => store.getSettings());
 
   const capture = useMutation(async (store, text: string) => {
-    await store.createNote({ title: text.split('\n')[0]?.slice(0, 60) || '未命名笔记', text });
+    return store.createNote({ title: text.split('\n')[0]?.slice(0, 60) || '未命名笔记', text });
   });
 
-  const now = useMemo(() => new Date(), []);
   const recent = (notes.data ?? []).slice(0, 5);
 
   const submit = async () => {
     const text = draft.trim();
     if (text === '') return;
-    await capture(text);
-    setDraft('');
+    if (capture.pending) return;
+    const saved = await capture(text);
+    if (saved) setDraft((current) => (current === draft ? '' : current));
   };
 
   return (
-    <div className="page">
-      <header className="page__header">
-        <div>
-          <p className="eyebrow">
-            {now.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })}
-          </p>
-          <h1>{greeting(now.getHours())}，这里是你的 Stream</h1>
-          <p className="lede">
-            信息先到你手里，再决定去哪里。所有改动都写在这台设备上，不需要网络。
-          </p>
-        </div>
-        <div className="device-chip" title="本机设备标识">
-          <span className="dot dot--ok" />
-          本地优先 · 已持久化
-        </div>
+    <div className="page home-page">
+      <header className="home-page__header">
+        <h1>首页</h1>
+        <span className="home-page__state">
+          <span className="dot dot--ok" /> 本地工作区
+        </span>
       </header>
 
-      <section className="capture">
+      <section className="capture" aria-label="快速笔记">
         <textarea
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
-            if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') void submit();
+            if (
+              !event.nativeEvent.isComposing &&
+              (event.metaKey || event.ctrlKey) &&
+              event.key === 'Enter'
+            ) {
+              event.preventDefault();
+              void submit();
+            }
           }}
-          placeholder="随手写点什么，⌘/Ctrl + Enter 存为笔记"
+          aria-label="快速笔记正文"
+          placeholder="快速笔记"
           rows={3}
         />
         <div className="capture__actions">
-          <span className="hint">会先存进「笔记」，之后可以放进任意空间</span>
+          <span className="hint">Ctrl / ⌘ + Enter</span>
           <button
             type="button"
             className="btn btn--primary"
             onClick={submit}
-            disabled={draft.trim() === ''}
+            disabled={draft.trim() === '' || capture.pending}
           >
-            存为笔记
+            {capture.pending ? '保存中…' : '存为笔记'}
           </button>
         </div>
+        {capture.error && (
+          <p role="alert" className="error">
+            保存失败，请重试。
+          </p>
+        )}
       </section>
 
       <section className="stat-row">
@@ -97,13 +94,6 @@ export function HomeView({ onNavigate }: { onNavigate: (route: Route) => void })
           <span className="stat__value">{stats.data?.feedItems ?? '—'}</span>
           <span className="stat__label">阅读条目</span>
         </button>
-        <div
-          className="stat stat--muted"
-          title="每次写入都会生成一条可同步的操作记录，本版本尚未连接远端"
-        >
-          <span className="stat__value">{stats.data?.ops ?? '—'}</span>
-          <span className="stat__label">本地操作</span>
-        </div>
       </section>
 
       <div className="columns">
@@ -115,12 +105,16 @@ export function HomeView({ onNavigate }: { onNavigate: (route: Route) => void })
             </button>
           </header>
           {recent.length === 0 ? (
-            <p className="empty">还没有笔记。上面写一行就能开始。</p>
+            <p className="empty">还没有笔记。</p>
           ) : (
             <ul className="note-list">
               {recent.map((entry) => (
                 <li key={entry.node.id}>
-                  <button type="button" className="note-row" onClick={() => onNavigate('notes')}>
+                  <button
+                    type="button"
+                    className="note-row"
+                    onClick={() => onNavigate('notes', entry.node.id)}
+                  >
                     <NoteIcon size={16} />
                     <span className="note-row__title">{entry.node.title || '未命名笔记'}</span>
                     <span className="note-row__meta">{relative(entry.note.updatedAt)}</span>
@@ -149,9 +143,7 @@ export function HomeView({ onNavigate }: { onNavigate: (route: Route) => void })
             ))}
           </ul>
           <div className="panel__footer">
-            <span className="hint">
-              AI {settings.data?.aiEnabled ? '已开启' : '已关闭'} · 不影响读写
-            </span>
+            <span className="hint">AI {settings.data?.aiEnabled ? '已开启' : '已关闭'}</span>
             <button type="button" className="link" onClick={() => onNavigate('ai')}>
               AI 设置 <ArrowIcon size={14} />
             </button>

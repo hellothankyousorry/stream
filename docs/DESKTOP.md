@@ -1,5 +1,7 @@
 # DESKTOP.md — 桌面外壳（Tauri 2）
 
+中文界面暂用「回流」。安装目录、应用标识、系统凭据服务名和既有数据路径沿用 Stream 的配置。
+
 > 面向：构建、发布或改这个桌面端的人。产品与同步语义在 `docs/PRODUCT.md` / `docs/SYNC.md`，
 > 威胁模型在 `docs/SECURITY.md`，界面在 `docs/WEB_SYNC.md`。
 
@@ -38,7 +40,7 @@ npm run desktop:build            # 正式构建（含 bundle）
 npm run desktop:package          # 构建 + 校验安装包（缺工具链时第 0 秒报错，见 §3.1）
 npm run desktop:package:check    # 只校验现有安装包，不编译
 npm run desktop:lifecycle        # 真装、真升级、真卸载、真重装（§3.9）
-npm run desktop:icons            # 从代码重新生成图标
+npm run desktop:icons --workspace @stream/desktop -- b1 # 从原稿重新生成试装图标
 ```
 
 产物：
@@ -49,6 +51,8 @@ apps/desktop/src-tauri/target/release/bundle/nsis/Stream_0.1.0_x64-setup.exe
 ```
 
 `beforeBuildCommand` 会先构建 `@stream/web`，`frontendDist` 指向 `apps/web/dist`。
+WP10-A1 的 B1/C1 试装图标原稿、复生成与实际包资源证据见 [WP10_A1_ICONS.md](WP10_A1_ICONS.md)。
+
 **一个 `dist/` 同时服务两种形态**：运行时靠 `__TAURI_INTERNALS__` 是否存在来选择平台实现。
 
 ### 2.3 GNU 工具链（没有 MSVC 时）
@@ -578,6 +582,8 @@ Windows 凭据管理器：
 没有 WAL，所以不存在「热日志需要回滚」的状态。代价是每次持久化都要写整库，
 这也是 ADR-0019 把原生驱动列为下一步的原因。`cargo test` 里有一条测试专门
 模拟「临时文件写了一半就崩」，断言旧库仍可读。
+
+WP9-A 共享的 TypeScript 恢复围栏会等待此前已发出的写入，并在替换数据库前保存恢复保护副本。真实 Windows 安装版的含附件备份、另存为、重启恢复及同步仍需隔离测试用户验收。本次普通用户环境未具备已确认的独立测试身份，系统钥匙串服务名 `stream.desktop` 与本机应用数据目录的隔离要求见 [WP9-A 验收](WP9_A_RELIABILITY.md)。
 
 ## 6. 单实例
 

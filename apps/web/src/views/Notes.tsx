@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { linksTo, noteExcerpt } from '@stream/core';
+import { extractNoteLinks, linksTo, noteExcerpt } from '@stream/core';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery } from '../lib/hooks';
 import type { Route } from '../lib/router';
@@ -10,6 +10,7 @@ import {
   LibraryIcon,
   PaperclipIcon,
   PlusIcon,
+  SearchIcon,
   TrashIcon,
   UploadIcon,
 } from '../components/icons';
@@ -18,6 +19,8 @@ import type { BlockEditorHandle } from '../notes/blocks/BlockEditor';
 import type { NoteCandidateView } from '../notes/blocks/BlockEditor';
 import { attachmentLink, isImageMime, prepareAttachment } from '../notes/attachments';
 import { emptyCanvasEnvelope } from '../canvas/document';
+import { NoteHistory } from '../notes/NoteHistory';
+import '../notes/notes-workspace.css';
 
 // Both surfaces pull in the editor stack (ProseMirror, lowlight, KaTeX). They are
 // loaded on demand so the rest of the app does not pay for them.
@@ -53,6 +56,11 @@ export function NotesView({
   const [selectedId, setSelectedId] = useState<string | null>(initialNodeId ?? null);
   const [title, setTitle] = useState('');
   const [mode, setMode] = useState<Mode>('edit');
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<'recent' | 'title'>('recent');
+  const [showList, setShowList] = useState(!initialNodeId);
+  const [focused, setFocused] = useState(false);
+  const [historyFor, setHistoryFor] = useState<string | null>(null);
   // Bumped after a save so the reading view picks up the saved Markdown without
   // making every keystroke a render.
   const [revision, setRevision] = useState(0);
@@ -70,13 +78,15 @@ export function NotesView({
    * text into another — a silent, destructive bug.
    */
   const pending = useRef<{ nodeId: string; patch: { title?: string; text?: string } } | null>(null);
+  const flushing = useRef<Promise<boolean> | null>(null);
 
   const create = useMutation((store) =>
     store.createNote({ title: t('common.untitled'), text: '' }),
   );
-  const save = useMutation((store, id: string, patch: { title?: string; text?: string }) =>
-    store.updateNote(id, patch),
-  );
+  const save = useMutation(async (store, id: string, patch: { title?: string; text?: string }) => {
+    await store.updateNote(id, patch);
+    return true;
+  });
   const remove = useMutation((store, id: string) => store.deleteNode(id));
   const createCanvas = useMutation((store) =>
     store.createCanvas({
@@ -142,15 +152,42 @@ export function NotesView({
    * can try again — text is never discarded because a write failed.
    */
   const flush = async () => {
-    const entry = pending.current;
-    if (!entry) return;
-    pending.current = null;
-    const result = await save(entry.nodeId, entry.patch);
-    if (result === undefined) {
-      pending.current = entry;
-      return;
+    if (flushing.current) {
+      if (!(await flushing.current)) return false;
     }
-    setRevision((value) => value + 1);
+    const entry = pending.current;
+    if (!entry) return true;
+    pending.current = null;
+    const request = (async () => {
+      const result = await save(entry.nodeId, entry.patch);
+      if (result === undefined) {
+        const newer = pending.current;
+        if (!newer || newer.nodeId === entry.nodeId) {
+          pending.current = { nodeId: entry.nodeId, patch: { ...entry.patch, ...newer?.patch } };
+        }
+        return false;
+      }
+      setRevision((value) => value + 1);
+      return true;
+    })();
+    flushing.current = request;
+    try {
+      return await request;
+    } finally {
+      if (flushing.current === request) flushing.current = null;
+    }
+  };
+
+  const onHistory = async () => {
+    if (!selectedId) return;
+    // Do not let an outstanding debounce overwrite the restored body later.
+    while (pending.current || flushing.current) {
+      if (!(await flush())) return;
+    }
+    if (loadedFor.current !== selectedId) return;
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = null;
+    setHistoryFor(selectedId);
   };
 
   const schedule = (patch: { title?: string; text?: string }) => {
@@ -168,7 +205,7 @@ export function NotesView({
   };
 
   const onCreate = async () => {
-    await flush();
+    if (!(await flush())) return;
     const result = await create();
     if (result) {
       loadedFor.current = result.node.id;
@@ -177,8 +214,20 @@ export function NotesView({
       setTitle(result.node.title);
       setRevision((value) => value + 1);
       setMode('edit');
+      setShowList(false);
+      setQuery('');
       if (onNavigate) onNavigate('notes', result.node.id);
     }
+  };
+
+  const openNote = async (nodeId: string, nextMode = mode) => {
+    if (!entries.some((entry) => entry.node.id === nodeId)) return;
+    while (pending.current || flushing.current) {
+      if (!(await flush())) return;
+    }
+    setMode(nextMode);
+    setSelectedId(nodeId);
+    setShowList(false);
   };
 
   const onDelete = async () => {
@@ -218,20 +267,22 @@ export function NotesView({
   };
 
   const onCreateCanvas = async (): Promise<string | null> => {
-    await flush();
+    if (!(await flush())) return null;
     const entry = await createCanvas();
     return entry?.node.id ?? null;
   };
 
   const onOpenCanvas = (nodeId: string) => {
-    void flush().then(() => onNavigate?.('canvas', nodeId));
+    void flush().then((saved) => {
+      if (saved) onNavigate?.('canvas', nodeId);
+    });
   };
 
   const onExport = async () => {
     if (!selectedEntry) return;
-    const body = `# ${selectedEntry.node.title}\n\n${textRef.current}\n`;
+    const body = `# ${title}\n\n${textRef.current}\n`;
     const platform = await resolvePlatform();
-    const name = `${selectedEntry.node.title.replace(/[\\/:*?"<>|]/g, '_') || t('common.untitled')}.md`;
+    const name = `${title.replace(/[\\/:*?"<>|]/g, '_') || t('common.untitled')}.md`;
     await platform.saveFile(new TextEncoder().encode(body), name, 'text/markdown');
   };
 
@@ -256,7 +307,7 @@ export function NotesView({
 
   const toggleMode = async () => {
     if (mode === 'edit') {
-      await flush();
+      if (!(await flush())) return;
       setRevision((value) => value + 1);
       setMode('read');
       return;
@@ -264,10 +315,23 @@ export function NotesView({
     setMode('edit');
   };
 
-  const list = entries.slice().sort((a, b) => (a.note.updatedAt < b.note.updatedAt ? 1 : -1));
+  const needle = query.trim().toLocaleLowerCase();
+  const list = entries
+    .filter(
+      (entry) =>
+        !needle || `${entry.node.title}\n${entry.note.text}`.toLocaleLowerCase().includes(needle),
+    )
+    .sort((a, b) =>
+      sort === 'title'
+        ? a.node.title.localeCompare(b.node.title)
+        : b.note.updatedAt - a.note.updatedAt,
+    );
+  const outgoing = useMemo(() => extractNoteLinks(textRef.current), [revision, selectedId]);
 
   return (
-    <div className="page page--split notes-page">
+    <div
+      className={`page page--split notes-page${showList ? ' notes-page--list-open' : ''}${focused ? ' notes-page--focused' : ''}`}
+    >
       <aside className="sidebar notes-sidebar">
         <header className="sidebar__header">
           <h1>{t('notes.title')}</h1>
@@ -281,18 +345,34 @@ export function NotesView({
             <PlusIcon />
           </button>
         </header>
-        <p className="hint sidebar__hint">{t('notes.listHint')}</p>
+        <div className="notes-search">
+          <SearchIcon size={16} />
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={t('notes.search')}
+            aria-label={t('notes.search')}
+          />
+        </div>
+        <div className="notes-list-controls">
+          <span>{t('notes.resultCount', { count: list.length })}</span>
+          <select
+            aria-label={t('notes.sort')}
+            value={sort}
+            onChange={(event) => setSort(event.target.value === 'title' ? 'title' : 'recent')}
+          >
+            <option value="recent">{t('notes.sortRecent')}</option>
+            <option value="title">{t('notes.sortTitle')}</option>
+          </select>
+        </div>
         <ul className="notes">
           {list.map((entry) => (
             <li key={entry.node.id}>
               <button
                 type="button"
                 className={`notes__item${selectedId === entry.node.id ? ' is-active' : ''}`}
-                onClick={() => {
-                  void flush();
-                  setMode('edit');
-                  setSelectedId(entry.node.id);
-                }}
+                aria-current={selectedId === entry.node.id ? 'true' : undefined}
+                onClick={() => void openNote(entry.node.id, 'edit')}
               >
                 <span className="notes__title">{entry.node.title || t('common.untitled')}</span>
                 <span className="notes__preview">
@@ -307,9 +387,20 @@ export function NotesView({
           ))}
         </ul>
         {entries.length === 0 && <p className="empty">{t('notes.emptyList')}</p>}
+        {entries.length > 0 && list.length === 0 && <p className="empty">{t('notes.noResults')}</p>}
       </aside>
 
       <section className={`note-surface note-surface--${mode}`}>
+        <div className="note-workspace-nav">
+          <button
+            type="button"
+            className="btn btn--ghost btn--small"
+            aria-expanded={showList}
+            onClick={() => setShowList((value) => !value)}
+          >
+            {t('notes.title')}
+          </button>
+        </div>
         {selectedId ? (
           <>
             <header className="note-head">
@@ -340,6 +431,14 @@ export function NotesView({
                 </p>
               </div>
               <div className="note-head__actions">
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--small note-focus-toggle"
+                  aria-pressed={focused}
+                  onClick={() => setFocused((value) => !value)}
+                >
+                  {t('notes.focusMode')}
+                </button>
                 {save.error && (
                   <button
                     type="button"
@@ -349,6 +448,14 @@ export function NotesView({
                     {t('common.retry')}
                   </button>
                 )}
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--small"
+                  onClick={() => void onHistory()}
+                  disabled={!selectedEntry || save.pending}
+                >
+                  {t('notes.history')}
+                </button>
                 <button
                   type="button"
                   className="btn btn--ghost btn--small"
@@ -421,37 +528,77 @@ export function NotesView({
               </div>
             </header>
 
-            {mode === 'edit' ? (
-              <Suspense fallback={<div className="note-prose note-prose--loading" />}>
-                <BlockEditor
-                  markdown={textRef.current}
-                  candidates={candidates}
-                  onChange={(markdown) => {
-                    textRef.current = markdown;
-                    schedule({ text: markdown });
-                  }}
-                  onOpenCanvas={onOpenCanvas}
-                  onCreateCanvas={onCreateCanvas}
-                  onPickImage={() => fileImageRef.current?.click()}
-                  onPickAttachment={() => fileAttachmentRef.current?.click()}
-                  handleRef={handleRef}
-                />
-              </Suspense>
-            ) : (
-              <Suspense fallback={<div className="note-prose note-prose--loading" />}>
-                <ReadingView
-                  key={revision}
-                  markdown={textRef.current}
-                  onOpenNote={(nodeId) => {
-                    void flush().then(() => setSelectedId(nodeId));
-                  }}
-                  onOpenCanvas={onOpenCanvas}
-                />
-              </Suspense>
+            {historyFor === selectedId && (
+              <NoteHistory
+                nodeId={historyFor}
+                onClose={() => setHistoryFor(null)}
+                onRestore={(markdown) => {
+                  textRef.current = markdown;
+                  setRevision((value) => value + 1);
+                  setHistoryFor(null);
+                }}
+              />
             )}
 
-            {(backlinks.length > 0 || (attachments.data?.length ?? 0) > 0) && (
+            {loadedFor.current === selectedId &&
+              (mode === 'edit' ? (
+                <Suspense fallback={<div className="note-prose note-prose--loading" />}>
+                  <BlockEditor
+                    key={selectedId}
+                    markdown={textRef.current}
+                    candidates={candidates}
+                    onChange={(markdown) => {
+                      textRef.current = markdown;
+                      schedule({ text: markdown });
+                    }}
+                    onOpenCanvas={onOpenCanvas}
+                    onOpenNote={(nodeId) => void openNote(nodeId)}
+                    onCreateCanvas={onCreateCanvas}
+                    onPickImage={() => fileImageRef.current?.click()}
+                    onPickAttachment={() => fileAttachmentRef.current?.click()}
+                    handleRef={handleRef}
+                  />
+                </Suspense>
+              ) : (
+                <Suspense fallback={<div className="note-prose note-prose--loading" />}>
+                  <ReadingView
+                    key={revision}
+                    markdown={textRef.current}
+                    onOpenNote={(nodeId) => void openNote(nodeId)}
+                    onOpenCanvas={onOpenCanvas}
+                  />
+                </Suspense>
+              ))}
+
+            {(outgoing.length > 0 ||
+              backlinks.length > 0 ||
+              (attachments.data?.length ?? 0) > 0) && (
               <div className="note-footer">
+                {outgoing.length > 0 && (
+                  <div className="note-footer__section">
+                    <h3>
+                      {t('notes.outgoing')} · {outgoing.length}
+                    </h3>
+                    <ul className="backlinks">
+                      {outgoing.map((hit) => {
+                        const target = entries.find((entry) => entry.node.id === hit.id);
+                        return (
+                          <li key={hit.id}>
+                            <button
+                              className="backlinks__item"
+                              type="button"
+                              disabled={!target}
+                              onClick={() => void openNote(hit.id)}
+                            >
+                              {target?.node.title || hit.label || t('common.untitled')}
+                              {!target && ` · ${t('notes.missingLink')}`}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                )}
                 {backlinks.length > 0 && (
                   <div className="note-footer__section">
                     <h3>{t('notes.backlinks')}</h3>
@@ -461,12 +608,12 @@ export function NotesView({
                           <button
                             type="button"
                             className="backlinks__item"
-                            onClick={() => {
-                              void flush();
-                              setSelectedId(entry.node.id);
-                            }}
+                            onClick={() => void openNote(entry.node.id)}
                           >
                             {entry.node.title || t('common.untitled')}
+                            <span className="backlinks__context">
+                              {noteExcerpt(entry.note.text)}
+                            </span>
                           </button>
                         </li>
                       ))}

@@ -23,10 +23,27 @@ import type { AppPlatform, AttachmentStore, DatabaseBackend } from './types';
 const database: DatabaseBackend = {
   describe: () => '浏览器存储（IndexedDB 快照）',
 
+  async acquire(onWaiting): Promise<() => void> {
+    if (!navigator.locks) {
+      throw new Error(
+        '当前浏览器环境无法保护本地数据库的独占写入，请使用支持 Web Locks 的安全环境。',
+      );
+    }
+    onWaiting(true);
+    return new Promise<() => void>((resolve, reject) => {
+      // Keep the lock until this document unloads or the database fails to open.
+      // Locking individual snapshot writes would still allow stale SQLite images.
+      void navigator.locks
+        .request('stream.database', { mode: 'exclusive' }, () => {
+          onWaiting(false);
+          return new Promise<void>((release) => resolve(release));
+        })
+        .catch(reject);
+    });
+  },
+
   async open(): Promise<SqlDriver> {
-    // A missing or unreadable snapshot is a first run, not a failure: there is
-    // nothing to recover and starting empty is the only useful behaviour.
-    const snapshot = await loadSnapshot().catch(() => null);
+    const snapshot = await loadSnapshot();
     return database.scratch(snapshot ?? undefined);
   },
 

@@ -68,6 +68,24 @@ describe('text tokens', () => {
     }
   }
 
+  for (const [theme, source] of [
+    ['light', LIGHT_CSS],
+    ['dark', DARK_CSS],
+  ] as const) {
+    it(`${theme}: rail labels and active controls have sufficient contrast`, () => {
+      expect(contrast(token('rail-ink', source), token('rail-bg', source))).toBeGreaterThanOrEqual(
+        4.5,
+      );
+      expect(
+        contrast(token('rail-ink-strong', source), token('rail-bg', source)),
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(token('accent-ink', source), token('accent', source))).toBeGreaterThanOrEqual(
+        4.5,
+      );
+      expect(worstContrast('accent', theme).ratio).toBeGreaterThanOrEqual(4.5);
+    });
+  }
+
   it('defines a ghost tier in both themes', () => {
     expect(token('ink-ghost', LIGHT_CSS)).toMatch(/^#[0-9a-f]{6}$/);
     expect(token('ink-ghost', DARK_CSS)).toMatch(/^#[0-9a-f]{6}$/);

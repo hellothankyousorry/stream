@@ -82,6 +82,10 @@ describe.each(FACTORIES)('note search on $name', ({ open }) => {
     await store.createNote({ title: 'Stream', text: 'Local-First Notes' });
     expect(await store.searchNotes('local-first')).toHaveLength(1);
     expect(await store.searchNotes('STREAM')).toHaveLength(1);
+    expect((await store.searchNotes('local-first'))[0]).toMatchObject({
+      title: 'Stream',
+      snippet: 'Local-First Notes',
+    });
   });
 
   it('follows an edit: the old text stops matching, the new one starts', async () => {

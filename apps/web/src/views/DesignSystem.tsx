@@ -53,7 +53,7 @@ export function DesignSystemView() {
     <div className="ds">
       <header className="ds__hero">
         <p className="eyebrow">Design System · v1</p>
-        <h1>Stream 设计系统</h1>
+        <h1>回流 设计系统</h1>
         <p className="lede">
           视觉语言与交互规范的单一事实来源。所有 token 在此展示；新增界面不得发明新的字号、
           颜色或间距。完整规范见 <code>docs/DESIGN_SYSTEM.md</code>。
