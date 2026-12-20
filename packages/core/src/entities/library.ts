@@ -346,3 +346,80 @@ export const fieldValueSchema = entityMetaSchema.extend({
 });
 
 export type FieldValue = z.infer<typeof fieldValueSchema>;
+
+export type ViewConfig = z.infer<typeof viewConfigSchema>;
+export type ViewFilter = z.infer<typeof viewFilterSchema>;
+export type FieldDefinitionInput = Omit<
+  z.input<typeof fieldDefinitionSchema>,
+  keyof z.infer<typeof entityMetaSchema>
+>;
+export type FieldValueInput = Omit<
+  z.input<typeof fieldValueSchema>,
+  keyof z.infer<typeof entityMetaSchema>
+>;
+export type TemplateInput = Omit<
+  z.input<typeof templateSchema>,
+  keyof z.infer<typeof entityMetaSchema>
+>;
+
+export function makeFieldDefinition(
+  input: FieldDefinitionInput,
+  ctx: FactoryContext = {},
+): FieldDefinition {
+  return fieldDefinitionSchema.parse({ ...metaFor(ctx), ...input });
+}
+
+export function fieldValueIdFor(nodeId: string, fieldId: string): string {
+  return deterministicId(`field-value:${nodeId}:${fieldId}`);
+}
+
+export function makeFieldValue(input: FieldValueInput, ctx: FactoryContext = {}): FieldValue {
+  return fieldValueSchema.parse({
+    ...metaFor({ ...ctx, id: fieldValueIdFor(input.nodeId, input.fieldId) }),
+    ...input,
+  });
+}
+
+export function makeTemplate(input: TemplateInput, ctx: FactoryContext = {}): Template {
+  return templateSchema.parse({ ...metaFor(ctx), ...input });
+}
+
+/** Template field ids identify source columns so copied views can remap references. */
+export const spaceTemplateDefinitionSchema = z.object({
+  version: z.literal(1),
+  view: viewConfigSchema,
+  fields: z.array(
+    fieldDefinitionSchema.pick({
+      id: true,
+      key: true,
+      label: true,
+      dataType: true,
+      options: true,
+      required: true,
+    }),
+  ),
+});
+
+export function isFieldValueValid(field: FieldDefinition, value: unknown): boolean {
+  switch (field.dataType) {
+    case 'text':
+      return typeof value === 'string';
+    case 'number':
+      return typeof value === 'number' && Number.isFinite(value);
+    case 'date':
+      return typeof value === 'string' && z.iso.date().safeParse(value).success;
+    case 'checkbox':
+      return typeof value === 'boolean';
+    case 'select':
+      return field.options.some((option) => option.id === value);
+    case 'multiSelect':
+      return (
+        Array.isArray(value) &&
+        value.every((id) => field.options.some((option) => option.id === id))
+      );
+    case 'url':
+      return typeof value === 'string' && z.url({ protocol: /^https?$/ }).safeParse(value).success;
+    case 'relation':
+      return typeof value === 'string' && idSchema.safeParse(value).success;
+  }
+}

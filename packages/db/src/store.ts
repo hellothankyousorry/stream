@@ -1,5 +1,20 @@
 import {
   countWords,
+  fieldValueIdFor,
+  fieldDefinitionSchema,
+  fieldValueSchema,
+  templateSchema,
+  spaceTemplateDefinitionSchema,
+  viewConfigSchema,
+  makeFieldDefinition,
+  makeFieldValue,
+  makeTemplate,
+  isFieldValueValid,
+  type FieldDefinition,
+  type FieldDefinitionInput,
+  type FieldValue,
+  type ViewConfig,
+  type Template,
   canvasIdFor,
   defaultSettings,
   makeCanvas,
@@ -265,6 +280,14 @@ export class SqlStore implements StreamStore, SyncStore {
       } ORDER BY order_key DESC LIMIT 1`,
       parentId === null ? [] : [parentId],
     );
+    const parent = parentId ? await this.getSpace(parentId) : null;
+    const templateId = parent?.container.inheritTemplate
+      ? parent.workspace.defaultTemplateId
+      : null;
+    const template = templateId
+      ? (await this.listTemplates()).find((item) => item.id === templateId)
+      : undefined;
+    const definition = spaceTemplateDefinitionSchema.safeParse(template?.definition);
     const space = makeSpace({
       name: input.name,
       description: input.description ?? '',
@@ -275,7 +298,41 @@ export class SqlStore implements StreamStore, SyncStore {
       workspace: {},
       view: {},
     });
-    this.commit(this.entityOps('space', space));
+    const fields: FieldDefinition[] = [];
+    if (definition.success && template) {
+      const remap = new Map<string, string>();
+      for (const source of definition.data.fields) {
+        const field = makeFieldDefinition(
+          {
+            spaceId: space.id,
+            key: source.key,
+            label: source.label,
+            dataType: source.dataType,
+            options: source.options,
+            required: source.required,
+          },
+          { now: this.now() },
+        );
+        fields.push(field);
+        remap.set(source.id, field.id);
+      }
+      const view = definition.data.view;
+      const fieldId = (id: string) => remap.get(id) ?? id;
+      space.view = {
+        ...view,
+        sorts: view.sorts.map((sort) => ({ ...sort, field: fieldId(sort.field) })),
+        filters: view.filters.map((filter) => ({ ...filter, field: fieldId(filter.field) })),
+        visibleFields: view.visibleFields.map(fieldId),
+        groupBy: view.groupBy ? fieldId(view.groupBy) : null,
+        cardField: view.cardField ? fieldId(view.cardField) : null,
+      };
+      space.templateId = template.id;
+      space.workspace.defaultTemplateId = template.id;
+    }
+    this.commit([
+      ...this.entityOps('space', space),
+      ...fields.flatMap((field) => this.entityOps('field_definition', field)),
+    ]);
     return space;
   }
 
@@ -283,6 +340,155 @@ export class SqlStore implements StreamStore, SyncStore {
     this.commit(this.factory.create('space', id, { name, updatedAt: this.now() }));
   }
 
+  async updateSpaceView(id: string, patch: Partial<ViewConfig>): Promise<void> {
+    const space = await this.getSpace(id);
+    if (!space) throw new Error('空间不存在');
+    const view = viewConfigSchema.parse({ ...space.view, ...patch });
+    this.commit(this.factory.create('space', id, { view, updatedAt: this.now() }));
+  }
+
+  async listFieldDefinitions(): Promise<FieldDefinition[]> {
+    return this.readMany(
+      'field_definition',
+      'SELECT f.* FROM field_definitions f LEFT JOIN spaces s ON f.space_id = s.id WHERE f.deleted_at IS NULL AND (f.space_id IS NULL OR (s.id IS NOT NULL AND s.deleted_at IS NULL)) ORDER BY f.created_at, f.id',
+      [],
+      fieldDefinitionSchema,
+    );
+  }
+
+  async createFieldDefinition(input: FieldDefinitionInput): Promise<FieldDefinition> {
+    if (input.spaceId && !(await this.getSpace(input.spaceId))) throw new Error('空间不存在');
+    const field = makeFieldDefinition(input, { now: this.now() });
+    if (
+      (field.dataType === 'select' || field.dataType === 'multiSelect') &&
+      (field.options.length === 0 ||
+        new Set(field.options.map((option) => option.id)).size !== field.options.length)
+    ) {
+      throw new Error('请提供有效且不重复的选项');
+    }
+    this.commit(this.entityOps('field_definition', field));
+    return field;
+  }
+
+  async deleteFieldDefinition(id: string): Promise<void> {
+    // Preserve values so a tombstone restoration can reveal them again.
+    this.commit([this.factory.delete('field_definition', id)]);
+  }
+
+  async listFieldValues(): Promise<FieldValue[]> {
+    const rows = this.readMany(
+      'field_value',
+      'SELECT v.* FROM field_values v JOIN field_definitions f ON f.id = v.field_id JOIN nodes n ON n.id = v.node_id LEFT JOIN spaces s ON s.id = f.space_id WHERE f.deleted_at IS NULL AND n.deleted_at IS NULL AND (f.space_id IS NULL OR (s.id IS NOT NULL AND s.deleted_at IS NULL)) ORDER BY v.id',
+      [],
+      fieldValueSchema,
+    );
+    const values = new Map<string, FieldValue>();
+    for (const row of rows) {
+      const id = fieldValueIdFor(row.nodeId, row.fieldId);
+      // Prefer the canonical pair id, including its tombstone. Retain old rows
+      // for interoperability with imported libraries, without reviving them.
+      if (!values.has(id) || row.id === id) values.set(id, row);
+    }
+    return [...values.values()].filter((row) => row.deletedAt === null);
+  }
+
+  private async requireFieldAccess(nodeId: string, fieldId: string): Promise<FieldDefinition> {
+    const field = (await this.listFieldDefinitions()).find((item) => item.id === fieldId);
+    if (!field || !(await this.getNode(nodeId))) throw new Error('属性或内容不存在');
+    if (
+      field.spaceId &&
+      !(await this.listSpacesOfNode(nodeId)).some((space) => space.id === field.spaceId)
+    )
+      throw new Error('内容未归属于该属性所在的空间');
+    return field;
+  }
+
+  async setFieldValue(nodeId: string, fieldId: string, value: unknown): Promise<void> {
+    const field = await this.requireFieldAccess(nodeId, fieldId);
+    if (!isFieldValueValid(field, value)) throw new Error('属性值与字段类型不匹配');
+    const id = fieldValueIdFor(nodeId, fieldId);
+    const row = this.readOne(
+      'field_value',
+      'SELECT * FROM field_values WHERE id = ?',
+      [id],
+      fieldValueSchema,
+    );
+    const current = row ?? makeFieldValue({ nodeId, fieldId, value }, { now: this.now() });
+    const ops = this.factory.create('field_value', id, {
+      nodeId,
+      fieldId,
+      value,
+      createdAt: current.createdAt,
+      updatedAt: this.now(),
+    });
+    if (row && row.deletedAt !== null) ops.push(this.factory.restore('field_value', id));
+    this.commit(ops);
+  }
+
+  async clearFieldValue(nodeId: string, fieldId: string): Promise<void> {
+    await this.requireFieldAccess(nodeId, fieldId);
+    const id = fieldValueIdFor(nodeId, fieldId);
+    const row = this.readOne(
+      'field_value',
+      'SELECT * FROM field_values WHERE id = ?',
+      [id],
+      fieldValueSchema,
+    );
+    if (row && row.deletedAt !== null) return;
+    const ops = row
+      ? []
+      : this.factory.create('field_value', id, {
+          nodeId,
+          fieldId,
+          value: null,
+          createdAt: this.now(),
+          updatedAt: this.now(),
+        });
+    ops.push(this.factory.delete('field_value', id));
+    this.commit(ops);
+  }
+
+  async listTemplates(): Promise<Template[]> {
+    return this.readMany(
+      'template',
+      'SELECT * FROM templates WHERE deleted_at IS NULL ORDER BY created_at, id',
+      [],
+      templateSchema,
+    );
+  }
+
+  async createSpaceTemplate(spaceId: string, name: string): Promise<Template> {
+    const space = await this.getSpace(spaceId);
+    if (!space) throw new Error('空间不存在');
+    const fields = (await this.listFieldDefinitions()).filter((field) => field.spaceId === spaceId);
+    const definition = spaceTemplateDefinitionSchema.parse({
+      version: 1,
+      view: space.view,
+      fields,
+    });
+    const template = makeTemplate({ name, appliesTo: 'space', definition }, { now: this.now() });
+    this.commit(this.entityOps('template', template));
+    return template;
+  }
+
+  async setDefaultSpaceTemplate(spaceId: string, templateId: string | null): Promise<void> {
+    const space = await this.getSpace(spaceId);
+    if (!space) throw new Error('空间不存在');
+    if (templateId) {
+      const template = (await this.listTemplates()).find((item) => item.id === templateId);
+      if (
+        template?.appliesTo !== 'space' ||
+        !spaceTemplateDefinitionSchema.safeParse(template.definition).success
+      )
+        throw new Error('模板不存在或格式不受支持');
+    }
+    this.commit(
+      this.factory.create('space', spaceId, {
+        workspace: { ...space.workspace, defaultTemplateId: templateId },
+        updatedAt: this.now(),
+      }),
+    );
+  }
   async moveSpace(id: string, newParentId: string | null): Promise<void> {
     // Cycle guard: the new parent must not be the space itself or any of its
     // descendants. Enforced here (not in the UI) so no entry point can build an

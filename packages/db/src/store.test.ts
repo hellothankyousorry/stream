@@ -194,6 +194,98 @@ describe.each(FACTORIES)('storage on $name', ({ open }) => {
     }
   });
 
+  it('persists typed properties, independent space views and inherited template structure', async () => {
+    await setup();
+    const space = await store.createSpace({ name: 'Database' });
+    const other = await store.createSpace({ name: 'Other' });
+    const { node } = await store.createNote({ spaceId: space.id });
+    await store.attachNodeToSpace(node.id, other.id);
+    const field = await store.createFieldDefinition({
+      spaceId: space.id,
+      key: 'rank',
+      label: 'Rank',
+      dataType: 'number',
+    });
+    const status = await store.createFieldDefinition({
+      spaceId: other.id,
+      key: 'status',
+      label: 'Status',
+      dataType: 'select',
+      options: [{ id: 'done', label: 'Done' }],
+    });
+    await expect(store.setFieldValue(node.id, field.id, 'wrong')).rejects.toThrow();
+    await expect(store.setFieldValue(node.id, status.id, 'missing')).rejects.toThrow();
+    await store.setFieldValue(node.id, field.id, 0);
+    await store.setFieldValue(node.id, status.id, 'done');
+    await store.updateSpaceView(space.id, {
+      mode: 'gallery',
+      sorts: [{ field: field.id, direction: 'desc' }],
+      filters: [{ field: field.id, operator: 'isSet' }],
+    });
+    expect((await store.getSpace(other.id))?.view.mode).toBe('list');
+    const template = await store.createSpaceTemplate(space.id, 'Review');
+    await store.setDefaultSpaceTemplate(space.id, template.id);
+    const child = await store.createSpace({ name: 'Child', parentId: space.id });
+    const childField = (await store.listFieldDefinitions()).find(
+      (item) => item.spaceId === child.id,
+    );
+    expect(childField?.id).not.toBe(field.id);
+    expect(child.view.sorts[0]?.field).toBe(childField?.id);
+    expect(child.view.filters[0]?.field).toBe(childField?.id);
+    expect(child.view.mode).toBe('gallery');
+    expect(await store.listFieldValues()).toHaveLength(2);
+    await store.detachNodeFromSpace(node.id, space.id);
+    await expect(store.setFieldValue(node.id, field.id, 6)).rejects.toThrow();
+    await store.attachNodeToSpace(node.id, space.id);
+    expect((await store.listFieldValues()).find((item) => item.fieldId === field.id)?.value).toBe(
+      0,
+    );
+    await store.clearFieldValue(node.id, field.id);
+    expect((await store.listFieldValues()).map((item) => item.value)).toEqual(['done']);
+    await store.setFieldValue(node.id, field.id, 8);
+    expect(await store.listFieldValues()).toHaveLength(2);
+    await store.deleteFieldDefinition(field.id);
+    expect((await store.listFieldValues()).map((item) => item.value)).toEqual(['done']);
+    await store.setDefaultSpaceTemplate(space.id, null);
+    expect((await store.createSpace({ name: 'Blank', parentId: space.id })).view.mode).toBe('list');
+  });
+
+  it('converges concurrent canonical values, tombstones and explicit restores under replay', async () => {
+    await setup();
+    const peer = SqlStore.open(await open(), { deviceId: 'device-b' });
+    try {
+      const space = await store.createSpace({ name: 'Properties' });
+      const { node } = await store.createNote({ spaceId: space.id });
+      const field = await store.createFieldDefinition({
+        spaceId: space.id,
+        key: 'flag',
+        label: 'Flag',
+        dataType: 'checkbox',
+      });
+      peer.applyRemote([...store.opsSince({})].reverse());
+      await store.setFieldValue(node.id, field.id, true);
+      await peer.setFieldValue(node.id, field.id, false);
+      const a = store.opsSince({});
+      const b = peer.opsSince({});
+      store.applyRemote([...b].reverse());
+      peer.applyRemote([...a].reverse());
+      store.applyRemote(b);
+      expect(await store.listFieldValues()).toEqual(await peer.listFieldValues());
+      expect(await store.listFieldValues()).toHaveLength(1);
+      await store.clearFieldValue(node.id, field.id);
+      await peer.setFieldValue(node.id, field.id, true);
+      store.applyRemote(peer.opsSince({}));
+      peer.applyRemote([...store.opsSince({})].reverse());
+      expect(await store.listFieldValues()).toEqual([]);
+      expect(await peer.listFieldValues()).toEqual([]);
+      await peer.setFieldValue(node.id, field.id, false);
+      store.applyRemote([...peer.opsSince({})].reverse());
+      expect(await store.listFieldValues()).toEqual(await peer.listFieldValues());
+      expect((await store.listFieldValues())[0]?.value).toBe(false);
+    } finally {
+      peer.close();
+    }
+  });
   it('creates, lists and deletes attachment metadata without touching bytes', async () => {
     await setup();
     const { node } = await store.createNote({ title: 'with attachments' });

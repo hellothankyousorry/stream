@@ -178,3 +178,7 @@ client                          peer / hub
 - `docs/SECURITY.md` — 威胁模型、密钥架构、已知缺口
 - `docs/SYNC_OPEN_SOURCE_REVIEW.md` — 同步相关依赖的选型审查
 - `docs/TESTING.md` — 测试分层、真实 vs 模拟、需求 → 测试映射
+
+## WP13-B 属性与视图收敛
+
+沿用既有 op 协议。Space.view 与 workspace 分别为 JSON LWW 字段，同一个配置字段内的并发编辑仍整体择胜。FieldValue 使用 deterministicId("field-value:" + nodeId + ":" + fieldId)，离线首次写同一属性归于同一实体，value 按 HLC LWW，其清空采用 __deleted，普通值写入不改删除标志。仅在明确对已知 tombstone 再次填写时产生 restore op。旧随机 ID 的值仍可读取，若 canonical 行已出现则优先该行（含 tombstone），避免旧值在清空后复活。不引入业务唯一索引或数据库迁移。

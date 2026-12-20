@@ -1,4 +1,12 @@
-import type { Node, NoteEntry, Relation } from '@stream/core';
+import type {
+  Node,
+  NoteEntry,
+  Relation,
+  FieldDefinition,
+  FieldValue,
+  ViewConfig,
+  ViewFilter,
+} from '@stream/core';
 import { extractNoteLinkIds, noteExcerpt } from '@stream/core';
 
 export type LibraryMode = 'list' | 'gallery' | 'graph';
@@ -89,4 +97,104 @@ export function relationships(
       add(relation.fromNodeId, true, relation.label || relation.kind);
   }
   return [...byId.values()];
+}
+
+/** Map one node's property values by stable field id. */
+export function indexProperties(rows: FieldValue[]): Map<string, Map<string, unknown>> {
+  const result = new Map<string, Map<string, unknown>>();
+  for (const row of rows) {
+    const values = result.get(row.nodeId) ?? new Map<string, unknown>();
+    values.set(row.fieldId, row.value);
+    result.set(row.nodeId, values);
+  }
+  return result;
+}
+
+const builtIns = new Set(['title', 'type', 'origin', 'createdAt', 'updatedAt']);
+
+function property(
+  node: Node,
+  field: string,
+  values: ReadonlyMap<string, unknown> | undefined,
+): unknown {
+  switch (field) {
+    case 'title':
+      return node.title;
+    case 'type':
+      return node.type;
+    case 'origin':
+      return node.origin;
+    case 'createdAt':
+      return node.createdAt;
+    case 'updatedAt':
+      return node.updatedAt;
+    default:
+      return values?.get(field);
+  }
+}
+
+function empty(value: unknown): boolean {
+  return (
+    value === null ||
+    value === undefined ||
+    value === '' ||
+    (Array.isArray(value) && value.length === 0)
+  );
+}
+
+function compare(a: unknown, b: unknown): number {
+  if (typeof a === 'number' && typeof b === 'number') return a - b;
+  if (typeof a === 'string' && typeof b === 'string') return a.localeCompare(b, 'zh-CN');
+  if (typeof a === 'boolean' && typeof b === 'boolean') return Number(a) - Number(b);
+  return 0;
+}
+
+function matches(value: unknown, filter: ViewFilter): boolean {
+  const target = filter.value;
+  switch (filter.operator) {
+    case 'isSet':
+      return !empty(value);
+    case 'isEmpty':
+      return empty(value);
+    case 'eq':
+      return !empty(value) && value === target;
+    case 'neq':
+      return !empty(value) && value !== target;
+    case 'contains':
+      return Array.isArray(value)
+        ? value.includes(target)
+        : typeof value === 'string' &&
+            typeof target === 'string' &&
+            value.toLocaleLowerCase().includes(target.toLocaleLowerCase());
+    case 'greaterThan':
+      return !empty(value) && compare(value, target) > 0;
+    case 'lessThan':
+      return !empty(value) && compare(value, target) < 0;
+  }
+}
+
+export function applySpaceView(
+  nodes: Node[],
+  view: ViewConfig,
+  fields: FieldDefinition[],
+  values: ReadonlyMap<string, ReadonlyMap<string, unknown>>,
+): Node[] {
+  const supported = new Set([...builtIns, ...fields.map((field) => field.id)]);
+  // A deleted or not-yet-synced definition cannot silently exclude all content.
+  const filters = view.filters.filter((filter) => supported.has(filter.field));
+  const sorts = view.sorts.filter((sort) => supported.has(sort.field));
+  return nodes
+    .filter((node) =>
+      filters.every((filter) => matches(property(node, filter.field, values.get(node.id)), filter)),
+    )
+    .sort((a, b) => {
+      for (const sort of sorts) {
+        const left = property(a, sort.field, values.get(a.id));
+        const right = property(b, sort.field, values.get(b.id));
+        if (empty(left) !== empty(right)) return empty(left) ? 1 : -1;
+        const difference = compare(left, right);
+        if (difference !== 0) return sort.direction === 'asc' ? difference : -difference;
+      }
+      return 0;
+    });
 }

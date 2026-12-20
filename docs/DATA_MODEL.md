@@ -215,3 +215,7 @@ Connector ──▶ Source
 从 Web 迁移到 Desktop 的正确做法是**同步**，不是拷文件：在桌面端用 passkey + 恢复短语接入同一账户，内容随第一次同步到达。这样设备身份与密钥生命周期都符合既有安全模型（`SECURITY.md` §7），不需要任何绕过 E2EE 的通道。
 
 两端共享 WP6-A2 的备份格式和恢复保护机制。恢复保护副本 `restore-guard`、待恢复标记 `restore-pending` 位于 IndexedDB 的 `snapshots`，为设备本地临时状态。成功恢复时保留原有 `ops.seq` 与 `hlc.last` 下限，同设备恢复沿用 `ops.clockFloor`；WP9-A 未增加实体、迁移或同步字段。Web 端只在 `main` 键确实不存在时将快照视为缺失，空字节、错误类型（包括已存储的 `undefined`）及读取失败均显式报错。
+
+## WP13-B 结构化属性与模板
+
+Space.view 已接入持久层，保存布局、排序和过滤；类型、来源及自定义字段的过滤作用于同一批 Membership 节点。搜索和含子空间开关仍为当前页面的临时条件。自定义值以确定性 (nodeId, fieldId) 身份写入现有 FieldValue 实体；字段定义归属 Space，值保留于节点，即使移出空间也可在重新归属后读取。字段删除和数值清空均使用 tombstone。空间默认模板保存在 workspace.defaultTemplateId，新建子空间时复制模板的字段结构并重映射 view 引用，模板不会复制内容或既有字段值。

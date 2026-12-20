@@ -488,3 +488,7 @@ WP6-A「竞品对标、能力盘点与重建方案」对下一批能力做了完
 ## WP11 Notes 能力复用
 
 继续复用已采用的 Tiptap、ProseMirror、Suggestion、NodeRange（MIT），用既有 schema 表示块，用官方事务完成整块移动和复制，用建议插件管理内链候选。新增交互没有新依赖、平台服务或领域格式；官方来源和定向实测见 [WP11_NOTES.md](WP11_NOTES.md)。
+
+## WP13-B 数据库视图及属性调研（2026-12-20）
+
+复核 [Notion 视图](https://www.notion.com/help/guides/using-database-views)、[Obsidian 属性](https://obsidian.md/help/properties) 及 [Obsidian 图谱](https://obsidian.md/help/plugins/graph)，沿用 WP6-B2 已有原型。视图/属性/模板是本地领域语义，复用既有 SQLite、Zod、op 字段级合并、原生表单控件，不引入新依赖或第二套数据库。全局图谱仍沿用 WP13 的候选结论。

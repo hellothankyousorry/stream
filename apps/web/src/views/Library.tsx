@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { Node, Space } from '@stream/core';
+import type { Node, Space, ViewConfig, ViewFilter } from '@stream/core';
 import { useMutation, useQuery } from '../lib/hooks';
 import type { Route } from '../lib/router';
 import { ArrowIcon, LibraryIcon, PlusIcon, SearchIcon, TrashIcon } from '../components/icons';
 import { emptyCanvasEnvelope } from '../canvas/document';
 import { NodeIcon, RelationExplorer, direction } from '../library/RelationExplorer';
 import {
+  applySpaceView,
+  indexProperties,
   filterNodes,
   nodeExcerpt,
   nodeTitle,
@@ -13,7 +15,7 @@ import {
   origins,
   relationships,
 } from '../library/model';
-import type { LibraryMode, SortMode } from '../library/model';
+import { DatabaseSettings, NodeProperties, PropertyChips } from '../library/DatabaseSettings';
 import '../library/library.css';
 
 interface TreeNode {
@@ -68,12 +70,14 @@ export function LibraryView({
   const [existingNodeId, setExistingNodeId] = useState('');
   const [relationTarget, setRelationTarget] = useState('');
   const [showRelationForm, setShowRelationForm] = useState(false);
-  const [viewOverrides, setViewOverrides] = useState<Record<string, LibraryMode>>({});
+
   const [includeChildren, setIncludeChildren] = useState(false);
   const [query, setQuery] = useState('');
-  const [type, setType] = useState<Node['type'] | ''>('');
-  const [origin, setOrigin] = useState<Node['origin'] | ''>('');
-  const [sort, setSort] = useState<SortMode>('membership');
+  const definitions = useQuery((store) => store.listFieldDefinitions());
+  const values = useQuery((store) => store.listFieldValues());
+  const templates = useQuery((store) => store.listTemplates());
+  const fields = definitions.data ?? [];
+  const propertyIndex = useMemo(() => indexProperties(values.data ?? []), [values.data]);
 
   const tree = useMemo(() => buildTree(spaces.data ?? []), [spaces.data]);
   const allSpaces = spaces.data ?? [];
@@ -82,9 +86,24 @@ export function LibraryView({
   const breadcrumb = activeSpaceId ? pathTo(allSpaces, activeSpaceId) : [];
   const childSpaces = allSpaces.filter((space) => space.parentId === activeSpaceId);
   const preferredMode = activeSpace?.view.mode;
-  const mode =
-    (activeSpaceId && viewOverrides[activeSpaceId]) ||
-    (preferredMode === 'gallery' || preferredMode === 'graph' ? preferredMode : 'list');
+  const mode = preferredMode === 'gallery' || preferredMode === 'graph' ? preferredMode : 'list';
+  const activeFields = fields.filter(
+    (field) => field.spaceId === activeSpaceId || field.spaceId === null,
+  );
+  const type = activeSpace?.view.filters.find(
+    (filter) => filter.field === 'type' && filter.operator === 'eq',
+  )?.value;
+  const origin = activeSpace?.view.filters.find(
+    (filter) => filter.field === 'origin' && filter.operator === 'eq',
+  )?.value;
+  const primarySort = activeSpace?.view.sorts[0];
+  const sort = !primarySort
+    ? 'membership'
+    : primarySort.field === 'updatedAt' && primarySort.direction === 'desc'
+      ? 'recent'
+      : primarySort.field === 'title' && primarySort.direction === 'asc'
+        ? 'title'
+        : `${primarySort.field}:${primarySort.direction}`;
 
   // The existing membership query is the source for every view. The broader scope
   // deduplicates by node id so a multiply placed item remains one item.
@@ -116,7 +135,10 @@ export function LibraryView({
     if (scope.has(group.spaceId)) for (const { node } of group.entries) scoped.set(node.id, node);
   }
   const noteIndex = new Map((notes.data ?? []).map((entry) => [entry.node.id, entry]));
-  const entries = filterNodes([...scoped.values()], noteIndex, query, type, origin, sort);
+  const matching = filterNodes([...scoped.values()], noteIndex, query, '', '', 'membership');
+  const entries = activeSpace
+    ? applySpaceView(matching, activeSpace.view, activeFields, propertyIndex)
+    : matching;
   const focusId = selectedNodeId;
   const details = useQuery(
     async (store) => {
@@ -146,6 +168,39 @@ export function LibraryView({
     (node) =>
       node.id !== focusId && !related.some((link) => link.nodeId === node.id && link.outgoing),
   );
+
+  const saveView = useMutation((store, id: string, patch: Partial<ViewConfig>) =>
+    store.updateSpaceView(id, patch),
+  );
+  const saveFilter = useMutation(
+    async (store, id: string, field: string, filter: ViewFilter | null) => {
+      const space = await store.getSpace(id);
+      if (!space) throw new Error('空间不存在');
+      const filters = space.view.filters.filter((item) => item.field !== field);
+      if (filter) filters.push(filter);
+      await store.updateSpaceView(id, { filters });
+    },
+  );
+  const setFilter = (field: string, filter: ViewFilter | null) =>
+    activeSpaceId ? saveFilter(activeSpaceId, field, filter) : Promise.resolve(undefined);
+  const changeSort = (value: string) => {
+    if (!activeSpaceId) return;
+    if (value === 'membership') {
+      void saveView(activeSpaceId, { sorts: [] });
+      return;
+    }
+    if (value === 'recent') {
+      void saveView(activeSpaceId, { sorts: [{ field: 'updatedAt', direction: 'desc' }] });
+      return;
+    }
+    if (value === 'title') {
+      void saveView(activeSpaceId, { sorts: [{ field: 'title', direction: 'asc' }] });
+      return;
+    }
+    const [field, direction] = value.split(':');
+    if (field && (direction === 'asc' || direction === 'desc'))
+      void saveView(activeSpaceId, { sorts: [{ field, direction }] });
+  };
 
   const createSpace = useMutation((store, name: string, parentId: string | null) =>
     store.createSpace({ name, parentId }),
@@ -177,6 +232,11 @@ export function LibraryView({
     notes.error ||
     content.error ||
     details.error ||
+    definitions.error ||
+    values.error ||
+    templates.error ||
+    saveView.error ||
+    saveFilter.error ||
     createSpace.error ||
     renameSpace.error ||
     moveSpace.error ||
@@ -374,9 +434,9 @@ export function LibraryView({
                 type="button"
                 key={view}
                 aria-pressed={mode === view}
+                disabled={saveView.pending || !activeSpaceId}
                 onClick={() => {
-                  if (activeSpaceId)
-                    setViewOverrides((previous) => ({ ...previous, [activeSpaceId]: view }));
+                  if (activeSpaceId) void saveView(activeSpaceId, { mode: view });
                 }}
               >
                 {view === 'list' ? '列表' : view === 'gallery' ? '卡片' : '图谱'}
@@ -395,8 +455,16 @@ export function LibraryView({
           <div className="library-filters">
             <select
               aria-label="类型筛选"
-              value={type}
-              onChange={(event) => setType(event.target.value as Node['type'] | '')}
+              value={typeof type === 'string' ? type : ''}
+              disabled={saveFilter.pending || !activeSpaceId}
+              onChange={(event) =>
+                void setFilter(
+                  'type',
+                  event.target.value
+                    ? { field: 'type', operator: 'eq', value: event.target.value }
+                    : null,
+                )
+              }
             >
               <option value="">全部类型</option>
               {Object.entries(nodeTypes).map(([id, label]) => (
@@ -407,8 +475,16 @@ export function LibraryView({
             </select>
             <select
               aria-label="来源筛选"
-              value={origin}
-              onChange={(event) => setOrigin(event.target.value as Node['origin'] | '')}
+              value={typeof origin === 'string' ? origin : ''}
+              disabled={saveFilter.pending || !activeSpaceId}
+              onChange={(event) =>
+                void setFilter(
+                  'origin',
+                  event.target.value
+                    ? { field: 'origin', operator: 'eq', value: event.target.value }
+                    : null,
+                )
+              }
             >
               <option value="">全部来源</option>
               {Object.entries(origins).map(([id, label]) => (
@@ -420,11 +496,22 @@ export function LibraryView({
             <select
               aria-label="排序"
               value={sort}
-              onChange={(event) => setSort(event.target.value as SortMode)}
+              disabled={saveView.pending || !activeSpaceId}
+              onChange={(event) => changeSort(event.target.value)}
             >
               <option value="membership">归属顺序</option>
               <option value="recent">最近更新</option>
               <option value="title">标题</option>
+              <option value="title:desc">标题（降序）</option>
+              <option value="updatedAt:asc">最早更新</option>
+              {activeFields.flatMap((field) => [
+                <option key={field.id + ':asc'} value={field.id + ':asc'}>
+                  {field.label}（升序）
+                </option>,
+                <option key={field.id + ':desc'} value={field.id + ':desc'}>
+                  {field.label}（降序）
+                </option>,
+              ])}
             </select>
             <label>
               <input
@@ -436,6 +523,16 @@ export function LibraryView({
             </label>
           </div>
         </div>
+        {activeSpace && (
+          <DatabaseSettings
+            key={activeSpace.id}
+            space={activeSpace}
+            fields={activeFields}
+            templates={templates.data ?? []}
+            nodes={index}
+            onFilter={setFilter}
+          />
+        )}
         {activeSpaceId && (
           <details className="library-add-existing">
             <summary>加入已有内容</summary>
@@ -529,6 +626,11 @@ export function LibraryView({
                         <small>{nodeExcerpt(node, noteIndex.get(node.id))}</small>
                       )}
                     </span>
+                    <PropertyChips
+                      fields={activeFields}
+                      values={propertyIndex.get(node.id)}
+                      nodes={index}
+                    />
                     <span className="library-node__meta">
                       {nodeTypes[node.type]} · {origins[node.origin]}
                     </span>
@@ -602,6 +704,13 @@ export function LibraryView({
             {nodeExcerpt(selected, noteIndex.get(selected.id)) && (
               <p className="library-preview">{nodeExcerpt(selected, noteIndex.get(selected.id))}</p>
             )}
+            <NodeProperties
+              node={selected}
+              fields={fields}
+              spaces={nodeSpaces}
+              values={propertyIndex.get(selected.id)}
+              nodes={index}
+            />
             <h3 className="inspector__section">
               所在空间 <span>{nodeSpaces.length}</span>
             </h3>

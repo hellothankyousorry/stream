@@ -121,6 +121,53 @@ describe('Library: spaces, memberships and relations sync across devices', () =>
     expect(phoneSpaces.map((s) => s.name).sort()).toEqual(['A', 'B']);
   });
 
+  it('syncs database views, templates and concurrent typed properties over encrypted HTTP', async () => {
+    const space = await laptop.store.createSpace({ name: 'Research database' });
+    const other = await laptop.store.createSpace({ name: 'Reading database' });
+    const { node } = await laptop.store.createNote({ spaceId: space.id });
+    await laptop.store.attachNodeToSpace(node.id, other.id);
+    const field = await laptop.store.createFieldDefinition({
+      spaceId: space.id,
+      key: 'rank',
+      label: 'Rank',
+      dataType: 'number',
+    });
+    const status = await laptop.store.createFieldDefinition({
+      spaceId: other.id,
+      key: 'done',
+      label: 'Done',
+      dataType: 'checkbox',
+    });
+    await laptop.store.updateSpaceView(space.id, {
+      mode: 'gallery',
+      sorts: [{ field: field.id, direction: 'desc' }],
+    });
+    const template = await laptop.store.createSpaceTemplate(space.id, 'Research template');
+    await laptop.store.setDefaultSpaceTemplate(space.id, template.id);
+    await syncAll([laptop, phone]);
+    await laptop.store.setFieldValue(node.id, field.id, 5);
+    await phone.store.setFieldValue(node.id, field.id, 2);
+    await phone.store.setFieldValue(node.id, status.id, false);
+    const child = await phone.store.createSpace({ name: 'Topic', parentId: space.id });
+    await syncAll([phone, laptop]);
+    expect(await laptop.store.listFieldValues()).toEqual(await phone.store.listFieldValues());
+    expect(
+      (await phone.store.listFieldValues()).filter((value) => value.nodeId === node.id),
+    ).toHaveLength(2);
+    expect((await laptop.store.getSpace(child.id))?.view).toEqual(child.view);
+    expect(
+      (await laptop.store.listFieldDefinitions()).find((item) => item.spaceId === child.id)?.id,
+    ).toBe(child.view.sorts[0]?.field);
+    expect((await phone.store.getSpace(space.id))?.workspace.defaultTemplateId).toBe(template.id);
+    await laptop.store.clearFieldValue(node.id, field.id);
+    await syncAll([laptop, phone]);
+    expect(
+      (await phone.store.listFieldValues()).filter((value) => value.fieldId === field.id),
+    ).toEqual([]);
+    expect(
+      (await phone.store.listFieldValues()).find((value) => value.fieldId === status.id)?.value,
+    ).toBe(false);
+  });
   it('moves a space across devices and rejects cycles on any device', async () => {
     const root = await laptop.store.createSpace({ name: 'root' });
     const child = await laptop.store.createSpace({ name: 'child', parentId: root.id });

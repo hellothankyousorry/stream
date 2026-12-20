@@ -5,6 +5,11 @@ import type {
   Capture,
   Connector,
   FeedItem,
+  FieldDefinition,
+  FieldDefinitionInput,
+  FieldValue,
+  Template,
+  ViewConfig,
   Membership,
   Node,
   Note,
@@ -118,6 +123,16 @@ export interface StreamStore {
   getSpace(id: string): Promise<Space | null>;
   createSpace(input: CreateSpaceInput): Promise<Space>;
   renameSpace(id: string, name: string): Promise<void>;
+  updateSpaceView(id: string, patch: Partial<ViewConfig>): Promise<void>;
+  listFieldDefinitions(): Promise<FieldDefinition[]>;
+  createFieldDefinition(input: FieldDefinitionInput): Promise<FieldDefinition>;
+  deleteFieldDefinition(id: string): Promise<void>;
+  listFieldValues(): Promise<FieldValue[]>;
+  setFieldValue(nodeId: string, fieldId: string, value: unknown): Promise<void>;
+  clearFieldValue(nodeId: string, fieldId: string): Promise<void>;
+  listTemplates(): Promise<Template[]>;
+  createSpaceTemplate(spaceId: string, name: string): Promise<Template>;
+  setDefaultSpaceTemplate(spaceId: string, templateId: string | null): Promise<void>;
   /**
    * Re-parents a space. Rejects the move (throws) when the target is the space
    * itself or one of its descendants — the cycle guard lives here, not in the

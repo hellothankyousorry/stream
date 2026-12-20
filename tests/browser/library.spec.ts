@@ -135,3 +135,49 @@ test('creates a first-class whiteboard in the current space and opens it again',
   await page.getByRole('button', { name: '编辑白板' }).click();
   await expect(page.locator('.excalidraw__canvas').first()).toBeVisible();
 });
+
+test('persists database properties, saved views and child templates across reloads', async ({
+  page,
+}) => {
+  await openLibrary(page);
+  await page.getByTestId('new-space-input').fill('研究库');
+  await page.getByTestId('new-space-submit').click();
+  await page.getByTestId('space-item').filter({ hasText: '研究库' }).click();
+  await page.getByText('数据库设置', { exact: false }).click();
+  await page.getByLabel('属性名称').fill('评分');
+  await page.getByLabel('字段类型').selectOption('number');
+  await page.getByRole('button', { name: '添加属性' }).click();
+  await expect(page.getByRole('button', { name: '移除属性 评分' })).toBeVisible();
+  await page.getByTestId('new-note').click();
+  await page.getByRole('button', { name: '编辑属性 评分' }).click();
+  await page.getByRole('spinbutton', { name: '评分' }).fill('0');
+  await page.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(page.locator('.library-property-chips')).toContainText('评分 · 0');
+  await page.getByRole('button', { name: '卡片', exact: true }).click();
+  await expect(page.locator('.library-gallery')).toBeVisible();
+  await page.getByLabel('排序').selectOption({ label: '评分（降序）' });
+  await page.getByLabel('筛选属性').selectOption({ label: '评分' });
+  await page.getByRole('button', { name: '保存条件' }).click();
+  await expect(page.getByRole('button', { name: '移除条件 评分' })).toBeVisible();
+  await page.getByLabel('模板名称').fill('论文模板');
+  await page.getByRole('button', { name: '保存模板' }).click();
+  await page.getByLabel('默认模板').selectOption({ label: '论文模板' });
+  await page.getByTestId('new-space-input').fill('论文专题');
+  await page.getByTestId('new-space-submit').click();
+  await page.getByTestId('space-item').filter({ hasText: '论文专题' }).click();
+  await expect(page.getByRole('button', { name: '卡片', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.getByLabel('排序')).toHaveValue(/:desc$/);
+  await page.reload();
+  await page.getByTestId('space-item').filter({ hasText: '研究库' }).click();
+  await expect(page.getByRole('button', { name: '卡片', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.locator('.library-property-chips')).toContainText('评分 · 0');
+  await page.getByTestId('node-row').click();
+  await expect(page.getByRole('button', { name: '编辑属性 评分' })).toHaveText('0');
+  await page.screenshot({ path: test.info().outputPath('database-view.png') });
+});
