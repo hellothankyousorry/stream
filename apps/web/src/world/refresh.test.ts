@@ -100,6 +100,71 @@ describe('refreshSource', () => {
 });
 
 describe('addSourceByFetch', () => {
+  it('discovers a relative feed and refreshes the canonical address without duplicating it', async () => {
+    const { store } = setup();
+    const seen: string[] = [];
+    const fetcher = makeFetcher((url) => {
+      seen.push(url);
+      return {
+        body: url.endsWith('/blog')
+          ? '<link rel=alternate type=application/rss+xml href="/feed">'
+          : rssBody(),
+        status: 200,
+        finalUrl: url,
+        etag: null,
+        lastModified: null,
+      };
+    });
+    const source = await addSourceByFetch(store, fetcher, { url: 'https://example.com/blog' });
+    expect(source.canonicalUrl).toBe('https://example.com/feed');
+    await refreshSource(store, fetcher, source);
+    const direct = await addSourceByFetch(store, fetcher, { url: 'https://example.com/feed' });
+    expect(direct.id).toBe(source.id);
+    expect(seen).toEqual([
+      'https://example.com/blog',
+      'https://example.com/feed',
+      'https://example.com/feed',
+      'https://example.com/feed',
+    ]);
+    expect(await store.listSources()).toHaveLength(1);
+    expect(await store.listFeedItems()).toHaveLength(2);
+  });
+
+  it('reports an HTTP rejection separately from a page without a feed', async () => {
+    const { store } = setup();
+    for (const status of [403, 412, 429, 503]) {
+      const fetcher = makeFetcher(() => ({
+        body: rssBody(),
+        status,
+        finalUrl: null,
+        etag: null,
+        lastModified: null,
+      }));
+      const result = addSourceByFetch(store, fetcher, { url: 'https://example.com/rss' });
+      await expect(result).rejects.toMatchObject({ reason: 'http' });
+      await expect(result).rejects.toThrow(`HTTP ${status}`);
+    }
+    expect(await store.listSources()).toHaveLength(0);
+  });
+
+  it('rejects a discovered private target without requesting it', async () => {
+    const { store } = setup();
+    const seen: string[] = [];
+    const fetcher = makeFetcher((url) => {
+      seen.push(url);
+      return {
+        body: '<link rel=alternate type=application/rss+xml href="http://127.0.0.1/rss">',
+        status: 200,
+        finalUrl: url,
+        etag: null,
+        lastModified: null,
+      };
+    });
+    await expect(
+      addSourceByFetch(store, fetcher, { url: 'https://example.com/blog' }),
+    ).rejects.toMatchObject({ reason: 'not-feed' });
+    expect(seen).toEqual(['https://example.com/blog']);
+  });
   it('fetches before creating, so a dead URL never becomes a source', async () => {
     const { store } = setup();
     const fetcher = makeFetcher(() => {

@@ -99,6 +99,23 @@ describe('database over ipc', () => {
   });
 });
 
+describe('feed over ipc', () => {
+  it('decodes UTF-8 feed bytes, including Chinese characters', async () => {
+    const xml = '<rss><channel><title>中文订阅</title></channel></rss>';
+    invoke.mockResolvedValueOnce({
+      body: Buffer.from(xml).toString('base64'),
+      status: 200,
+      final_url: 'https://example.com/rss',
+      etag: null,
+      last_modified: null,
+      content_type: 'application/rss+xml; charset=utf-8',
+    });
+    const feed = await platform.feedFetcher.fetch('https://example.com/rss');
+    expect(feed.body).toBe(xml);
+    expect(invoke).toHaveBeenCalledWith('fetch_feed', { url: 'https://example.com/rss' });
+  });
+});
+
 describe('keychain over ipc', () => {
   it('uses the command names and the `name`/`secret` arguments', async () => {
     const vault = await platform.createVault();

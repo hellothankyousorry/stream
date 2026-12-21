@@ -46,6 +46,7 @@ export function checkFeedUrl(raw: string): UrlCheck {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     return { ok: false, reason: 'invalid-url' };
   }
+  if (url.username || url.password) return { ok: false, reason: 'invalid-url' };
   const host = url.hostname.toLowerCase();
   // `URL.hostname` keeps the brackets around IPv6 literals; strip them so the
   // address checks below match.
@@ -54,6 +55,29 @@ export function checkFeedUrl(raw: string): UrlCheck {
     return { ok: false, reason: 'blocked-url' };
   }
   return { ok: true };
+}
+
+/** Browser TextDecoder supports the legacy encodings common in XML feeds. */
+export function decodeFeedBytes(bytes: Uint8Array, contentType?: string | null): string {
+  const prefix = new TextDecoder().decode(bytes.subarray(0, 256));
+  const bom =
+    bytes[0] === 0xff && bytes[1] === 0xfe
+      ? 'utf-16le'
+      : bytes[0] === 0xfe && bytes[1] === 0xff
+        ? 'utf-16be'
+        : bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf
+          ? 'utf-8'
+          : null;
+  const charset =
+    bom ||
+    /charset\s*=\s*["']?([^\s;"']+)/i.exec(contentType ?? '')?.[1] ||
+    /<\?xml[^>]*encoding\s*=\s*["']([^"']+)["']/i.exec(prefix)?.[1] ||
+    'utf-8';
+  try {
+    return new TextDecoder(charset).decode(bytes);
+  } catch {
+    throw new FeedFetchError('订阅使用了不受支持的字符编码', 'not-feed');
+  }
 }
 
 /**
@@ -77,14 +101,57 @@ export const webFeedFetcher: FeedFetcher = {
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), FEED_TIMEOUT_MS);
-    let response: Response;
     try {
-      response = await fetch(rawUrl, {
+      const response = await fetch(rawUrl, {
         redirect: 'follow',
         signal: controller.signal,
+        credentials: 'omit',
       });
+      if (response.type === 'opaque') {
+        throw new FeedFetchError('源站不允许浏览器跨域读取，请使用桌面版。', 'cors');
+      }
+      if (response.url && !checkFeedUrl(response.url).ok) {
+        throw new FeedFetchError('重定向目标不允许抓取', 'blocked-url');
+      }
+      const contentLength = Number(response.headers.get('content-length'));
+      if (contentLength > FEED_SIZE_LIMIT)
+        throw new FeedFetchError('响应超过大小上限', 'too-large');
+      const reader = response.body?.getReader();
+      const chunks: Uint8Array[] = [];
+      let size = 0;
+      if (reader) {
+        try {
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            size += value.byteLength;
+            if (size > FEED_SIZE_LIMIT) {
+              await reader.cancel();
+              throw new FeedFetchError('响应超过大小上限', 'too-large');
+            }
+            chunks.push(value);
+          }
+        } finally {
+          reader.releaseLock();
+        }
+      }
+      const bytes = new Uint8Array(size);
+      let offset = 0;
+      for (const chunk of chunks) {
+        bytes.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      const lastModifiedHeader = response.headers.get('last-modified');
+      const lastModified = lastModifiedHeader ? Date.parse(lastModifiedHeader) : null;
+      return {
+        body: decodeFeedBytes(bytes, response.headers.get('content-type')),
+        status: response.status,
+        finalUrl: response.url || rawUrl,
+        etag: response.headers.get('etag'),
+        lastModified: Number.isNaN(lastModified) ? null : lastModified,
+      };
     } catch (error) {
-      clearTimeout(timer);
+      if (error instanceof FeedFetchError) throw error;
       if (error instanceof DOMException && error.name === 'AbortError') {
         throw new FeedFetchError('抓取超时', 'timeout');
       }
@@ -92,33 +159,8 @@ export const webFeedFetcher: FeedFetcher = {
         '无法访问该地址：可能是网络问题，或源站不允许浏览器直接读取（跨域限制）',
         'network',
       );
+    } finally {
+      clearTimeout(timer);
     }
-    clearTimeout(timer);
-
-    // A CORS rejection surfaces as an opaque response with type 'opaque' or a
-    // failed read; treat both as the honest "browser cannot read this source".
-    if (response.type === 'opaque') {
-      throw new FeedFetchError(
-        '该源不允许浏览器直接读取（跨域限制）。桌面版可抓取，Web 版请换一个允许 CORS 的源。',
-        'cors',
-      );
-    }
-
-    const etag = response.headers.get('etag');
-    const lastModifiedHeader = response.headers.get('last-modified');
-    const lastModified = lastModifiedHeader ? Date.parse(lastModifiedHeader) : null;
-
-    const body = await response.text();
-    if (body.length > FEED_SIZE_LIMIT) {
-      throw new FeedFetchError('响应超过大小上限，已停止读取', 'too-large');
-    }
-
-    return {
-      body,
-      status: response.status,
-      finalUrl: response.url || rawUrl,
-      etag,
-      lastModified: Number.isNaN(lastModified) ? null : lastModified,
-    };
   },
 };

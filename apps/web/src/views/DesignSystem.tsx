@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ArrowIcon, PlusIcon, TrashIcon } from '../components/icons';
 
 /**
@@ -28,15 +29,16 @@ function Section({ title, lead, children }: { title: string; lead?: string; chil
 }
 
 export function DesignSystemView() {
+  const { t } = useTranslation();
   const typeScale = [
-    ['--text-xs', 'var(--text-xs)', '标签 · 元信息'],
-    ['--text-sm', 'var(--text-sm)', '辅助说明 · 链接'],
-    ['--text-base', 'var(--text-base)', '列表正文'],
-    ['--text-md', 'var(--text-md)', '强调段落'],
-    ['--text-lg', 'var(--text-lg)', '区块标题'],
-    ['--text-xl', 'var(--text-xl)', '页面小标题'],
-    ['--text-2xl', 'var(--text-2xl)', '页面标题'],
-    ['--text-display', 'var(--text-display)', '大标题'],
+    ['--text-xs', 'var(--text-xs)', t('design.tagMeta')],
+    ['--text-sm', 'var(--text-sm)', t('design.hintLink')],
+    ['--text-base', 'var(--text-base)', t('design.listBody')],
+    ['--text-md', 'var(--text-md)', t('design.emphasis')],
+    ['--text-lg', 'var(--text-lg)', t('design.sectionTitle')],
+    ['--text-xl', 'var(--text-xl)', t('design.smallTitle')],
+    ['--text-2xl', 'var(--text-2xl)', t('design.pageTitle')],
+    ['--text-display', 'var(--text-display)', t('design.display')],
   ] as const;
 
   const spacing = [
@@ -53,24 +55,24 @@ export function DesignSystemView() {
     <div className="ds">
       <header className="ds__hero">
         <p className="eyebrow">Design System · v1</p>
-        <h1>回流 设计系统</h1>
+        <h1>{t('design.title')}</h1>
         <p className="lede">
-          视觉语言与交互规范的单一事实来源。所有 token 在此展示；新增界面不得发明新的字号、
-          颜色或间距。完整规范见 <code>docs/DESIGN_SYSTEM.md</code>。
+          {t('design.intro')}
+          <code>docs/DESIGN_SYSTEM.md</code>
         </p>
       </header>
 
-      <Section title="设计原则" lead="内容是主角，工具让位。编辑式排版，语义色，留白胜于分割线。">
+      <Section title={t('design.principles')} lead={t('design.principlesLead')}>
         <ul className="ds-principles">
-          <li>内容是主角，界面是「读与写」的容器。</li>
-          <li>编辑式排版气质：正文衬线、大行高、窄阅读栏。</li>
-          <li>语义色优先，绝不硬编码色值。</li>
-          <li>留白胜于分割线，不做卡片海洋。</li>
-          <li>允许大胆，但保持可读；动画克制。</li>
+          <li>{t('design.content')}</li>
+          <li>{t('design.editorial')}</li>
+          <li>{t('design.semantic')}</li>
+          <li>{t('design.whiteSpace')}</li>
+          <li>{t('design.bold')}</li>
         </ul>
       </Section>
 
-      <Section title="色彩 · 语义色" lead="所有颜色成对（亮/暗），通过 prefers-color-scheme 切换。">
+      <Section title={t('design.color')} lead={t('design.colorLead')}>
         <div className="ds-swatches">
           <Swatch name="--bg" value="var(--bg)" />
           <Swatch name="--bg-raised" value="var(--bg-raised)" />
@@ -87,25 +89,21 @@ export function DesignSystemView() {
         </div>
       </Section>
 
-      <Section title="字体" lead="三套字体，各有职责。">
+      <Section title={t('design.font')} lead={t('design.fontLead')}>
         <div className="ds-type">
-          <p className="ds-type__sans">
-            界面字体 — Inter / PingFang SC — 工具界面、列表、控件从这里读。
-          </p>
-          <p className="ds-type__serif">
-            衬线正文 — Songti SC / Iowan Old Style — 长文阅读，行高 1.78。
-          </p>
-          <p className="ds-type__mono">等宽 — 代码 · id · 时间戳 0xDEADBEEF</p>
+          <p className="ds-type__sans">{t('design.sans')}</p>
+          <p className="ds-type__serif">{t('design.serif')}</p>
+          <p className="ds-type__mono">{t('design.mono')}</p>
         </div>
       </Section>
 
-      <Section title="排版 scale" lead="可执行载体：--text-* token，替代散落的裸字号。">
+      <Section title={t('design.typeScale')} lead={t('design.typeLead')}>
         <div className="ds-scale">
           {typeScale.map(([token, css, usage]) => (
             <div className="ds-scale__row" key={token}>
               <span className="ds-scale__token">{token}</span>
               <span className="ds-scale__sample" style={{ fontSize: css }}>
-                先字而后行
+                {t('design.sample')}
               </span>
               <span className="ds-scale__usage">{usage}</span>
             </div>
@@ -113,7 +111,7 @@ export function DesignSystemView() {
         </div>
       </Section>
 
-      <Section title="间距 scale" lead="4px 基准。">
+      <Section title={t('design.spacing')} lead={t('design.spacingLead')}>
         <div className="ds-spacing">
           {spacing.map(([token, px]) => (
             <div className="ds-spacing__row" key={token}>
@@ -125,50 +123,56 @@ export function DesignSystemView() {
         </div>
       </Section>
 
-      <Section title="按钮" lead="pill 圆角；primary 实心强调，ghost 描边次要。">
+      <Section title={t('design.buttons')} lead={t('design.buttonsLead')}>
         <div className="ds-row">
           <button type="button" className="btn btn--primary">
-            <PlusIcon size={15} /> 新建笔记
+            <PlusIcon size={15} />
+            {t('design.newNote')}
           </button>
           <button type="button" className="btn btn--ghost">
-            删除空间
+            {t('design.deleteSpace')}
           </button>
           <button type="button" className="btn btn--ghost" disabled>
-            已禁用
+            {t('design.disabled')}
           </button>
           <button type="button" className="btn btn--primary" disabled>
-            主操作禁用
+            {t('design.primaryDisabled')}
           </button>
-          <button type="button" className="icon-btn" aria-label="删除">
+          <button type="button" className="icon-btn" aria-label={t('design.delete')}>
             <TrashIcon size={16} />
           </button>
           <button type="button" className="link">
-            全部 <ArrowIcon size={13} />
+            {t('design.all')}
+            <ArrowIcon size={13} />
           </button>
         </div>
       </Section>
 
-      <Section title="输入与选择" lead="1px 描边，focus 收边框，无外发光。">
+      <Section title={t('design.inputs')} lead={t('design.inputsLead')}>
         <div className="ds-row ds-row--wrap">
-          <input className="ds-input" placeholder="粘贴地址或输入标题…" aria-label="示例输入" />
-          <select className="ds-select" aria-label="示例选择">
-            <option>列表视图</option>
-            <option>看板视图</option>
+          <input
+            className="ds-input"
+            placeholder={t('design.placeholder')}
+            aria-label={t('design.inputExample')}
+          />
+          <select className="ds-select" aria-label={t('design.selectExample')}>
+            <option>{t('design.list')}</option>
+            <option>{t('design.board')}</option>
           </select>
-          <div className="chip">标签 chip</div>
+          <div className="chip">{t('design.chip')}</div>
           <div className="badge">3</div>
-          <div className="badge badge--ok">已开启</div>
+          <div className="badge badge--ok">{t('design.on')}</div>
         </div>
       </Section>
 
-      <Section title="状态" lead="每个可交互组件都覆盖 hover / focus / disabled / empty / error。">
+      <Section title={t('design.states')} lead={t('design.statesLead')}>
         <div className="ds-states">
-          <div className="empty">空状态：这里还没有内容，写一行就能开始。</div>
-          <p className="error">错误：无法保存，请检查后重试。</p>
-          <div className="notice">提示：改动写在这台设备上，不需要网络。</div>
+          <div className="empty">{t('design.empty')}</div>
+          <p className="error">{t('design.error')}</p>
+          <div className="notice">{t('design.notice')}</div>
           <div className="callout callout--ok">
             <span>✓</span>
-            <span>操作已完成，改动已持久化。</span>
+            <span>{t('design.done')}</span>
           </div>
         </div>
       </Section>

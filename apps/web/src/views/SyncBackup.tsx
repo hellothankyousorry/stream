@@ -33,23 +33,28 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function formatTime(at: number): string {
+function formatTime(at: number, language: string): string {
   if (!at) return '—';
-  return new Date(at).toLocaleString();
+  return new Date(at).toLocaleString(language);
 }
 
 export function SyncBackup({ enrolled }: { enrolled: boolean }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { store } = useStore();
   const fileInput = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<Busy>(null);
   const [pending, setPending] = useState<PendingRestore | null>(null);
-  const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const [notice, setNotice] = useState<{
+    tone: 'ok' | 'error';
+    key?: string;
+    values?: Record<string, string | number>;
+    text?: string;
+  } | null>(null);
 
-  const describeError = (error: unknown): string => {
+  const describeError = (error: unknown) => {
     if (error instanceof BackupError)
-      return t(`backup.errors.${error.code}`, { defaultValue: error.message });
-    return error instanceof Error ? error.message : String(error);
+      return { key: 'backup.errors.' + error.code, text: error.message };
+    return { text: error instanceof Error ? error.message : String(error) };
   };
 
   const onBackup = async () => {
@@ -65,23 +70,25 @@ export function SyncBackup({ enrolled }: { enrolled: boolean }) {
       if (where === null) return;
       setNotice({
         tone: 'ok',
-        text: t('backup.saved', {
+        key: 'backup.saved',
+        values: {
           name: where,
           size: formatBytes(bytes.length),
           attachments: manifest.attachments,
-        }),
+        },
       });
       if (manifest.missingAttachments > 0) {
         setNotice({
           tone: 'error',
-          text: t('backup.savedPartial', {
+          key: 'backup.savedPartial',
+          values: {
             count: manifest.missingAttachments,
             size: formatBytes(bytes.length),
-          }),
+          },
         });
       }
     } catch (error) {
-      setNotice({ tone: 'error', text: describeError(error) });
+      setNotice({ tone: 'error', ...describeError(error) });
     } finally {
       setBusy(null);
     }
@@ -98,7 +105,7 @@ export function SyncBackup({ enrolled }: { enrolled: boolean }) {
       const inspected = await inspectBackup(bytes, { platform });
       setPending({ bytes, manifest: inspected.manifest });
     } catch (error) {
-      setNotice({ tone: 'error', text: describeError(error) });
+      setNotice({ tone: 'error', ...describeError(error) });
     } finally {
       setBusy(null);
       if (fileInput.current) fileInput.current.value = '';
@@ -121,11 +128,12 @@ export function SyncBackup({ enrolled }: { enrolled: boolean }) {
       setPending(null);
       setNotice({
         tone: 'ok',
-        text: t('backup.restored', { spaces: result.spaces, notes: result.notes }),
+        key: 'backup.restored',
+        values: { spaces: result.spaces, notes: result.notes },
       });
     } catch (error) {
       setPending(null);
-      setNotice({ tone: 'error', text: describeError(error) });
+      setNotice({ tone: 'error', ...describeError(error) });
       setBusy(null);
     }
   };
@@ -174,7 +182,9 @@ export function SyncBackup({ enrolled }: { enrolled: boolean }) {
           role="status"
           data-testid="backup-notice"
         >
-          {notice.text}
+          {notice.key
+            ? t(notice.key, { ...notice.values, defaultValue: notice.text ?? notice.key })
+            : notice.text}
         </p>
       )}
 
@@ -183,7 +193,7 @@ export function SyncBackup({ enrolled }: { enrolled: boolean }) {
           <h3>{t('backup.confirmTitle')}</h3>
           <dl className="facts">
             <dt>{t('backup.madeAt')}</dt>
-            <dd>{formatTime(pending.manifest.createdAt)}</dd>
+            <dd>{formatTime(pending.manifest.createdAt, i18n.language)}</dd>
             <dt>{t('backup.contains')}</dt>
             <dd>
               {t('backup.counts', {

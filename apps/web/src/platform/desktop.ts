@@ -21,6 +21,7 @@ import type { SqlDriver } from '@stream/db';
 import { KeychainError, KeychainVault, type KeychainPort } from '@stream/identity';
 import { FeedFetchError, type FeedFetcher, type FetchedFeed } from './types';
 import type { AppPlatform, AttachmentStore, DatabaseBackend } from './types';
+import { decodeFeedBytes } from './feed-fetch';
 
 /** Shape of the errors the Rust commands return. Never carries a secret. */
 interface CommandError {
@@ -108,6 +109,7 @@ function fromBase64(text: string): Uint8Array {
 interface FeedResponse {
   body: string;
   status: number;
+  content_type?: string | null;
   final_url: string;
   etag: string | null;
   last_modified: number | null;
@@ -131,7 +133,7 @@ const desktopFeedFetcher: FeedFetcher = {
         (commandError.code as FeedFetchError['reason']) ?? 'network',
       );
     }
-    const body = atob(response.body);
+    const body = decodeFeedBytes(fromBase64(response.body), response.content_type);
     return {
       body,
       status: response.status,

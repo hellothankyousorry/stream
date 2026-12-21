@@ -73,3 +73,7 @@ Feed 中的 HTML 是不可信输入。渲染前用 DOMPurify（3.x，MPL-2.0 / A
 
 - `fetch_feed` 命令单元测试：正常 200、304、ETag、超时、重定向、无效 URL、SSRF 地址拒绝、TLS 错误、HTTP 错误、非预期 MIME、大小限制。
 - 前端 `feedFetcher` 双实现 + 能力提示 E2E。
+
+## WP12-B 补充
+
+桌面抓取复用 reqwest 的 system-proxy 和压缩 feature，遵循当前 Windows 系统/环境代理；HTTP 错误与 Feed 格式错误分别报告。响应字节流执行真实 8 MiB 限制，经 IPC 保留原始字节和 Content-Type，再由平台 TextDecoder 解码 HTML/XML。重定向目标重复验证 URL。Feed discovery 使用 parse5 标准 alternate link，规范地址写入现有 canonicalUrl；不继承用户账户 Cookie，不默认接入公共代理。B站可显式输入用户选用 RSSHub 服务，遇到403或超时维持真实失败状态。见 [WP12-B](../WP12_B_WORLD_RELIABILITY.md)。

@@ -49,6 +49,14 @@ test('searches, links, navigates, edits blocks and keeps the Markdown after relo
   await page.keyboard.press('Enter');
   await page.keyboard.type('[[WP11 Link target]]');
   await expect(prose.locator('a[href^="stream://note/"]')).toHaveCount(2);
+  const linkActions = page.getByRole('combobox', { name: /^(链接|Link)$/ });
+  await expect(linkActions).toHaveCount(1);
+  await expect(linkActions.locator('option[value="internal"]')).toHaveCount(1);
+  await expect(linkActions.locator('option[value="external"]')).toHaveCount(1);
+  await linkActions.selectOption('internal');
+  await expect(page.locator('.note-picker')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.note-picker')).toBeHidden();
   await page.locator('.note-outline summary').click();
   await page
     .getByRole('navigation', { name: /文档大纲|Document outline/ })

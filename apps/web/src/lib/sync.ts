@@ -24,6 +24,7 @@ import { createBrowserPasskeyCeremony, passkeysAvailable } from '@stream/identit
 import { NotificationStream, type NotificationStreamState } from '@stream/sync';
 import { SyncClient, SyncHttpError } from '@stream/sync/service';
 import { resolvePlatform } from '../platform';
+import type { SyncMessage } from '../i18n/sync-ui.js';
 
 const ENDPOINT_KEY = 'stream.sync.endpoint';
 const LEGACY_DEVICE_KEY = 'stream.deviceId';
@@ -31,11 +32,11 @@ const DEFAULT_ENDPOINT = 'http://127.0.0.1:8787';
 
 export interface SyncFailure {
   /** Short, non-technical headline. */
-  title: string;
+  title: SyncMessage;
   /** What actually happened, including the address or epoch when relevant. */
-  detail: string;
+  detail: SyncMessage | string;
   /** The one thing the user can do next, if there is one. */
-  action: string | null;
+  action: SyncMessage | null;
   /** Machine-readable hint so the view can offer the right button. */
   kind: 'network' | 'auth' | 'revoked' | 'conflict' | 'keys' | 'account' | 'unknown';
 }
@@ -67,7 +68,7 @@ export interface SyncState {
   busy: 'connecting' | 'creating' | 'signing-in' | 'syncing' | 'joining' | 'revoking' | null;
   error: SyncFailure | null;
   /** Non-error notice, e.g. "已拿到 2 个新密钥". */
-  notice: string | null;
+  notice: SyncMessage | null;
   /**
    * The notification channel, not the data channel.
    *
@@ -136,68 +137,81 @@ function deviceLabel(): string {
  * reached the service, which is the most common failure in local-first use and
  * the one that most deserves a real sentence.
  */
+export class SyncUiError extends Error {
+  constructor(readonly messageKey: SyncMessage['key']) {
+    super(messageKey);
+  }
+}
+
 export function describeError(error: unknown, endpoint: string): SyncFailure {
   if (error instanceof SyncHttpError) {
     if (error.status === 0) {
       return {
-        title: '连不上同步服务',
-        detail: `地址 ${endpoint} 没有响应。数据仍然安全地留在本机，恢复连接后会自动补传。`,
-        action: '检查服务是否已启动，或修改下面的服务地址',
+        title: { key: 'networkTitle' },
+        detail: { key: 'networkDetail', values: { endpoint } },
+        action: { key: 'networkAction' },
         kind: 'network',
       };
     }
     if (error.status === 401) {
       return {
-        title: '登录状态已失效',
-        detail: '这台设备的账户会话过期了，需要重新用 passkey 确认一次身份。',
-        action: '用 passkey 重新登录',
+        title: { key: 'authTitle' },
+        detail: { key: 'authDetail' },
+        action: { key: 'authAction' },
         kind: 'auth',
       };
     }
     if (error.status === 403) {
       return {
-        title: '这台设备已被撤销',
-        detail:
-          '账户里已经没有这台设备的授权，它不能再上传或下载数据。本机已有的内容仍然在，但不会再同步。',
-        action: '如需继续使用，请在另一台授权设备上生成加入码，重新加入',
+        title: { key: 'revokedTitle' },
+        detail: { key: 'revokedDetail' },
+        action: { key: 'revokedAction' },
         kind: 'revoked',
       };
     }
     if (error.status === 409) {
       return {
-        title: '设备归属冲突',
+        title: { key: 'conflictTitle' },
         detail: error.message,
-        action: '这通常意味着本机的设备标识属于另一个账户，需要清空本机数据后重新加入',
+        action: { key: 'conflictAction' },
         kind: 'conflict',
       };
     }
     return {
-      title: '同步服务拒绝了这次请求',
+      title: { key: 'serviceRejected' },
       detail: `${error.code} · ${error.message}`,
-      action: '稍后重试；如果持续出现，请把这段信息提供给维护者',
+      action: { key: 'serviceAction' },
+      kind: 'unknown',
+    };
+  }
+  if (error instanceof SyncUiError) {
+    return {
+      title: { key: 'unknownTitle' },
+      detail: { key: error.messageKey },
+      action: null,
       kind: 'unknown',
     };
   }
   if (error instanceof Error) {
     if (/no space key|key grant/i.test(error.message)) {
       return {
-        title: '还没有拿到空间密钥',
-        detail: '这台设备缺少读取数据的密钥，需要从一台已授权设备获取。',
-        action: '让已授权设备批准这次加入，然后点「获取密钥」',
+        title: { key: 'keysTitle' },
+        detail: { key: 'keysDetail' },
+        action: { key: 'keysAction' },
         kind: 'keys',
       };
     }
     if (/no account/i.test(error.message)) {
       return {
-        title: '这台设备还没有同步账户',
-        detail: '先建立账户，或用加入码 / 恢复短语接入已有账户。',
+        title: { key: 'accountTitle' },
+        detail: { key: 'accountDetail' },
         action: null,
         kind: 'account',
       };
     }
-    return { title: '操作没有完成', detail: error.message, action: null, kind: 'unknown' };
+    return { title: { key: 'unknownTitle' }, detail: error.message, action: null, kind: 'unknown' };
   }
-  return { title: '操作没有完成', detail: String(error), action: null, kind: 'unknown' };
+  return { title: { key: 'unknownTitle' }, detail: String(error), action: null, kind: 'unknown' };
 }
 
 export class SyncController {
@@ -368,7 +382,7 @@ export class SyncController {
         accountId: client.accountId,
         keyEpoch: client.keyRing?.epoch ?? null,
         busy: null,
-        notice: '账户已建立，这台设备是它的第一台设备。',
+        notice: { key: 'accountCreated' },
       });
       await this.refreshDevices();
     } catch (error) {
@@ -396,7 +410,7 @@ export class SyncController {
       const challenge = await client.beginAccountLogin();
       const response = await ceremony.authenticate(challenge.options as never);
       await client.completeAccountLogin({ challengeId: challenge.challengeId, response });
-      this.patch({ busy: null, notice: '已用 passkey 确认身份。' });
+      this.patch({ busy: null, notice: { key: 'identityConfirmed' } });
       await this.refreshDevices();
     } catch (error) {
       this.patch({ busy: null, error: describeError(error, this.state.endpoint) });
@@ -415,7 +429,7 @@ export class SyncController {
   async restoreWithPhrase(input: { userName: string; recoveryPhrase: string }): Promise<void> {
     const client = this.requireClient();
     if (!isValidPhrase(input.recoveryPhrase)) {
-      throw new Error('恢复短语不正确：需要 24 个词，且校验和必须匹配');
+      throw new SyncUiError('invalidPhrase');
     }
     this.patch({ busy: 'creating', error: null, notice: null });
     try {
@@ -434,12 +448,15 @@ export class SyncController {
         accountId: client.accountId,
         keyEpoch: client.keyRing?.epoch ?? null,
         busy: null,
-        notice: '账户已恢复。正在取回轮换过的密钥…',
+        notice: { key: 'accountRestoring' },
       });
       const added = await client.claimKeyGrants();
       this.patch({
         keyEpoch: client.keyRing?.epoch ?? null,
-        notice: added > 0 ? `账户已恢复，取回 ${added} 个空间密钥。` : '账户已恢复。',
+        notice:
+          added > 0
+            ? { key: 'accountRestoredKeys', values: { count: added } }
+            : { key: 'accountRestored' },
       });
       await this.refreshDevices();
     } catch (error) {
@@ -482,9 +499,7 @@ export class SyncController {
             accountId: client.accountId,
             keyEpoch: client.keyRing?.epoch ?? null,
             notice:
-              added > 0
-                ? `已加入账户，拿到 ${added} 个空间密钥。`
-                : '已加入账户，但还没有拿到密钥。请让授权设备重新批准。',
+              added > 0 ? { key: 'joinedKeys', values: { count: added } } : { key: 'joinedNoKeys' },
           });
           await this.refreshDevices();
           return;
@@ -493,7 +508,7 @@ export class SyncController {
       }
       this.patch({
         busy: null,
-        error: describeError(new Error('等待批准超时'), this.state.endpoint),
+        error: describeError(new SyncUiError('approvalTimeout'), this.state.endpoint),
       });
     } catch (error) {
       this.patch({ busy: null, error: describeError(error, this.state.endpoint) });
@@ -507,7 +522,7 @@ export class SyncController {
     this.patch({ error: null, notice: null });
     try {
       const approved = await client.approveJoinCode(code);
-      this.patch({ notice: `已批准「${approved.deviceName}」加入，并交付了全部空间密钥。` });
+      this.patch({ notice: { key: 'approved', values: { device: approved.deviceName } } });
       await this.refreshDevices();
       return { deviceName: approved.deviceName };
     } catch (error) {
@@ -541,7 +556,7 @@ export class SyncController {
       this.patch({
         busy: null,
         keyEpoch: client.keyRing?.epoch ?? null,
-        notice: '设备已撤销，空间密钥已轮换为新的 epoch。',
+        notice: { key: 'revokedNotice' },
       });
       await this.refreshDevices();
     } catch (error) {
@@ -583,7 +598,10 @@ export class SyncController {
           unreadableEpochs: report.diagnostics.unreadableEpochs,
           rejections: report.diagnostics.rejections,
         },
-        notice: report.applied > 0 ? `收到 ${report.applied} 条改动。` : this.state.notice,
+        notice:
+          report.applied > 0
+            ? { key: 'received', values: { count: report.applied } }
+            : this.state.notice,
       });
     } catch (error) {
       this.patch({ busy: null, error: describeError(error, this.state.endpoint) });
@@ -599,7 +617,7 @@ export class SyncController {
       this.patch({
         busy: null,
         keyEpoch: client.keyRing?.epoch ?? null,
-        notice: added > 0 ? `取回 ${added} 个空间密钥。` : '没有找到新的密钥信封。',
+        notice: added > 0 ? { key: 'retrieved', values: { count: added } } : { key: 'noEnvelopes' },
       });
       if (added > 0) await this.syncNow(store);
     } catch (error) {
@@ -699,7 +717,7 @@ export class SyncController {
   }
 
   private requireClient(): SyncClient {
-    if (!this.client) throw new Error('同步客户端尚未就绪');
+    if (!this.client) throw new SyncUiError('notReady');
     return this.client;
   }
 }

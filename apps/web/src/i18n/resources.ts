@@ -13,7 +13,14 @@
  * Chinese is the source of truth: every key exists here first, and the English
  * block is typed against it.
  */
+import { sharedEn, sharedZh } from './shared-ui.js';
+import { syncEn, syncZh } from './sync-ui.js';
+import { designEn, designZh } from './design-ui.js';
+
 export const zh = {
+  ...sharedZh,
+  sync: syncZh,
+  design: designZh,
   common: {
     new: '新建',
     save: '保存',
@@ -251,6 +258,9 @@ export const zh = {
 export type Resources = typeof zh;
 
 export const en: Resources = {
+  ...sharedEn,
+  sync: syncEn,
+  design: designEn,
   common: {
     new: 'New',
     save: 'Save',

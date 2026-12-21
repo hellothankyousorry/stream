@@ -197,3 +197,69 @@ test('scopes, searches, keeps a reading selection, retains references and adapts
   await page.getByTestId('open-node').click();
   await expect(page.getByTestId('reader-title')).toHaveText('端到端测试文章二');
 });
+
+test('discovers a website feed, separates retained folders from stars and focuses the reader', async ({
+  page,
+}, testInfo) => {
+  await page.route('https://feeds.example.com/blog', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'text/html',
+      body: '<link rel="alternate" type="application/rss+xml" href="/test.xml">',
+    }),
+  );
+  await page.route('https://feeds.example.com/test.xml', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/rss+xml', body: FEED_BODY }),
+  );
+  await page.route('https://feeds.example.com/bilibili/user/video/517327498', (route) =>
+    route.fulfill({ status: 503, body: 'unavailable' }),
+  );
+  await openWorld(page);
+  await page.getByTestId('add-source-url').fill('https://feeds.example.com/blog');
+  await page.getByTestId('add-source-submit').click();
+  await expect(page.getByTestId('source-row').filter({ hasText: FEED_TITLE })).toBeVisible();
+  await page.getByText('B 站投稿 · RSSHub', { exact: true }).click();
+  await page
+    .getByRole('textbox', { name: 'B站频道' })
+    .fill('https://space.bilibili.com/517327498/video');
+  await page.getByRole('textbox', { name: 'RSSHub 服务地址' }).fill('https://feeds.example.com');
+  await page.getByRole('button', { name: '订阅 B 站投稿' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'HTTP 503' })).toBeVisible();
+  await page.getByText('B 站投稿 · RSSHub', { exact: true }).click();
+
+  await page.getByRole('button', { name: '留存', exact: true }).click();
+  await page.getByRole('textbox', { name: '新建留存文件夹名称' }).fill('研究待读');
+  await page.getByRole('button', { name: '新建留存文件夹' }).click();
+  await expect(page.getByRole('combobox', { name: '留存文件夹' })).toContainText('研究待读');
+  await page.getByRole('button', { name: /全部订阅/ }).click();
+  await page
+    .getByTestId('feed-item')
+    .filter({ hasText: '端到端测试文章一' })
+    .getByRole('button', { name: /端到端测试文章一/ })
+    .click();
+  await expect(page.getByTestId('reader-title')).toBeVisible();
+  await expect(
+    page.getByRole('combobox', { name: '书房空间' }).locator('option:checked'),
+  ).toHaveText('研究待读');
+  await page.getByTestId('save-to-library').click();
+  await expect(page.getByTestId('save-to-library')).toContainText('加入空间');
+  await expect(page.getByTestId('toggle-saved')).toHaveText('收藏');
+  await page.getByRole('button', { name: '沉浸阅读', exact: true }).click();
+  await expect(page.locator('.world-pane--sources')).toBeHidden();
+  await page.screenshot({ path: testInfo.outputPath('world-focus.png') });
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.world-pane--sources')).toBeVisible();
+  await page.getByRole('button', { name: '留存', exact: true }).click();
+  await expect(page.getByTestId('retained-reference')).toHaveCount(1);
+  await page.screenshot({ path: testInfo.outputPath('world-retained.png') });
+  await page
+    .getByTestId('retained-reference')
+    .getByRole('button', { name: /端到端测试文章一/ })
+    .click();
+  await expect(page.getByTestId('reader-title')).toHaveText('端到端测试文章一');
+  await page.evaluate(() => localStorage.setItem('stream.language', 'en'));
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Sources', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Retained', exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('world-english.png') });
+});

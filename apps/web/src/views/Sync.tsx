@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import type { SyncState } from '../lib/sync';
+import { useTranslation } from 'react-i18next';
+import { i18n } from '../i18n';
+import type { SyncFailure, SyncState } from '../lib/sync';
+import type { SyncMessage } from '../i18n/sync-ui.js';
 import { useStore, useSyncState } from '../lib/hooks';
-import { getSyncController } from '../lib/sync';
+import { describeError, getSyncController } from '../lib/sync';
 import { CheckIcon, CopyIcon, KeyIcon, ShieldIcon, SyncIcon, TrashIcon } from '../components/icons';
 
 function shortId(id: string): string {
@@ -9,21 +12,24 @@ function shortId(id: string): string {
 }
 
 function clock(timestamp: number): string {
-  return new Date(timestamp).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+  return new Date(timestamp).toLocaleTimeString(i18n.language, {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 }
 
 function day(timestamp: number): string {
   const diff = Date.now() - timestamp;
-  if (diff < 60_000) return '刚刚';
-  if (diff < 3_600_000) return `${Math.round(diff / 60_000)} 分钟前`;
-  if (diff < 86_400_000) return `${Math.round(diff / 3_600_000)} 小时前`;
-  return new Date(timestamp).toLocaleDateString('zh-CN');
+  if (diff < 60_000) return i18n.t('sync.justNow');
+  if (diff < 3_600_000) return i18n.t('sync.minutesAgo', { count: Math.round(diff / 60_000) });
+  if (diff < 86_400_000) return i18n.t('sync.hoursAgo', { count: Math.round(diff / 3_600_000) });
+  return new Date(timestamp).toLocaleDateString(i18n.language);
 }
 
 const PLATFORM_LABEL: Record<string, string> = {
-  web: '浏览器',
-  desktop: '桌面',
-  mobile: '手机',
+  web: 'sync.platformWeb',
+  desktop: 'sync.platformDesktop',
+  mobile: 'sync.platformMobile',
 };
 
 /* ------------------------------------------------------------------ shared */
@@ -32,13 +38,29 @@ function StatusDot({ tone }: { tone: 'ok' | 'warn' | 'idle' }) {
   return <span className={`dot dot--${tone === 'idle' ? 'idle' : tone}`} aria-hidden />;
 }
 
+function syncText(message: SyncMessage | string): string {
+  return typeof message === 'string'
+    ? message
+    : i18n.t('sync.' + message.key, message.values ?? {});
+}
+
+function FlowError({ error }: { error: SyncFailure }) {
+  return (
+    <div className="error" role="alert">
+      <strong>{syncText(error.title)}</strong>
+      <p>{syncText(error.detail)}</p>
+      {error.action && <p>{syncText(error.action)}</p>}
+    </div>
+  );
+}
+
 function Notice({ state }: { state: SyncState }) {
   if (state.error) {
     return (
       <div className="callout callout--danger" role="alert" data-testid="sync-error">
-        <strong>{state.error.title}</strong>
-        <p>{state.error.detail}</p>
-        {state.error.action && <p className="callout__action">{state.error.action}</p>}
+        <strong>{syncText(state.error.title)}</strong>
+        <p>{syncText(state.error.detail)}</p>
+        {state.error.action && <p className="callout__action">{syncText(state.error.action)}</p>}
       </div>
     );
   }
@@ -46,7 +68,7 @@ function Notice({ state }: { state: SyncState }) {
     return (
       <div className="callout callout--ok" data-testid="sync-notice">
         <CheckIcon size={15} />
-        <span>{state.notice}</span>
+        <span>{syncText(state.notice)}</span>
       </div>
     );
   }
@@ -127,12 +149,12 @@ function PhraseSheet(props: {
   };
 
   return (
-    <div className="sheet" role="dialog" aria-modal="true" aria-label="恢复短语">
+    <div className="sheet" role="dialog" aria-modal="true" aria-label={i18n.t('sync.phrase')}>
       <div className="sheet__panel">
         <header className="sheet__header">
           <div>
-            <p className="eyebrow">第 {step === 'show' ? '1' : '2'} 步，共 2 步</p>
-            <h2>{step === 'show' ? '抄下这 24 个词' : '确认你已经抄好了'}</h2>
+            <p className="eyebrow">{i18n.t('sync.step', { step: step === 'show' ? 1 : 2 })}</p>
+            <h2>{step === 'show' ? i18n.t('sync.writeWords') : i18n.t('sync.confirmWords')}</h2>
           </div>
           <button
             type="button"
@@ -140,15 +162,18 @@ function PhraseSheet(props: {
             onClick={props.onCancel}
             disabled={props.busy}
           >
-            取消
+            {i18n.t('sync.cancel')}
           </button>
         </header>
 
         {step === 'show' ? (
           <>
             <p className="sheet__lede">
-              这 24 个词合起来就是你的<strong>账户密钥</strong>：它决定数据能否被解开。
-              <strong>只显示这一次</strong>，回流不保存它，也没有任何“找回”按钮。
+              {i18n.t('sync.phraseIntro')}
+              <strong>{i18n.t('sync.accountKey')}</strong>
+              {i18n.t('sync.phraseIntroTail')}
+              <strong>{i18n.t('sync.once')}</strong>
+              {i18n.t('sync.notStored')}
             </p>
 
             <ol className="phrase" data-testid="recovery-phrase">
@@ -163,13 +188,11 @@ function PhraseSheet(props: {
             <div className="callout callout--warn">
               <ShieldIcon size={16} />
               <div>
+                <p>{i18n.t('sync.phraseStorage')}</p>
                 <p>
-                  抄在纸上或密码管理器里。不要截图，不要发到聊天里 —— 任何拿到这 24
-                  个词的人都能解开你的数据。
-                </p>
-                <p>
-                  丢失的后果：如果所有已授权设备也都不在了，这份数据<strong>无法恢复</strong>。
-                  passkey 只能证明“你是账户主人”，不能解密任何一个字。
+                  {i18n.t('sync.lossPrefix')}
+                  <strong>{i18n.t('sync.unrecoverable')}</strong>
+                  {i18n.t('sync.lossTail')}
                 </p>
               </div>
             </div>
@@ -177,7 +200,7 @@ function PhraseSheet(props: {
             <footer className="sheet__footer">
               <button type="button" className="btn btn--ghost" onClick={copy}>
                 <CopyIcon size={15} />
-                {copied ? '已复制到剪贴板' : '复制'}
+                {copied ? i18n.t('sync.copied') : i18n.t('sync.copy')}
               </button>
               <button
                 type="button"
@@ -185,19 +208,19 @@ function PhraseSheet(props: {
                 onClick={() => setStep('confirm')}
                 data-testid="phrase-continue"
               >
-                抄好了，继续
+                {i18n.t('sync.continuePhrase')}
               </button>
             </footer>
           </>
         ) : (
           <>
             <p className="sheet__lede">
-              请填写第 {positions.join('、')} 个词，确认它们是同一份短语。
+              {i18n.t('sync.fillWords', { positions: positions.join('、') })}
             </p>
             <div className="phrase-confirm">
               {positions.map((position, index) => (
                 <label key={position} className="field">
-                  <span>第 {position} 个词</span>
+                  <span>{i18n.t('sync.wordAt', { position })}</span>
                   <input
                     type="text"
                     autoComplete="off"
@@ -213,10 +236,10 @@ function PhraseSheet(props: {
                 </label>
               ))}
             </div>
-            {wrong && <p className="error">这和第 1 步显示的词不一致，请再对照一遍。</p>}
+            {wrong && <p className="error">{i18n.t('sync.wrongWords')}</p>}
             <footer className="sheet__footer">
               <button type="button" className="btn btn--ghost" onClick={() => setStep('show')}>
-                回去看看
+                {i18n.t('sync.goBack')}
               </button>
               <button
                 type="button"
@@ -225,7 +248,7 @@ function PhraseSheet(props: {
                 disabled={props.busy}
                 data-testid="phrase-confirm"
               >
-                {props.busy ? '正在建立账户…' : '确认并完成'}
+                {props.busy ? i18n.t('sync.creating') : i18n.t('sync.finish')}
               </button>
             </footer>
           </>
@@ -244,7 +267,7 @@ function CreateAccountFlow({ onDone }: { onDone: () => void }) {
     null,
   );
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<SyncFailure | null>(null);
 
   const start = async () => {
     setBusy(true);
@@ -255,7 +278,7 @@ function CreateAccountFlow({ onDone }: { onDone: () => void }) {
       const created = await controller.createPhrase();
       setPhrase(created.words);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(describeError(cause, controller.getSnapshot().endpoint));
     } finally {
       setBusy(false);
     }
@@ -297,25 +320,24 @@ function CreateAccountFlow({ onDone }: { onDone: () => void }) {
 
   return (
     <div className="panel">
-      <h2 className="panel__title">建立账户</h2>
+      <h2 className="panel__title">{i18n.t('sync.createAccount')}</h2>
       <p className="hint">
-        账户用一个 passkey 认人（指纹、面容或系统 PIN），没有密码。passkey 只证明身份，
-        <strong>不参与加密</strong>；数据的钥匙是下一步显示的 24 个词。
+        {i18n.t('sync.passkeyIntro')}
+        <strong>{i18n.t('sync.notEncryption')}</strong>
+        {i18n.t('sync.passkeyTail')}
       </p>
       <label className="field field--block">
-        <span>账户名</span>
+        <span>{i18n.t('sync.accountName')}</span>
         <input
           type="text"
           value={userName}
-          placeholder="例如 ada"
+          placeholder={i18n.t('sync.nameExample')}
           onChange={(event) => setUserName(event.target.value)}
           data-testid="account-name"
         />
       </label>
-      <p className="hint">
-        这个名称用于以后在别的设备上找回账户，不需要唯一到像用户名那样严格，但必须记得住。
-      </p>
-      {error && <p className="error">{error}</p>}
+      <p className="hint">{i18n.t('sync.accountHint')}</p>
+      {error && <FlowError error={error} />}
       <div className="flow__actions">
         <button
           type="button"
@@ -324,7 +346,7 @@ function CreateAccountFlow({ onDone }: { onDone: () => void }) {
           onClick={() => void start()}
           data-testid="create-account"
         >
-          {busy ? '等待 passkey…' : '用 passkey 建立账户'}
+          {busy ? i18n.t('sync.waitingPasskey') : i18n.t('sync.createWithPasskey')}
         </button>
       </div>
     </div>
@@ -336,7 +358,7 @@ function JoinFlow() {
   const state = useSyncState();
   const [code, setCode] = useState<{ code: string; expiresAt: number } | null>(null);
   const [waiting, setWaiting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<SyncFailure | null>(null);
   const started = useRef(false);
 
   const generate = async () => {
@@ -344,7 +366,7 @@ function JoinFlow() {
     try {
       setCode(await controller.createJoinCode());
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(describeError(cause, controller.getSnapshot().endpoint));
     }
   };
 
@@ -363,10 +385,11 @@ function JoinFlow() {
 
   return (
     <div className="panel">
-      <h2 className="panel__title">加入已有账户</h2>
+      <h2 className="panel__title">{i18n.t('sync.joinAccount')}</h2>
       <p className="hint">
-        这台设备还没有任何密钥。先生成一个短码，拿到已经授权的设备上批准；批准时会把
-        <strong>全部历史密钥</strong>封给这台设备，服务端看不到其中任何一个。
+        {i18n.t('sync.joinIntro')}
+        <strong>{i18n.t('sync.historyKeys')}</strong>
+        {i18n.t('sync.joinTail')}
       </p>
       {!code ? (
         <button
@@ -375,19 +398,17 @@ function JoinFlow() {
           onClick={() => void generate()}
           data-testid="create-join-code"
         >
-          生成加入码
+          {i18n.t('sync.generateCode')}
         </button>
       ) : (
         <>
           <div className="code-display" data-testid="join-code">
             {code.code}
           </div>
-          <p className="hint">
-            10 分钟内有效，只能用一次。在已授权的设备上打开「同步 → 批准新设备」，输入这个码。
-          </p>
+          <p className="hint">{i18n.t('sync.codeExpiry')}</p>
           {waiting ? (
             <p className="hint" data-testid="join-waiting">
-              正在等待另一台设备批准…
+              {i18n.t('sync.waitingApproval')}
             </p>
           ) : (
             <div className="flow__actions">
@@ -397,17 +418,17 @@ function JoinFlow() {
                 onClick={() => void wait()}
                 data-testid="join-wait"
               >
-                我已经批准了，继续
+                {i18n.t('sync.approvedContinue')}
               </button>
               <button type="button" className="btn btn--ghost" onClick={() => void generate()}>
-                换一个码
+                {i18n.t('sync.newCode')}
               </button>
             </div>
           )}
         </>
       )}
-      {error && <p className="error">{error}</p>}
-      {state.busy === 'joining' && <p className="hint">正在领取密钥…</p>}
+      {error && <FlowError error={error} />}
+      {state.busy === 'joining' && <p className="hint">{i18n.t('sync.receivingKeys')}</p>}
     </div>
   );
 }
@@ -417,7 +438,7 @@ function RestoreFlow() {
   const [userName, setUserName] = useState('');
   const [phrase, setPhrase] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<SyncFailure | null>(null);
 
   const run = async () => {
     setBusy(true);
@@ -425,7 +446,7 @@ function RestoreFlow() {
     try {
       await controller.restoreWithPhrase({ userName, recoveryPhrase: phrase });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(describeError(cause, controller.getSnapshot().endpoint));
     } finally {
       setBusy(false);
     }
@@ -433,14 +454,16 @@ function RestoreFlow() {
 
   return (
     <div className="panel">
-      <h2 className="panel__title">用恢复短语恢复</h2>
+      <h2 className="panel__title">{i18n.t('sync.restorePhrase')}</h2>
       <p className="hint">
-        需要两样东西，缺一不可：账户的 <strong>passkey</strong>（证明你是账户主人）和 24 个
-        <strong>恢复词</strong>（解开来数据的钥匙）。只有恢复词、没有 passkey 时无法注册新设备 ——
-        这是当前的明确限制。
+        {i18n.t('sync.restoreIntro')}
+        <strong>passkey</strong>
+        {i18n.t('sync.restoreMiddle')}
+        <strong>{i18n.t('sync.recoveryWords')}</strong>
+        {i18n.t('sync.restoreTail')}
       </p>
       <label className="field field--block">
-        <span>账户名</span>
+        <span>{i18n.t('sync.accountName')}</span>
         <input
           type="text"
           value={userName}
@@ -449,18 +472,18 @@ function RestoreFlow() {
         />
       </label>
       <label className="field field--block">
-        <span>24 个恢复词</span>
+        <span>{i18n.t('sync.words24')}</span>
         <textarea
           rows={4}
           value={phrase}
           spellCheck={false}
           autoComplete="off"
-          placeholder="用空格分隔"
+          placeholder={i18n.t('sync.spaceSeparated')}
           onChange={(event) => setPhrase(event.target.value)}
           data-testid="restore-phrase"
         />
       </label>
-      {error && <p className="error">{error}</p>}
+      {error && <FlowError error={error} />}
       <div className="flow__actions">
         <button
           type="button"
@@ -469,12 +492,10 @@ function RestoreFlow() {
           onClick={() => void run()}
           data-testid="restore-submit"
         >
-          {busy ? '正在恢复…' : '用 passkey 恢复账户'}
+          {busy ? i18n.t('sync.restoring') : i18n.t('sync.restorePasskey')}
         </button>
       </div>
-      <p className="hint">
-        恢复会把这台设备登记成账户的新设备，并用恢复词取回轮换过的空间密钥。旧设备不会因此下线，需要的话请单独撤销。
-      </p>
+      <p className="hint">{i18n.t('sync.restoreEffect')}</p>
     </div>
   );
 }
@@ -488,35 +509,31 @@ function Onboarding() {
           <div>
             {/* The section heading above already names this; repeating it here
                 made the page say "多设备同步" twice in a row. */}
-            <h2 className="panel__title">让同一份数据出现在你的每台设备上</h2>
+            <h2 className="panel__title">{i18n.t('sync.onboardingTitle')}</h2>
           </div>
           <SyncIcon size={26} />
         </div>
-        <p className="hint">
-          同步是可选的。不开启时，回流
-          就是一台完全离线的本机应用：能写、能读、能搜索，只是不会跨设备。
-          开启后，内容在本机加密后才发往中继服务，服务端只看到密文、序号和时间。
-        </p>
+        <p className="hint">{i18n.t('sync.onboardingIntro')}</p>
         <div className="choices">
           <ChoiceCard
             testId="choose-create"
-            title="建立账户"
-            body="这台设备成为第一台设备，立刻生成恢复短语。"
-            hint="适合第一次使用"
+            title={i18n.t('sync.createAccount')}
+            body={i18n.t('sync.createBody')}
+            hint={i18n.t('sync.createHint')}
             onClick={() => setMode('create')}
           />
           <ChoiceCard
             testId="choose-join"
-            title="加入已有账户"
-            body="从一台已授权的设备拿短码，把密钥接过来。"
-            hint="适合手机、第二台电脑"
+            title={i18n.t('sync.joinAccount')}
+            body={i18n.t('sync.joinBody')}
+            hint={i18n.t('sync.joinHint')}
             onClick={() => setMode('join')}
           />
           <ChoiceCard
             testId="choose-restore"
-            title="用恢复短语恢复"
-            body="设备丢了或浏览器数据被清掉，用 24 个词把账户接回来。"
-            hint="需要 passkey + 恢复词"
+            title={i18n.t('sync.restorePhrase')}
+            body={i18n.t('sync.restoreBody')}
+            hint={i18n.t('sync.restoreHint')}
             onClick={() => setMode('restore')}
           />
         </div>
@@ -527,7 +544,7 @@ function Onboarding() {
       {mode === 'restore' && <RestoreFlow />}
       {mode && (
         <button type="button" className="btn btn--ghost" onClick={() => setMode(null)}>
-          收起
+          {i18n.t('sync.collapse')}
         </button>
       )}
     </div>
@@ -544,41 +561,45 @@ function AccountPanel({ state }: { state: SyncState }) {
   return (
     <section className="panel">
       <div className="panel__header">
-        <h2 className="panel__title">账户</h2>
+        <h2 className="panel__title">{i18n.t('sync.account')}</h2>
         <span className="badge badge--ok">
           <StatusDot tone="ok" />
-          已连接
+          {i18n.t('sync.connected')}
         </span>
       </div>
       <dl className="facts">
         <div>
-          <dt>账户</dt>
+          <dt>{i18n.t('sync.account')}</dt>
           <dd title={state.accountId ?? ''}>{state.accountId ? shortId(state.accountId) : '—'}</dd>
         </div>
         <div>
-          <dt>空间密钥</dt>
+          <dt>{i18n.t('sync.spaceKey')}</dt>
           <dd>
-            第 {state.keyEpoch ?? 0} 代
-            {state.keyEpoch !== null && state.keyEpoch > 0 && '（撤销设备后轮换过）'}
+            {i18n.t('sync.epoch', { epoch: state.keyEpoch ?? 0 })}
+            {state.keyEpoch !== null && state.keyEpoch > 0 && i18n.t('sync.rotated')}
           </dd>
         </div>
         <div>
-          <dt>设备</dt>
-          <dd>{state.devices.filter((device) => device.revokedAt === null).length} 台在线授权</dd>
+          <dt>{i18n.t('sync.devices')}</dt>
+          <dd>
+            {i18n.t('sync.activeDevices', {
+              count: state.devices.filter((device) => device.revokedAt === null).length,
+            })}
+          </dd>
         </div>
         <div>
-          <dt>上次同步</dt>
+          <dt>{i18n.t('sync.lastSync')}</dt>
           <dd data-testid="last-sync">
             {state.busy === 'syncing'
-              ? '同步中…'
+              ? i18n.t('sync.syncing')
               : state.lastSync
                 ? `${day(state.lastSync.at)} · ${clock(state.lastSync.at)}`
-                : '还没有同步过'}
+                : i18n.t('sync.neverSynced')}
           </dd>
         </div>
       </dl>
       <div className="panel__footer">
-        <span className="hint">本地改动会在几秒后自动上传。</span>
+        <span className="hint">{i18n.t('sync.autoUpload')}</span>
         <button
           type="button"
           className="btn btn--primary"
@@ -587,7 +608,7 @@ function AccountPanel({ state }: { state: SyncState }) {
           data-testid="sync-now"
         >
           <SyncIcon size={15} />
-          {state.busy === 'syncing' ? '同步中…' : '立即同步'}
+          {state.busy === 'syncing' ? i18n.t('sync.syncing') : i18n.t('sync.syncNow')}
         </button>
       </div>
     </section>
@@ -598,30 +619,30 @@ function ThisDevicePanel({ state }: { state: SyncState }) {
   return (
     <section className="panel">
       <div className="panel__header">
-        <h2 className="panel__title">这台设备</h2>
+        <h2 className="panel__title">{i18n.t('sync.thisDevice')}</h2>
         <KeyIcon size={18} />
       </div>
       <dl className="facts">
         <div>
-          <dt>名称</dt>
+          <dt>{i18n.t('sync.name')}</dt>
           <dd data-testid="device-name">{state.deviceName}</dd>
         </div>
         <div>
-          <dt>标识</dt>
+          <dt>{i18n.t('sync.identifier')}</dt>
           <dd className="mono">{shortId(state.deviceId)}</dd>
         </div>
         <div>
-          <dt>平台</dt>
-          <dd>浏览器 · 密钥由本机保管</dd>
+          <dt>{i18n.t('sync.platform')}</dt>
+          <dd>{i18n.t('sync.localKeys')}</dd>
         </div>
         <div>
-          <dt>密钥存储</dt>
-          <dd>AES-GCM 包裹，包裹密钥不可导出</dd>
+          <dt>{i18n.t('sync.keyStorage')}</dt>
+          <dd>{i18n.t('sync.keyWrapping')}</dd>
         </div>
       </dl>
       <p className="hint">
-        浏览器端没有系统钥匙串可用，所以这里的保护弱于桌面应用：能挡住读取存储的攻击，挡不住在页面里运行的恶意脚本。
-        详细边界见 <code>docs/SECURITY.md</code>。
+        {i18n.t('sync.browserProtection')}
+        <code>docs/SECURITY.md</code>。
       </p>
     </section>
   );
@@ -636,8 +657,8 @@ function DeviceList({ state }: { state: SyncState }) {
   return (
     <section className="panel panel--flush">
       <header className="panel__header panel__header--padded">
-        <h2 className="panel__title">已授权设备</h2>
-        <span className="hint">{active.length} 台</span>
+        <h2 className="panel__title">{i18n.t('sync.authorized')}</h2>
+        <span className="hint">{i18n.t('sync.deviceCount', { count: active.length })}</span>
       </header>
       <ul className="devices" data-testid="device-list">
         {active.map((device) => (
@@ -645,20 +666,27 @@ function DeviceList({ state }: { state: SyncState }) {
             <div className="devices__main">
               <span className="devices__name">
                 {device.name}
-                {device.deviceId === state.deviceId && <span className="badge">本机</span>}
+                {device.deviceId === state.deviceId && (
+                  <span className="badge">{i18n.t('sync.currentDevice')}</span>
+                )}
               </span>
               <span className="devices__meta">
-                {PLATFORM_LABEL[device.platform] ?? device.platform} · {shortId(device.deviceId)}
-                {device.lastSeenAt ? ` · 最近 ${day(device.lastSeenAt)}` : ' · 尚未同步'}
+                {i18n.t(PLATFORM_LABEL[device.platform] ?? device.platform, {
+                  defaultValue: device.platform,
+                })}{' '}
+                · {shortId(device.deviceId)}
+                {device.lastSeenAt
+                  ? i18n.t('sync.lastSeen', { date: day(device.lastSeenAt) })
+                  : i18n.t('sync.notSynced')}
               </span>
             </div>
             {device.deviceId !== state.deviceId &&
               (confirming === device.deviceId ? (
                 <div className="devices__confirm">
                   <p>
-                    撤销后这台设备无法再上传或下载新数据，密钥会立刻轮换。
-                    <strong>但它已经下载到本地、以及轮换之前就存在的密文，仍然能被它解开</strong>
-                    —— 撤销只保证未来的数据。
+                    {i18n.t('sync.revocationPrefix')}
+                    <strong>{i18n.t('sync.revocationStrong')}</strong>
+                    {i18n.t('sync.revocationTail')}
                   </p>
                   <div className="flow__actions">
                     <button
@@ -671,14 +699,14 @@ function DeviceList({ state }: { state: SyncState }) {
                       disabled={state.busy !== null}
                       data-testid={`confirm-revoke-${device.deviceId}`}
                     >
-                      确认撤销
+                      {i18n.t('sync.confirmRevoke')}
                     </button>
                     <button
                       type="button"
                       className="btn btn--ghost"
                       onClick={() => setConfirming(null)}
                     >
-                      取消
+                      {i18n.t('sync.cancel')}
                     </button>
                   </div>
                 </div>
@@ -690,21 +718,24 @@ function DeviceList({ state }: { state: SyncState }) {
                   data-testid={`revoke-${device.deviceId}`}
                 >
                   <TrashIcon size={14} />
-                  撤销
+                  {i18n.t('sync.revoke')}
                 </button>
               ))}
           </li>
         ))}
-        {active.length === 0 && <li className="empty">还没有设备。</li>}
+        {active.length === 0 && <li className="empty">{i18n.t('sync.noDevices')}</li>}
       </ul>
       {revoked.length > 0 && (
         <div className="devices__revoked">
-          <p className="hint">已撤销 {revoked.length} 台（不能再访问任何数据）</p>
+          <p className="hint">{i18n.t('sync.revokedCount', { count: revoked.length })}</p>
           <ul>
             {revoked.map((device) => (
               <li key={device.deviceId}>
-                {device.name} · {PLATFORM_LABEL[device.platform] ?? device.platform} ·{' '}
-                {device.revokedAt ? day(device.revokedAt) : ''}
+                {device.name} ·{' '}
+                {i18n.t(PLATFORM_LABEL[device.platform] ?? device.platform, {
+                  defaultValue: device.platform,
+                })}{' '}
+                · {device.revokedAt ? day(device.revokedAt) : ''}
               </li>
             ))}
           </ul>
@@ -718,7 +749,7 @@ function JoinApprovalPanel({ state }: { state: SyncState }) {
   const controller = getSyncController();
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<SyncFailure | null>(null);
 
   const approve = async () => {
     setBusy(true);
@@ -727,7 +758,7 @@ function JoinApprovalPanel({ state }: { state: SyncState }) {
       await controller.approveJoinCode(code.replace(/[^a-zA-Z0-9]/g, '').toUpperCase());
       setCode('');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(describeError(cause, controller.getSnapshot().endpoint));
     } finally {
       setBusy(false);
     }
@@ -736,13 +767,10 @@ function JoinApprovalPanel({ state }: { state: SyncState }) {
   return (
     <section className="panel">
       <div className="panel__header">
-        <h2 className="panel__title">批准新设备</h2>
+        <h2 className="panel__title">{i18n.t('sync.approveDevice')}</h2>
         <ShieldIcon size={18} />
       </div>
-      <p className="hint">
-        在新设备上点「生成加入码」，把 8
-        位短码输在这里。批准的同时会把整串空间密钥封给它，服务端全程看不到密钥。
-      </p>
+      <p className="hint">{i18n.t('sync.approveIntro')}</p>
       <div className="flow__row">
         <input
           className="code-input"
@@ -761,15 +789,13 @@ function JoinApprovalPanel({ state }: { state: SyncState }) {
           onClick={() => void approve()}
           data-testid="approve-submit"
         >
-          {busy ? '批准中…' : '批准加入'}
+          {busy ? i18n.t('sync.approving') : i18n.t('sync.approveJoin')}
         </button>
       </div>
-      {error && <p className="error">{error}</p>}
+      {error && <FlowError error={error} />}
       <p className="hint">
-        短码 10 分钟内有效、只能用一次。没有你在这里的这一次点击，新设备拿不到任何密钥。
-        {state.keyEpoch !== null &&
-          state.keyEpoch > 0 &&
-          '（它会同时拿到轮换前所有 epoch 的密钥，因此能读到历史数据。）'}
+        {i18n.t('sync.approveExpiry')}
+        {state.keyEpoch !== null && state.keyEpoch > 0 && i18n.t('sync.approveHistory')}
       </p>
     </section>
   );
@@ -785,35 +811,33 @@ function DiagnosticsPanel({ state }: { state: SyncState }) {
   return (
     <section className="panel">
       <div className="panel__header">
-        <h2 className="panel__title">同步诊断</h2>
+        <h2 className="panel__title">{i18n.t('sync.diagnostics')}</h2>
         <span
           className={`badge${blocked.length === 0 && rejections.length === 0 ? ' badge--ok' : ''}`}
         >
-          {blocked.length === 0 && rejections.length === 0 ? '无阻塞' : '需要处理'}
+          {blocked.length === 0 && rejections.length === 0
+            ? i18n.t('sync.noBlocks')
+            : i18n.t('sync.needsAction')}
         </span>
       </div>
 
       {sync ? (
         <dl className="facts facts--tight">
           <div>
-            <dt>推送到服务端</dt>
-            <dd>
-              {sync.pushed} 条操作 / {sync.batchesSent} 个批次
-            </dd>
+            <dt>{i18n.t('sync.push')}</dt>
+            <dd>{i18n.t('sync.counts', { ops: sync.pushed, batches: sync.batchesSent })}</dd>
           </div>
           <div>
-            <dt>从服务端合并</dt>
-            <dd>
-              {sync.applied} 条操作 / {sync.batchesReceived} 个批次
-            </dd>
+            <dt>{i18n.t('sync.merge')}</dt>
+            <dd>{i18n.t('sync.counts', { ops: sync.applied, batches: sync.batchesReceived })}</dd>
           </div>
           <div>
-            <dt>重复投递被跳过</dt>
-            <dd>{sync.ignored} 条</dd>
+            <dt>{i18n.t('sync.duplicates')}</dt>
+            <dd>{i18n.t('sync.operationCount', { count: sync.ignored })}</dd>
           </div>
         </dl>
       ) : (
-        <p className="hint">还没有同步过，这里会显示每个批次的收发数量。</p>
+        <p className="hint">{i18n.t('sync.diagnosticsEmpty')}</p>
       )}
 
       {blocked.length > 0 && (
@@ -821,12 +845,9 @@ function DiagnosticsPanel({ state }: { state: SyncState }) {
           <KeyIcon size={16} />
           <div>
             <strong>
-              有 {blocked.length} 个 epoch 的数据读不出来（{blocked.join('、')}）
+              {i18n.t('sync.blocked', { count: blocked.length, epochs: blocked.join('、') })}
             </strong>
-            <p>
-              这些批次是用更新一代的空间密钥写的，本机还没有那把钥匙 ——
-              通常是别的设备撤销过设备、轮换过密钥。 让一台已授权设备确认你在这里，然后取回密钥。
-            </p>
+            <p>{i18n.t('sync.blockedBody')}</p>
             <button
               type="button"
               className="btn btn--ghost"
@@ -834,7 +855,7 @@ function DiagnosticsPanel({ state }: { state: SyncState }) {
               disabled={state.busy !== null}
               data-testid="fetch-keys"
             >
-              获取密钥并重试
+              {i18n.t('sync.retrieveKey')}
             </button>
           </div>
         </div>
@@ -842,7 +863,7 @@ function DiagnosticsPanel({ state }: { state: SyncState }) {
 
       {rejections.length > 0 && (
         <div className="callout callout--danger" data-testid="rejections">
-          <strong>服务端拒绝了 {rejections.length} 个批次</strong>
+          <strong>{i18n.t('sync.rejected', { count: rejections.length })}</strong>
           <ul>
             {rejections.map((rejection) => (
               <li key={rejection.id}>
@@ -850,7 +871,7 @@ function DiagnosticsPanel({ state }: { state: SyncState }) {
               </li>
             ))}
           </ul>
-          <p>本地数据没有丢失。原因通常是序号区间和已有记录重叠，重试不会解决，需要人工看一眼。</p>
+          <p>{i18n.t('sync.rejectedBody')}</p>
         </div>
       )}
     </section>
@@ -873,10 +894,14 @@ function ConnectionPanel({ state }: { state: SyncState }) {
   return (
     <section className="panel">
       <div className="panel__header">
-        <h2 className="panel__title">中继服务</h2>
+        <h2 className="panel__title">{i18n.t('sync.relay')}</h2>
         <span className="badge">
           <StatusDot tone={state.reachable === false ? 'warn' : state.reachable ? 'ok' : 'idle'} />
-          {state.reachable === null ? '未知' : state.reachable ? '可连接' : '连不上'}
+          {state.reachable === null
+            ? i18n.t('sync.unknown')
+            : state.reachable
+              ? i18n.t('sync.reachable')
+              : i18n.t('sync.unreachable')}
         </span>
       </div>
       <div className="flow__row">
@@ -887,7 +912,7 @@ function ConnectionPanel({ state }: { state: SyncState }) {
           spellCheck={false}
           onChange={(event) => setValue(event.target.value)}
           data-testid="endpoint"
-          aria-label="同步服务地址"
+          aria-label={i18n.t('sync.relayUrl')}
         />
         <button
           type="button"
@@ -896,12 +921,10 @@ function ConnectionPanel({ state }: { state: SyncState }) {
           disabled={testing}
           data-testid="endpoint-save"
         >
-          {testing ? '测试中…' : '保存并测试'}
+          {testing ? i18n.t('sync.testing') : i18n.t('sync.saveTest')}
         </button>
       </div>
-      <p className="hint">
-        中继只保存密文批次与设备名册：它知道你有几个设备、什么时候同步、数据有多大，但读不到任何内容。
-      </p>
+      <p className="hint">{i18n.t('sync.relayPrivacy')}</p>
     </section>
   );
 }
@@ -914,17 +937,16 @@ function ConnectionPanel({ state }: { state: SyncState }) {
  * page had — account, device, roster, approval, diagnostics, relay.
  */
 export function SyncSections() {
+  useTranslation();
   const state = useSyncState();
 
   return (
     <>
       <div className="settings__section-head">
         <div>
-          <h3>{state.enrolled ? '账户与设备' : '多设备同步'}</h3>
+          <h3>{state.enrolled ? i18n.t('sync.accountDevices') : i18n.t('sync.multiDevice')}</h3>
           <p className="muted">
-            {state.enrolled
-              ? '身份用 passkey，数据用空间密钥。中继服务只搬运密文。'
-              : '本机已经能独立工作。开启同步只是让同一份数据出现在更多设备上。'}
+            {state.enrolled ? i18n.t('sync.enrolledIntro') : i18n.t('sync.localIntro')}
           </p>
         </div>
         <div className="settings__status">
@@ -932,7 +954,11 @@ export function SyncSections() {
             <StatusDot
               tone={state.enrolled ? (state.reachable === false ? 'warn' : 'ok') : 'idle'}
             />
-            {state.enrolled ? (state.busy === 'syncing' ? '同步中' : '已开启') : '仅本机'}
+            {state.enrolled
+              ? state.busy === 'syncing'
+                ? i18n.t('sync.syncingShort')
+                : i18n.t('sync.on')
+              : i18n.t('sync.localOnly')}
           </div>
           <PushStatus enrolled={state.enrolled} stream={state.stream} />
         </div>
@@ -974,10 +1000,10 @@ function PushStatus({ enrolled, stream }: { enrolled: boolean; stream: SyncState
 
   const label =
     stream === 'open'
-      ? '推送已连接 · 其它设备的改动会立即通知'
+      ? i18n.t('sync.pushOpen')
       : stream === 'connecting'
-        ? '推送连接中…'
-        : '推送未连接 · 仍每分钟检查一次';
+        ? i18n.t('sync.pushConnecting')
+        : i18n.t('sync.pushClosed');
 
   return (
     <p

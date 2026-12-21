@@ -106,7 +106,8 @@
   border-radius: 0;
 }
 
-.note-block-actions {
+.note-block-actions,
+.note-link-actions {
   max-width: 118px;
   font-size: var(--text-xs);
   color: var(--ink-soft);

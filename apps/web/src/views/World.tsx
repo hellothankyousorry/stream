@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ArticleEntry, Source } from '@stream/core';
+import type { ArticleEntry, Node, Source } from '@stream/core';
+import { rssHubBilibiliVideoUrl } from '@stream/connectors';
+import { useTranslation } from 'react-i18next';
 import { resolvePlatform } from '../platform';
 import { useMutation, useQuery } from '../lib/hooks';
 import type { Route } from '../lib/router';
@@ -14,20 +16,20 @@ import {
 import { addSourceByFetch, refreshSource } from '../world/refresh';
 import { sanitizeHtml, isBlankHtml } from '../world/sanitize';
 import type { FeedFetcher } from '../platform/types';
+import { RetentionPane } from '../world/RetentionPane';
 import '../world/world.css';
 
 type Filter = 'all' | 'unread' | 'saved';
 type Pane = 'sources' | 'list' | 'reader';
 const PAGE_SIZE = 60;
-const FILTERS = { all: '全部', unread: '未读', saved: '已收藏' };
 const FORMATS = { rss: 'RSS', atom: 'Atom', jsonfeed: 'JSON Feed', connector: '连接器' };
 
 function articleDate(entry: ArticleEntry): Date {
   return new Date(entry.item.publishedAt ?? entry.item.fetchedAt);
 }
 
-function dayLabel(date: Date): string {
-  return date.toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' });
+function dayLabel(date: Date, locale: string): string {
+  return date.toLocaleDateString(locale, { year: 'numeric', month: 'long', day: 'numeric' });
 }
 
 function sourceName(source: Source): string {
@@ -42,6 +44,13 @@ export function WorldView({
   onNavigate?: (route: Route, arg?: string) => void;
 }) {
   const sources = useQuery((store) => store.listSources());
+  const { i18n } = useTranslation();
+  const tr = (zh: string, en: string) => (i18n.language === 'en' ? en : zh);
+  const filters = {
+    all: tr('全部', 'All'),
+    unread: tr('未读', 'Unread'),
+    saved: tr('已收藏', 'Starred'),
+  };
   // SQLite's unlimited fetch lets old references and saved items survive the
   // newest-200 cutoff. Render in pages so the reader does not mount every row.
   const articles = useQuery((store) => store.listFeedItems({ limit: -1 }));
@@ -53,15 +62,23 @@ export function WorldView({
   const [compact, setCompact] = useState(false);
   const [pageSize, setPageSize] = useState(PAGE_SIZE);
   const [pane, setPane] = useState<Pane>('list');
+  const [section, setSection] = useState<'feed' | 'retained'>('feed');
+  const [retentionFolderId, setRetentionFolderId] = useState<string | null>(null);
+  const [immersive, setImmersive] = useState(false);
+  const [missingReference, setMissingReference] = useState<Node | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [chosenSpaceId, setSpaceId] = useState<string | null>(null);
   const [url, setUrl] = useState('');
+  const [channel, setChannel] = useState('');
+  const [rssHub, setRssHub] = useState('');
+  const [channelError, setChannelError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [libraryNotice, setLibraryNotice] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState<string | null>(null);
   const resolvedRef = useRef<string | null>(null);
   const readerRef = useRef<HTMLElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  const readingPositions = useRef(new Map<string, number>());
 
   const [fetcher, setFetcher] = useState<FeedFetcher | null>(null);
   useEffect(() => {
@@ -123,7 +140,9 @@ export function WorldView({
     [sources.data],
   );
   const getSourceTitle = (entry: ArticleEntry) =>
-    sourceTitles.get(entry.item.sourceId ?? '') || entry.item.sourceTitle || '未知来源';
+    sourceTitles.get(entry.item.sourceId ?? '') ||
+    entry.item.sourceTitle ||
+    tr('未知来源', 'Unknown source');
   const unreadBySource = new Map<string, number>();
   for (const entry of entries) {
     if (!entry.state?.read && entry.item.sourceId) {
@@ -158,6 +177,7 @@ export function WorldView({
   );
   const selectedIndex = navigationEntries.findIndex((entry) => entry.item.id === selectedId);
   const selectEntry = (entry: ArticleEntry) => {
+    setMissingReference(null);
     setSelectedId(entry.item.id);
     setPane('reader');
     setLibraryNotice(null);
@@ -181,7 +201,8 @@ export function WorldView({
   }, [initialRef, articles.data]);
 
   useEffect(() => {
-    readerRef.current?.scrollTo({ top: 0 });
+    if (selectedId)
+      readerRef.current?.scrollTo({ top: readingPositions.current.get(selectedId) ?? 0 });
   }, [selectedId]);
 
   const resetList = () => {
@@ -190,6 +211,8 @@ export function WorldView({
   };
 
   const chooseSource = (id: string | null) => {
+    setSection('feed');
+    setImmersive(false);
     setSourceId(id);
     setPane('list');
     resetList();
@@ -207,14 +230,43 @@ export function WorldView({
     }
   };
 
-  const submit = async () => {
-    const trimmed = url.trim();
+  const submit = async (input = url) => {
+    const trimmed = input.trim();
     if (!trimmed || addSource.pending) return;
     setNotice(null);
     const source = await addSource({ url: trimmed });
     if (source) {
       setUrl('');
-      setNotice(`已订阅「${sourceName(source)}」。`);
+      setNotice(tr(`已订阅「${sourceName(source)}」。`, `Subscribed to “${sourceName(source)}”.`));
+    }
+  };
+  const subscribeBilibili = async () => {
+    setChannelError(null);
+    try {
+      await submit(rssHubBilibiliVideoUrl(channel, rssHub));
+    } catch {
+      setChannelError(
+        tr(
+          '请输入有效 B 站 UID/空间地址和 RSSHub 服务地址。',
+          'Enter a valid Bilibili UID/space URL and RSSHub service URL.',
+        ),
+      );
+    }
+  };
+  const chooseRetained = () => {
+    setSection('retained');
+    setImmersive(false);
+    setPane('list');
+  };
+  const openReference = (node: Node) => {
+    const match = entries.find(
+      (entry) => `${entry.item.sourceId}:${entry.item.externalId}` === node.originRef,
+    );
+    if (match) selectEntry(match);
+    else {
+      setSelectedId(null);
+      setMissingReference(node);
+      setPane('reader');
     }
   };
 
@@ -233,15 +285,25 @@ export function WorldView({
   };
 
   return (
-    <div className="world" data-pane={pane}>
-      <nav className="world-mobile-nav" aria-label="世界分区">
+    <div
+      className="world"
+      data-pane={pane}
+      data-immersive={immersive}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && immersive) {
+          event.preventDefault();
+          setImmersive(false);
+        }
+      }}
+    >
+      <nav className="world-mobile-nav" aria-label={tr('世界分区', 'World navigation')}>
         <button
           type="button"
           className="btn btn--ghost"
           aria-pressed={pane === 'sources'}
           onClick={() => setPane('sources')}
         >
-          订阅
+          {tr('订阅', 'Subscriptions')}
         </button>
         <button
           type="button"
@@ -249,26 +311,26 @@ export function WorldView({
           aria-pressed={pane === 'list'}
           onClick={() => setPane('list')}
         >
-          时间轴
+          {tr('时间轴', 'Timeline')}
         </button>
         <button
           type="button"
           className="btn btn--ghost"
           aria-pressed={pane === 'reader'}
           onClick={() => setPane('reader')}
-          disabled={!selected}
+          disabled={!selected && !missingReference}
         >
-          阅读
+          {tr('阅读', 'Read')}
         </button>
       </nav>
       <aside className="world-pane world-pane--sources">
         <header className="world-brand">
-          <h1>世界</h1>
+          <h1>{tr('世界', 'World')}</h1>
           <button
             type="button"
             className="btn btn--ghost btn--icon"
-            title="刷新所有订阅"
-            aria-label="刷新所有订阅"
+            title={tr('刷新所有订阅', 'Refresh all subscriptions')}
+            aria-label={tr('刷新所有订阅', 'Refresh all subscriptions')}
             disabled={!canRefresh || !sourceList.length}
             onClick={() => void runRefresh(sourceList, 'all')}
           >
@@ -278,16 +340,26 @@ export function WorldView({
         <button
           type="button"
           className="world-source-button world-source-button--all"
-          aria-pressed={!sourceId}
+          aria-pressed={!sourceId && section === 'feed'}
           onClick={() => chooseSource(null)}
         >
-          <span>全部订阅</span>
+          <span>{tr('全部订阅', 'All subscriptions')}</span>
           <span className="world-count">
             {entries.filter((entry) => !entry.state?.read).length}
           </span>
         </button>
+        <button
+          type="button"
+          className="world-source-button world-source-button--all"
+          aria-pressed={section === 'retained'}
+          onClick={chooseRetained}
+        >
+          <span>
+            <LibraryIcon size={15} /> {tr('留存', 'Retained')}
+          </span>
+        </button>
         <div className="world-source-section">
-          <h2>订阅源</h2>
+          <h2>{tr('订阅源', 'Sources')}</h2>
           <span className="world-count">{sourceList.length}</span>
         </div>
         <form
@@ -299,30 +371,77 @@ export function WorldView({
         >
           <input
             data-testid="add-source-url"
-            aria-label="订阅源地址"
+            aria-label={tr('订阅源地址', 'Feed or website URL')}
             value={url}
             onChange={(event) => setUrl(event.target.value)}
-            placeholder="RSS / Atom / JSON Feed"
+            placeholder={tr('Feed 或网站地址', 'Feed or website URL')}
           />
           <button
             type="submit"
             className="btn btn--primary"
             disabled={!fetcher || addSource.pending}
-            aria-label="添加订阅"
+            aria-label={tr('添加订阅', 'Add subscription')}
             data-testid="add-source-submit"
           >
             <PlusIcon size={16} />
           </button>
         </form>
+        <details className="world-bilibili">
+          <summary>{tr('B 站投稿 · RSSHub', 'Bilibili videos · RSSHub')}</summary>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void subscribeBilibili();
+            }}
+          >
+            <label>
+              {tr('频道 UID 或空间链接', 'Channel UID or space URL')}
+              <input
+                aria-label={tr('B站频道', 'Bilibili channel')}
+                value={channel}
+                onChange={(event) => setChannel(event.target.value)}
+                placeholder="517327498"
+              />
+            </label>
+            <label>
+              {tr('你选用的 RSSHub 服务地址', 'Your chosen RSSHub service URL')}
+              <input
+                aria-label={tr('RSSHub 服务地址', 'RSSHub service URL')}
+                value={rssHub}
+                onChange={(event) => setRssHub(event.target.value)}
+                placeholder="https://…"
+              />
+            </label>
+            <button
+              type="submit"
+              className="btn btn--primary"
+              disabled={!channel.trim() || !rssHub.trim() || !fetcher || addSource.pending}
+            >
+              {tr('订阅 B 站投稿', 'Subscribe to Bilibili videos')}
+            </button>
+            {channelError && (
+              <p className="error" role="alert">
+                {channelError}
+              </p>
+            )}
+          </form>
+        </details>
         {fetcher && !fetcher.capabilities.corsBypass && (
-          <p className="world-hint">浏览器受跨域限制，部分订阅需使用桌面版。</p>
+          <p className="world-hint">
+            {tr(
+              '浏览器受跨域限制，部分订阅需使用桌面版。',
+              'Some feeds block cross-origin requests. Use the desktop app.',
+            )}
+          </p>
         )}
         {!sourceList.length && !sources.loading && (
-          <p className="world-hint">添加订阅地址，接收新内容。</p>
+          <p className="world-hint">
+            {tr('添加订阅地址，接收新内容。', 'Enter a feed or website URL to receive updates.')}
+          </p>
         )}
         {refreshing && (
           <p className="world-hint" role="status">
-            正在刷新订阅…
+            {tr('正在刷新订阅…', 'Refreshing subscriptions…')}
           </p>
         )}
         {notice && (
@@ -341,7 +460,7 @@ export function WorldView({
             if (!group.length) return null;
             return (
               <section className="world-source-group" key={kind}>
-                <h3>{label}</h3>
+                <h3>{kind === 'connector' ? tr('连接器', 'Connectors') : label}</h3>
                 <ul className="source-list">
                   {group.map((source) => (
                     <li key={source.id} className="world-source-row" data-testid="source-row">
@@ -358,20 +477,30 @@ export function WorldView({
                           <span>{sourceName(source)}</span>
                           {source.lastError && (
                             <small className="world-source-error" title={source.lastError}>
-                              抓取失败
+                              {tr('抓取失败', 'Fetch failed')}
                             </small>
                           )}
                         </span>
                         <span className="world-count">{unreadBySource.get(source.id) ?? 0}</span>
                       </button>
                       <details className="world-source-menu">
-                        <summary aria-label={`管理 ${sourceName(source)}`}>···</summary>
+                        <summary
+                          aria-label={tr(
+                            `管理 ${sourceName(source)}`,
+                            `Manage ${sourceName(source)}`,
+                          )}
+                        >
+                          ···
+                        </summary>
                         <div className="world-source-menu-body">
                           <p>
                             {source.lastError ||
                               (source.lastSuccessfulFetchAt
-                                ? `更新于 ${new Date(source.lastSuccessfulFetchAt).toLocaleString('zh-CN')}`
-                                : '尚未抓取')}
+                                ? tr(
+                                    `更新于 ${new Date(source.lastSuccessfulFetchAt).toLocaleString('zh-CN')}`,
+                                    `Updated ${new Date(source.lastSuccessfulFetchAt).toLocaleString('en')}`,
+                                  )
+                                : tr('尚未抓取', 'Not fetched yet'))}
                           </p>
                           <button
                             type="button"
@@ -379,28 +508,39 @@ export function WorldView({
                             disabled={!canRefresh}
                             onClick={() => void runRefresh([source], source.id)}
                           >
-                            <SyncIcon size={15} /> 刷新
+                            <SyncIcon size={15} /> {tr('刷新', 'Refresh')}
                           </button>
                           <button
                             type="button"
                             className="btn btn--ghost"
                             onClick={async () => {
-                              const next = window.prompt('重命名订阅源', source.title);
+                              const next = window.prompt(
+                                tr('重命名订阅源', 'Rename source'),
+                                source.title,
+                              );
                               if (next?.trim()) await renameSource(source.id, next.trim());
                             }}
                           >
-                            重命名
+                            {tr('重命名', 'Rename')}
                           </button>
                           <button
                             type="button"
                             className="btn btn--ghost editor__danger"
                             onClick={async () => {
-                              if (!window.confirm(`删除订阅「${sourceName(source)}」？`)) return;
+                              if (
+                                !window.confirm(
+                                  tr(
+                                    `删除订阅「${sourceName(source)}」？`,
+                                    `Remove subscription “${sourceName(source)}”?`,
+                                  ),
+                                )
+                              )
+                                return;
                               await removeSource(source.id);
                               if (sourceId === source.id) chooseSource(null);
                             }}
                           >
-                            <TrashIcon size={15} /> 删除订阅
+                            <TrashIcon size={15} /> {tr('删除订阅', 'Remove subscription')}
                           </button>
                         </div>
                       </details>
@@ -412,170 +552,210 @@ export function WorldView({
           })}
         </div>
       </aside>
-      <section className="world-pane world-pane--list" aria-label="时间轴">
-        <header className="world-list-header">
-          <div className="world-list-heading">
-            <h2>{activeSource ? sourceName(activeSource) : '时间轴'}</h2>
-            <span className="world-count">{filtered.length} 篇</span>
-          </div>
-          <div className="world-tabs" role="tablist" aria-label="文章状态">
-            {(Object.keys(FILTERS) as Filter[]).map((value) => (
-              <button
-                key={value}
-                type="button"
-                role="tab"
-                aria-selected={filter === value}
-                className={`world-tab${filter === value ? ' is-active' : ''}`}
-                onClick={() => {
-                  setFilter(value);
-                  resetList();
-                }}
+      <section className="world-pane world-pane--list" aria-label={tr('时间轴', 'Timeline')}>
+        {section === 'retained' ? (
+          <RetentionPane
+            folderId={retentionFolderId}
+            onFolderChange={(id) => {
+              setRetentionFolderId(id);
+              if (id) setSpaceId(id);
+            }}
+            onOpen={openReference}
+          />
+        ) : (
+          <>
+            <header className="world-list-header">
+              <div className="world-list-heading">
+                <h2>{activeSource ? sourceName(activeSource) : tr('时间轴', 'Timeline')}</h2>
+                <span className="world-count">
+                  {tr(`${filtered.length} 篇`, `${filtered.length} articles`)}
+                </span>
+              </div>
+              <div
+                className="world-tabs"
+                role="tablist"
+                aria-label={tr('文章状态', 'Article status')}
               >
-                {FILTERS[value]} <span>{counts[value]}</span>
-              </button>
-            ))}
-          </div>
-          <label className="world-search">
-            <SearchIcon size={15} />
-            <input
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value);
-                resetList();
-              }}
-              placeholder="搜索标题、作者、来源"
-              aria-label="搜索文章"
-            />
-          </label>
-          <div className="world-list-options">
-            <button
-              type="button"
-              className="btn btn--ghost"
-              onClick={() => {
-                setOldest(!oldest);
-                resetList();
-              }}
-            >
-              {oldest ? '最早优先 ↑' : '最新优先 ↓'}
-            </button>
-            <button
-              type="button"
-              className="btn btn--ghost"
-              aria-pressed={compact}
-              onClick={() => setCompact(!compact)}
-            >
-              {compact ? '显示摘要' : '紧凑列表'}
-            </button>
-          </div>
-          {error && (
-            <p className="error world-feedback" role="alert">
-              {error}
-            </p>
-          )}
-        </header>
-        <ul ref={listRef} className={`feed world-feed${compact ? ' is-compact' : ''}`}>
-          {visible.map((entry, index) => {
-            const date = articleDate(entry);
-            const label = dayLabel(date);
-            const previous = visible[index - 1];
-            return (
-              <li className="world-feed-block" key={entry.item.id}>
-                {(!previous || dayLabel(articleDate(previous)) !== label) && (
-                  <div className="world-day">{label}</div>
-                )}
-                <div
-                  data-testid="feed-item"
-                  className={`world-entry${entry.state?.read ? ' is-read' : ''}${selectedId === entry.item.id ? ' is-selected' : ''}`}
+                {(Object.keys(filters) as Filter[]).map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="tab"
+                    aria-selected={filter === value}
+                    className={`world-tab${filter === value ? ' is-active' : ''}`}
+                    onClick={() => {
+                      setFilter(value);
+                      resetList();
+                    }}
+                  >
+                    {filters[value]} <span>{counts[value]}</span>
+                  </button>
+                ))}
+              </div>
+              <label className="world-search">
+                <SearchIcon size={15} />
+                <input
+                  value={search}
+                  onChange={(event) => {
+                    setSearch(event.target.value);
+                    resetList();
+                  }}
+                  placeholder={tr('搜索标题、作者、来源', 'Search title, author, or source')}
+                  aria-label={tr('搜索文章', 'Search articles')}
+                />
+              </label>
+              <div className="world-list-options">
+                <button
+                  type="button"
+                  className="btn btn--ghost"
+                  onClick={() => {
+                    setOldest(!oldest);
+                    resetList();
+                  }}
                 >
+                  {oldest ? tr('最早优先 ↑', 'Oldest first ↑') : tr('最新优先 ↓', 'Newest first ↓')}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--ghost"
+                  aria-pressed={compact}
+                  onClick={() => setCompact(!compact)}
+                >
+                  {compact ? tr('显示摘要', 'Show summaries') : tr('紧凑列表', 'Compact list')}
+                </button>
+              </div>
+              {error && (
+                <p className="error world-feedback" role="alert">
+                  {error}
+                </p>
+              )}
+            </header>
+            <ul ref={listRef} className={`feed world-feed${compact ? ' is-compact' : ''}`}>
+              {visible.map((entry, index) => {
+                const date = articleDate(entry);
+                const label = dayLabel(date, i18n.language);
+                const previous = visible[index - 1];
+                return (
+                  <li className="world-feed-block" key={entry.item.id}>
+                    {(!previous || dayLabel(articleDate(previous), i18n.language) !== label) && (
+                      <div className="world-day">{label}</div>
+                    )}
+                    <div
+                      data-testid="feed-item"
+                      className={`world-entry${entry.state?.read ? ' is-read' : ''}${selectedId === entry.item.id ? ' is-selected' : ''}`}
+                    >
+                      <button
+                        type="button"
+                        className="world-entry-open"
+                        aria-current={selectedId === entry.item.id ? 'true' : undefined}
+                        onClick={() => selectEntry(entry)}
+                      >
+                        <div className="world-entry-meta">
+                          <span
+                            className="world-unread-dot"
+                            aria-label={
+                              entry.state?.read ? tr('已读', 'Read') : tr('未读', 'Unread')
+                            }
+                          />
+                          <span>{getSourceTitle(entry)}</span>
+                          <time dateTime={date.toISOString()}>
+                            {date.toLocaleTimeString(i18n.language, {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </time>
+                        </div>
+                        <h3>{entry.item.title || tr('未命名文章', 'Untitled article')}</h3>
+                        {!compact && entry.item.summary && (
+                          <p className="feed__summary">{entry.item.summary}</p>
+                        )}
+                      </button>
+                      <div className="world-entry-actions">
+                        <button
+                          type="button"
+                          className="btn btn--ghost"
+                          disabled={!entry.item.sourceId || toggleSaved.pending}
+                          aria-pressed={Boolean(entry.state?.saved)}
+                          onClick={() => {
+                            if (entry.item.sourceId)
+                              void toggleSaved(
+                                entry.item.sourceId,
+                                entry.item.externalId,
+                                !entry.state?.saved,
+                              );
+                          }}
+                        >
+                          {entry.state?.saved
+                            ? tr('★ 已收藏', '★ Starred')
+                            : tr('☆ 收藏', '☆ Star')}
+                        </button>
+                        {entry.state?.savedNodeId && (
+                          <span className="world-hint">
+                            <LibraryIcon size={13} /> {tr('已入库', 'Retained')}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+              {filtered.length > visible.length && (
+                <li className="world-more">
                   <button
                     type="button"
-                    className="world-entry-open"
-                    aria-current={selectedId === entry.item.id ? 'true' : undefined}
-                    onClick={() => selectEntry(entry)}
+                    className="btn btn--ghost"
+                    onClick={() => setPageSize(pageSize + PAGE_SIZE)}
                   >
-                    <div className="world-entry-meta">
-                      <span
-                        className="world-unread-dot"
-                        aria-label={entry.state?.read ? '已读' : '未读'}
-                      />
-                      <span>{getSourceTitle(entry)}</span>
-                      <time dateTime={date.toISOString()}>
-                        {date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}
-                      </time>
-                    </div>
-                    <h3>{entry.item.title || '未命名文章'}</h3>
-                    {!compact && entry.item.summary && (
-                      <p className="feed__summary">{entry.item.summary}</p>
+                    {tr(
+                      `加载更多文章（剩余 ${filtered.length - visible.length} 篇）`,
+                      `Load more (${filtered.length - visible.length} remaining)`,
                     )}
                   </button>
-                  <div className="world-entry-actions">
-                    <button
-                      type="button"
-                      className="btn btn--ghost"
-                      disabled={!entry.item.sourceId || toggleSaved.pending}
-                      aria-pressed={Boolean(entry.state?.saved)}
-                      onClick={() => {
-                        if (entry.item.sourceId)
-                          void toggleSaved(
-                            entry.item.sourceId,
-                            entry.item.externalId,
-                            !entry.state?.saved,
-                          );
-                      }}
-                    >
-                      {entry.state?.saved ? '★ 已收藏' : '☆ 收藏'}
-                    </button>
-                    {entry.state?.savedNodeId && (
-                      <span className="world-hint">
-                        <LibraryIcon size={13} /> 已入库
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </li>
-            );
-          })}
-          {filtered.length > visible.length && (
-            <li className="world-more">
-              <button
-                type="button"
-                className="btn btn--ghost"
-                onClick={() => setPageSize(pageSize + PAGE_SIZE)}
-              >
-                加载更多文章（剩余 {filtered.length - visible.length} 篇）
-              </button>
-            </li>
-          )}
-        </ul>
-        {!filtered.length && (
-          <p className="world-empty">
-            {articles.loading
-              ? '正在读取本地文章…'
-              : search
-                ? '未找到匹配的文章。'
-                : filter === 'saved'
-                  ? '还没有收藏文章。'
-                  : filter === 'unread'
-                    ? '没有未读文章。'
-                    : '还没有文章，添加或刷新订阅。'}
-          </p>
+                </li>
+              )}
+            </ul>
+            {!filtered.length && (
+              <p className="world-empty">
+                {articles.loading
+                  ? tr('正在读取本地文章…', 'Loading cached articles…')
+                  : search
+                    ? tr('未找到匹配的文章。', 'No matching articles.')
+                    : filter === 'saved'
+                      ? tr('还没有收藏文章。', 'No starred articles.')
+                      : filter === 'unread'
+                        ? tr('没有未读文章。', 'No unread articles.')
+                        : tr('还没有文章，添加或刷新订阅。', 'Add or refresh a subscription.')}
+              </p>
+            )}
+          </>
         )}
       </section>
-      <section className="world-pane world-pane--reader" aria-label="文章阅读">
+      <section
+        className="world-pane world-pane--reader"
+        aria-label={tr('文章阅读', 'Article reader')}
+      >
         {selected ? (
           <>
             <div className="world-reader-toolbar">
               <button type="button" className="btn btn--ghost" onClick={() => setPane('list')}>
-                ‹ 时间轴
+                {tr('‹ 时间轴', '‹ Timeline')}
               </button>
               <div>
+                <button
+                  type="button"
+                  className="btn btn--ghost"
+                  aria-pressed={immersive}
+                  onClick={() => setImmersive(!immersive)}
+                >
+                  {immersive ? tr('退出沉浸阅读', 'Exit focus mode') : tr('沉浸阅读', 'Focus mode')}
+                </button>
                 <button
                   type="button"
                   className="btn btn--ghost"
                   onClick={() => move(-1)}
                   disabled={selectedIndex <= 0}
                 >
-                  上一篇
+                  {tr('上一篇', 'Previous')}
                 </button>
                 <button
                   type="button"
@@ -585,19 +765,26 @@ export function WorldView({
                     !navigationEntries.length || selectedIndex >= navigationEntries.length - 1
                   }
                 >
-                  下一篇
+                  {tr('下一篇', 'Next')}
                 </button>
               </div>
             </div>
-            <article className="reader world-reader" ref={readerRef}>
+            <article
+              className="reader world-reader"
+              ref={readerRef}
+              tabIndex={0}
+              onScroll={(event) =>
+                readingPositions.current.set(selected.item.id, event.currentTarget.scrollTop)
+              }
+            >
               <header className="reader__header">
                 <p className="reader__meta">
                   {getSourceTitle(selected)}
                   {selected.item.author && ` · ${selected.item.author}`} ·{' '}
-                  {dayLabel(articleDate(selected))}
+                  {dayLabel(articleDate(selected), i18n.language)}
                 </p>
                 <h1 className="reader__title" data-testid="reader-title">
-                  {selected.item.title || '未命名文章'}
+                  {selected.item.title || tr('未命名文章', 'Untitled article')}
                 </h1>
                 <div className="reader__actions">
                   <button
@@ -615,7 +802,7 @@ export function WorldView({
                     aria-pressed={Boolean(selected.state?.saved)}
                     data-testid="toggle-saved"
                   >
-                    {selected.state?.saved ? '取消收藏' : '收藏'}
+                    {selected.state?.saved ? tr('取消收藏', 'Unstar') : tr('收藏', 'Star')}
                   </button>
                   <button
                     type="button"
@@ -630,7 +817,9 @@ export function WorldView({
                         );
                     }}
                   >
-                    {selected.state?.read ? '标为未读' : '标为已读'}
+                    {selected.state?.read
+                      ? tr('标为未读', 'Mark unread')
+                      : tr('标为已读', 'Mark read')}
                   </button>
                   {selected.item.link && /^https?:\/\//i.test(selected.item.link) && (
                     <a
@@ -639,17 +828,18 @@ export function WorldView({
                       target="_blank"
                       rel="noopener noreferrer"
                     >
-                      <LinkIcon size={15} /> 打开原文
+                      <LinkIcon size={15} /> {tr('打开原文', 'Open original')}
                     </a>
                   )}
                 </div>
                 <div className="world-library-actions">
+                  <span className="world-hint">{tr('留存到', 'Retain in')}</span>
                   <select
-                    aria-label="书房空间"
+                    aria-label={tr('书房空间', 'Library space')}
                     value={spaceId}
                     onChange={(event) => setSpaceId(event.target.value)}
                   >
-                    <option value="">未归类</option>
+                    <option value="">{tr('未归类', 'Unfiled')}</option>
                     {(spaces.data ?? []).map((space) => (
                       <option key={space.id} value={space.id}>
                         {space.name}
@@ -668,11 +858,16 @@ export function WorldView({
                         selected.item.externalId,
                         spaceId || undefined,
                       );
-                      if (result) setLibraryNotice('文章引用已存到书房。');
+                      if (result)
+                        setLibraryNotice(
+                          tr('文章引用已存到书房。', 'Article reference retained in Library.'),
+                        );
                     }}
                   >
                     <LibraryIcon size={15} />{' '}
-                    {selected.state?.savedNodeId ? '加入空间' : '存到书房'}
+                    {selected.state?.savedNodeId
+                      ? tr('加入空间', 'Add to folder')
+                      : tr('存到书房', 'Retain in Library')}
                   </button>
                   {selected.state?.savedNodeId && onNavigate && (
                     <button
@@ -682,7 +877,7 @@ export function WorldView({
                         onNavigate('library', selected.state?.savedNodeId ?? undefined)
                       }
                     >
-                      查看书房 ↗
+                      {tr('查看书房 ↗', 'View in Library ↗')}
                     </button>
                   )}
                 </div>
@@ -706,16 +901,36 @@ export function WorldView({
                 ) : selected.item.summary ? (
                   <p className="reader__content">{selected.item.summary}</p>
                 ) : (
-                  <p className="reader__fallback">订阅未提供正文，打开原文阅读全文。</p>
+                  <p className="reader__fallback">
+                    {tr(
+                      '订阅未提供正文，打开原文阅读全文。',
+                      'The feed does not include article text. Open the original.',
+                    )}
+                  </p>
                 )}
               </div>
             </article>
           </>
+        ) : missingReference ? (
+          <article className="reader world-reader">
+            <header className="reader__header">
+              <h1 className="reader__title">{missingReference.title}</h1>
+              <p className="world-hint">
+                {tr(
+                  '此设备尚未缓存正文。原文章引用仍在留存文件夹。',
+                  'Article body is not cached on this device. The reference remains in your folder.',
+                )}
+              </p>
+            </header>
+            <p className="reader__content">{missingReference.summary}</p>
+          </article>
         ) : (
           <div className="reader__empty">
             <div>
-              <h2>阅读</h2>
-              <p className="world-hint">从时间轴中打开文章。</p>
+              <h2>{tr('阅读', 'Read')}</h2>
+              <p className="world-hint">
+                {tr('从时间轴中打开文章。', 'Open an article from the timeline.')}
+              </p>
             </div>
           </div>
         )}

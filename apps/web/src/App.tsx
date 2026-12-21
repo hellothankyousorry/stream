@@ -1,4 +1,7 @@
-import { Suspense, lazy, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ArrowIcon } from './components/icons';
+import './components/shell.css';
 import { Rail } from './components/Rail';
 import { useCommandLayer } from './commands';
 import { CommandPalette } from './commands/CommandPalette.js';
@@ -18,12 +21,20 @@ const CanvasView = lazy(() =>
 
 export function App() {
   const { route, arg, navigate: changeRoute } = useRoute();
+  const { t } = useTranslation();
+  const [immersive, setImmersive] = useState(false);
+  const exitButton = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef<HTMLElement | null>(null);
+  const focusOnToggle = useRef(false);
+  const homeVisited = useRef(false);
   const [compact, setCompact] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const paletteSource = useRef<HTMLElement | null>(null);
   const lastNote = useRef<string | null>(null);
   const notesVisited = useRef(false);
   const main = useRef<HTMLElement>(null);
+
+  if (route === 'home') homeVisited.current = true;
 
   if (route === 'notes') {
     notesVisited.current = true;
@@ -37,6 +48,25 @@ export function App() {
     }
     changeRoute(next, target);
   }
+
+  function toggleImmersive() {
+    const source = document.activeElement;
+    if (!immersive && source instanceof HTMLElement && source.closest('.rail')) {
+      restoreFocus.current = source;
+      focusOnToggle.current = true;
+    } else if (immersive && source === exitButton.current) {
+      focusOnToggle.current = true;
+    }
+    setImmersive((value) => !value);
+  }
+
+  useEffect(() => {
+    if (!focusOnToggle.current) return;
+    focusOnToggle.current = false;
+    if (immersive) exitButton.current?.focus();
+    else if (restoreFocus.current?.isConnected) restoreFocus.current.focus();
+    else main.current?.focus();
+  }, [immersive]);
 
   function openPalette() {
     if (paletteOpen) return;
@@ -54,19 +84,34 @@ export function App() {
     });
   }
 
-  const { registry, context } = useCommandLayer({ route, arg, navigate, openPalette });
+  const { registry, context } = useCommandLayer({
+    route,
+    arg,
+    navigate,
+    openPalette,
+    toggleImmersive,
+  });
 
   return (
-    <div className="app" data-rail-expanded={!compact}>
+    <div className="app" data-rail-expanded={!compact} data-immersive={immersive}>
       <Rail
         route={route}
         onNavigate={navigate}
         compact={compact}
         onToggle={() => setCompact((value) => !value)}
         onSearch={openPalette}
+        immersive={immersive}
+        onImmersive={toggleImmersive}
       />
       <main className="main" ref={main} tabIndex={-1}>
-        {route === 'home' && <HomeView onNavigate={navigate} />}
+        {homeVisited.current && (
+          <div
+            hidden={route !== 'home'}
+            style={{ display: route === 'home' ? 'contents' : 'none' }}
+          >
+            <HomeView active={route === 'home'} onNavigate={navigate} />
+          </div>
+        )}
         {notesVisited.current && (
           <div
             hidden={route !== 'notes'}
@@ -93,6 +138,19 @@ export function App() {
           </Suspense>
         )}
       </main>
+      {immersive && (
+        <button
+          type="button"
+          className="shell-restore"
+          ref={exitButton}
+          onClick={toggleImmersive}
+          aria-label={t('shell.exit')}
+          title={t('shell.exit')}
+        >
+          <ArrowIcon size={18} aria-hidden />
+          <span>{t('shell.exit')}</span>
+        </button>
+      )}
       {paletteOpen && (
         <CommandPalette registry={registry} context={context} onClose={closePalette} />
       )}

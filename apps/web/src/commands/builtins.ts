@@ -71,6 +71,15 @@ export function builtinCommands(): Command[] {
     createNote,
     toggleLanguage,
     {
+      id: 'ui.immersive.toggle',
+      titleKey: 'shell.toggle',
+      group: 'view',
+      scope: 'global',
+      shortcut: 'mod+shift+f',
+      when: (context) => !!context.toggleImmersive,
+      run: (context) => context.toggleImmersive?.(),
+    },
+    {
       id: 'ui.palette.open',
       titleKey: 'palette.title',
       group: 'view',

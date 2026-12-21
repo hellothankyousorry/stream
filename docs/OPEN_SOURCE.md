@@ -492,3 +492,14 @@ WP6-A「竞品对标、能力盘点与重建方案」对下一批能力做了完
 ## WP13-B 数据库视图及属性调研（2026-12-20）
 
 复核 [Notion 视图](https://www.notion.com/help/guides/using-database-views)、[Obsidian 属性](https://obsidian.md/help/properties) 及 [Obsidian 图谱](https://obsidian.md/help/plugins/graph)，沿用 WP6-B2 已有原型。视图/属性/模板是本地领域语义，复用既有 SQLite、Zod、op 字段级合并、原生表单控件，不引入新依赖或第二套数据库。全局图谱仍沿用 WP13 的候选结论。
+
+## WP12-B Feed 发现与 HTTP
+
+- [parse5](https://github.com/inikulin/parse5) MIT，WHATWG HTML 解析器，现有 jsdom 间接依赖锁定 8.1.1。已用本地 Node 对大小写混合、无引号 rel/type、HTML 实体及 script 节点做解析原型。将其作为纯 feeds 发现模块的直接依赖，仅解析标准链接，不执行脚本、加载页面资源或请求网络；未来替换只改变 discover.ts （数据仍为标准 URL）。原型与维护、许可和集成说明见 [WP12_B_WORLD_RELIABILITY.md](WP12_B_WORLD_RELIABILITY.md)。
+- 继续使用 reqwest 0.13 的现有 TLS 栈，复核默认关闭的 system-proxy 与压缩特性。RSSHub（AGPL-3.0）仅作为用户显式指定的外部 Feed 生成服务，沿用现有 URI 与 Feed 解析，不嵌入代码、运行服务或默认共享订阅地址。
+
+## 升级指南 · Files.md 快记体验参考
+
+| 候选                                                                           | 评估                                                                                | 本次决策                                                                                                                            |
+| ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| [Files.md](https://files.md/) / [源码](https://github.com/zakirullin/files.md) | MIT，开源应用已多年维护；以本地 Markdown 文件和消息式捕获为主，降低归档前的操作负担 | 借鉴输入与延迟归档流程；回流已有 SqlStore、i18next 和命令层，直接复用，未安装依赖或复制代码。现有领域模型、同步、导出契约保持一致。 |

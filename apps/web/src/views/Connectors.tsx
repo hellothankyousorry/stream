@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { listConnectorDescriptors } from '@stream/connectors';
 import { useMutation, useQuery } from '../lib/hooks';
 import { CheckIcon, PlusIcon } from '../components/icons';
@@ -10,25 +11,25 @@ const PRESENTATION: Partial<
 > = {
   newsletter: {
     order: 0,
-    detail: '通过邮件转 RSS 桥接读取订阅邮件，不直接登录邮箱。',
+    detail: 'connector.newsletter',
   },
   youtube: {
     order: 1,
-    detail: '读取频道公开 Feed，不需要 API key。',
+    detail: 'connector.youtube',
     mediaFirst: true,
   },
   podcast: {
     order: 2,
-    detail: '订阅播客 RSS，保留节目音频与简介。',
+    detail: 'connector.podcast',
     mediaFirst: true,
   },
   webpage: {
     order: 3,
-    detail: '把单个页面变成一条可归档条目，不做站内抓取。',
+    detail: 'connector.webpage',
   },
   paper: {
     order: 4,
-    detail: '按检索式订阅最新论文。',
+    detail: 'connector.paper',
   },
 };
 
@@ -48,6 +49,9 @@ const DESCRIPTORS = listConnectorDescriptors()
   .sort((a, b) => a.order - b.order);
 
 export function ConnectorsView() {
+  const { t } = useTranslation();
+  const label = (descriptor: (typeof DESCRIPTORS)[number]) =>
+    descriptor.type === 'webpage' ? t('connector.webpageName') : descriptor.name;
   const connectors = useQuery((store) => store.listConnectors());
   const [name, setName] = useState('');
   const [type, setType] = useState('newsletter');
@@ -65,12 +69,8 @@ export function ConnectorsView() {
     <div className="page">
       <header className="page__header">
         <div>
-          <p className="eyebrow">Connectors</p>
-          <h1>连接器</h1>
-          <p className="lede">
-            核心只依赖 RSS / Atom / JSON
-            Feed。其余来源通过连接器进入，每个连接器都要说明它读取什么。
-          </p>
+          <h1>{t('connector.title')}</h1>
+          <p className="lede">{t('connector.intro')}</p>
         </div>
       </header>
 
@@ -78,41 +78,50 @@ export function ConnectorsView() {
         {DESCRIPTORS.map((descriptor) => (
           <article key={descriptor.type} className="connector-card">
             <header>
-              <h2>{descriptor.name}</h2>
-              <span className="badge">{descriptor.capabilities.join(' · ')}</span>
+              <h2>{label(descriptor)}</h2>
+              <span className="badge">
+                {descriptor.capabilities
+                  .map((capability) => t('connector.capabilities.' + capability))
+                  .join(' · ')}
+              </span>
             </header>
-            <p className="muted">{descriptor.detail}</p>
+            <p className="muted">
+              {t(descriptor.detail, { defaultValue: descriptor.description })}
+            </p>
             <button
               type="button"
               className="btn btn--ghost"
               onClick={() => {
                 setType(descriptor.type);
-                setName(descriptor.name);
+                setName(label(descriptor));
               }}
             >
-              选择
+              {t('connector.select')}
             </button>
           </article>
         ))}
       </section>
 
       <section className="panel">
-        <h2>添加一个实例</h2>
-        <p className="muted">
-          实例只是本地配置。授权信息放在系统钥匙串（桌面端）或会话内存（网页端），不写入数据库。
-        </p>
+        <h2>{t('connector.addInstance')}</h2>
+        <p className="muted">{t('connector.privacy')}</p>
         <div className="inline-form">
-          <select value={type} onChange={(event) => setType(event.target.value)}>
+          <select
+            aria-label={t('connector.type')}
+            value={type}
+            onChange={(event) => setType(event.target.value)}
+          >
             {DESCRIPTORS.map((descriptor) => (
               <option key={descriptor.type} value={descriptor.type}>
-                {descriptor.name}
+                {label(descriptor)}
               </option>
             ))}
           </select>
           <input
             value={name}
             onChange={(event) => setName(event.target.value)}
-            placeholder="给它起个名字"
+            placeholder={t('connector.namePlaceholder')}
+            aria-label={t('connector.namePlaceholder')}
           />
           <button
             type="button"
@@ -123,18 +132,18 @@ export function ConnectorsView() {
               setName('');
             }}
           >
-            <PlusIcon size={16} /> 添加
+            <PlusIcon size={16} /> {t('connector.add')}
           </button>
         </div>
       </section>
 
       <section className="panel">
         <header className="panel__header">
-          <h2>已安装</h2>
+          <h2>{t('connector.installed')}</h2>
           <span className="badge">{installed.length}</span>
         </header>
         {installed.length === 0 ? (
-          <p className="empty">还没有连接器实例。上面选一个添加即可。</p>
+          <p className="empty">{t('connector.empty')}</p>
         ) : (
           <ul className="instance-list">
             {installed.map((connector) => (
@@ -142,8 +151,12 @@ export function ConnectorsView() {
                 <div>
                   <p className="instance__name">{connector.name}</p>
                   <p className="muted">
-                    类型 {connector.type} · 权限{' '}
-                    {connector.scopes.length > 0 ? connector.scopes.join('，') : '无'}
+                    {t('connector.type')} {connector.type} · {t('connector.scope')}{' '}
+                    {connector.scopes.length > 0
+                      ? connector.scopes
+                          .map((scope) => t('connector.scopes.' + scope, { defaultValue: scope }))
+                          .join(' · ')
+                      : t('connector.none')}
                   </p>
                 </div>
                 <button
@@ -152,7 +165,7 @@ export function ConnectorsView() {
                   onClick={() => void toggle(connector.id, !connector.enabled)}
                 >
                   {connector.enabled ? <CheckIcon size={16} /> : null}
-                  {connector.enabled ? '已启用' : '已停用'}
+                  {connector.enabled ? t('connector.enabled') : t('connector.disabled')}
                 </button>
               </li>
             ))}

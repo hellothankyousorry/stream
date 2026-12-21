@@ -1,0 +1,47 @@
+.app[data-immersive='true'][data-rail-expanded] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.app .rail[hidden] {
+  display: none;
+}
+
+.shell-restore {
+  position: fixed;
+  z-index: 5;
+  bottom: max(var(--space-3), env(safe-area-inset-bottom));
+  left: var(--space-3);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--rail-ink-strong);
+  background: var(--rail-bg);
+  border: 1px solid var(--line-strong);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  font-size: var(--text-sm);
+}
+
+.shell-restore:hover {
+  color: var(--rail-ink-strong);
+  background: var(--accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  .shell-restore:hover {
+    color: var(--accent-ink);
+  }
+}
+
+@media (max-width: 370px) {
+  .app .rail .rail__item {
+    min-width: 27px;
+    padding-inline: 3px;
+  }
+
+  .app .rail__lang {
+    width: 26px;
+  }
+}

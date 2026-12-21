@@ -14,6 +14,7 @@ export interface CommandContext {
   readonly arg: string | null;
   navigate: (route: Route, arg?: string) => void;
   openPalette?: () => void;
+  toggleImmersive?: () => void;
   /** The same funnel every view uses: writes an entity, persists, notifies. */
   mutate: <T>(fn: (store: SqlStore) => Promise<T>) => Promise<T>;
 }

@@ -111,6 +111,17 @@ describe('built-in commands', () => {
     expect(i18n.language).toBe('zh');
   });
 
+  it('dispatches immersive mode through the same registry when the App supplies its entry point', async () => {
+    const registry = createCommandRegistry();
+    for (const command of builtinCommands()) registry.register(command);
+    expect(registry.resolveShortcut('mod+shift+f', context())).toBeUndefined();
+    const toggleImmersive = vi.fn();
+    const ctx = context({ toggleImmersive });
+    expect(registry.resolveShortcut('mod+shift+f', ctx)?.id).toBe('ui.immersive.toggle');
+    await registry.dispatch('ui.immersive.toggle', ctx);
+    expect(toggleImmersive).toHaveBeenCalledOnce();
+  });
+
   it('registers mod+k when the palette entry point is available', async () => {
     const registry = createCommandRegistry();
     for (const command of builtinCommands()) registry.register(command);

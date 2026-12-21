@@ -46,7 +46,7 @@ keyring = { version = "3", features = ["windows-native"] }
 # browser's CORS rules, and so SSRF / size / timeout / redirect limits are
 # enforced in a trusted boundary (ADR-0026). rustls keeps the build free of a
 # system OpenSSL dependency; native certs are loaded from the OS store.
-reqwest = { version = "0.13", default-features = false, features = ["rustls", "rustls-native-certs"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "rustls-native-certs", "system-proxy", "gzip", "brotli", "deflate"] }
 url = "2"
 httpdate = "1"
 

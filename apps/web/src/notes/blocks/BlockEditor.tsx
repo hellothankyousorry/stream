@@ -486,10 +486,15 @@ export function BlockEditor({
           >
             <CodeIcon />
           </ToolButton>
-          <ToolButton
-            label={t('editor.link')}
-            active={editor.isActive('link')}
-            onClick={() => {
+          <select
+            className="note-link-actions"
+            aria-label={t('editor.link')}
+            value=""
+            onChange={(event) => {
+              if (event.target.value === 'internal') {
+                openNotePicker();
+                return;
+              }
               const previous = String(editor.getAttributes('link').href ?? '');
               const url = window.prompt(t('editor.linkPrompt'), previous);
               if (url === null) return;
@@ -500,8 +505,12 @@ export function BlockEditor({
               editor.chain().focus().extendMarkRange('link').setLink({ href: url }).run();
             }}
           >
-            <LinkIcon />
-          </ToolButton>
+            <option value="" disabled>
+              {t('editor.link')}
+            </option>
+            <option value="internal">{t('editor.slash.noteLink')}</option>
+            <option value="external">{t('editor.linkPrompt')}</option>
+          </select>
         </div>
         <span className="note-toolbar__divider" aria-hidden />
         <div className="note-toolbar__group">
@@ -521,9 +530,6 @@ export function BlockEditor({
           </ToolButton>
           <ToolButton label={t('editor.slash.whiteboard')} onClick={() => void insertCanvas()}>
             <CanvasIcon />
-          </ToolButton>
-          <ToolButton label={t('editor.slash.noteLink')} onClick={openNotePicker}>
-            <LinkIcon />
           </ToolButton>
         </div>
         <span className="note-toolbar__spacer" />

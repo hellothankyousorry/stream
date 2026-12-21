@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import type { SqlStore } from '@stream/db';
+import { useTranslation } from 'react-i18next';
 import { openAppDatabase } from './db';
 import { isDesktop } from '../platform';
 import { getSyncController } from './sync';
@@ -27,6 +28,7 @@ interface StoreContextValue {
 const StoreContext = createContext<StoreContextValue | null>(null);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
+  const { t } = useTranslation();
   const [store, setStore] = useState<SqlStore | null>(null);
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -105,15 +107,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   if (error) {
     return (
       <div className="boot boot--error">
-        <h1>无法打开本地数据库</h1>
+        <h1>{t('boot.failed')}</h1>
         <p>{error}</p>
         {/* The advice has to match where the data actually is: telling a desktop
             user to check IndexedDB sends them nowhere they can look. */}
-        <p className="muted">
-          {isDesktop()
-            ? '数据保存在本机的应用数据目录。若反复出现，请查看该目录下的 stream.log。'
-            : '数据保存在这台设备的浏览器存储里，请检查是否禁用了 IndexedDB。'}
-        </p>
+        <p className="muted">{isDesktop() ? t('boot.desktop') : t('boot.web')}</p>
       </div>
     );
   }
@@ -122,13 +120,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return (
       <div className="boot" data-testid={waiting ? 'database-waiting' : undefined}>
         <div className="boot__pulse" />
-        {waiting ? (
-          <p>
-            正在等待本地数据库的写入权限。请关闭其他已打开的回流标签页，本页将自动打开最新数据。
-          </p>
-        ) : (
-          <p>正在打开本地数据库…</p>
-        )}
+        {waiting ? <p>{t('boot.waiting')}</p> : <p>{t('boot.opening')}</p>}
       </div>
     );
   }

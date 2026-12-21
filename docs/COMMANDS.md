@@ -129,3 +129,12 @@ interface CommandContext {
 ## WP11 Notes 编辑器局部快捷键
 
 `Ctrl/Cmd+D` 复制当前顶层块或选区；`Ctrl/Cmd+Shift+↑/↓` 移动整块。仅在 Tiptap 编辑器聚焦时处理，读视图与全局命令注册表不接管。`[[` 打开本地链接建议，Ctrl/Cmd+点击内链打开目标笔记。
+
+### World 沉浸式阅读
+
+沉浸式阅读区域中的 Escape 是局部退出动作，遵循输入焦点和当前区域，不注册全局快捷键。
+
+## 升级指南 · 公共沉浸及首页快记
+
+- `ui.immersive.toggle` 是全局 view 命令，Ctrl/Cmd+Shift+F，App 注入实际操作；Rail 的入/退出沉浸按钮使用同一状态。它只控制全局 Rail，局部模块焦点及布局由该模块控制。
+- Home 快记 Enter、Ctrl/Cmd+Enter 发送，Shift+Enter 换行；IME 组字期间不触发发送。此快捷键是 Home 的文本输入动作，不加入全局注册表。

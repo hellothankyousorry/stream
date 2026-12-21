@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { checkFeedUrl } from './feed-fetch';
+import { describe, expect, it, vi } from 'vitest';
+import { checkFeedUrl, decodeFeedBytes, webFeedFetcher } from './feed-fetch';
 
 describe('checkFeedUrl', () => {
   it('accepts ordinary public http/https feeds', () => {
@@ -53,5 +53,36 @@ describe('checkFeedUrl', () => {
   it('does not over-block lookalikes', () => {
     expect(checkFeedUrl('https://internal.example.com/feed')).toEqual({ ok: true });
     expect(checkFeedUrl('https://example.com/local')).toEqual({ ok: true });
+  });
+});
+
+describe('feed bytes', () => {
+  it('decodes GBK and UTF-8 using the source declaration', () => {
+    expect(decodeFeedBytes(new Uint8Array([0xd6, 0xd0, 0xce, 0xc4]), 'text/xml; charset=gbk')).toBe(
+      '中文',
+    );
+    expect(decodeFeedBytes(new TextEncoder().encode('中文'))).toBe('中文');
+  });
+
+  it('cancels a streaming response on the byte limit', async () => {
+    const cancel = vi.fn();
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        controller.enqueue(new Uint8Array(5 * 1024 * 1024));
+      },
+      cancel,
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(stream)),
+    );
+    try {
+      await expect(webFeedFetcher.fetch('https://example.com/rss')).rejects.toMatchObject({
+        reason: 'too-large',
+      });
+      expect(cancel).toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

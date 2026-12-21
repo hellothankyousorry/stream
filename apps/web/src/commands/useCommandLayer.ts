@@ -11,6 +11,7 @@ export interface CommandLayerNav {
   arg: string | null;
   navigate: (route: Route, arg?: string) => void;
   openPalette: () => void;
+  toggleImmersive: () => void;
 }
 
 /**
@@ -61,6 +62,7 @@ function toContext(nav: CommandLayerNav, mutate: CommandContext['mutate']): Comm
     arg: nav.arg,
     navigate: nav.navigate,
     openPalette: nav.openPalette,
+    toggleImmersive: nav.toggleImmersive,
     mutate,
   };
 }

@@ -25,7 +25,7 @@ test('note link picker leaves composing keys to the IME', async ({ page }) => {
   await page.getByRole('button', { name: '新建笔记' }).first().click();
   await page.locator('.ProseMirror').click();
   await page.keyboard.type('/link');
-  await page.getByRole('option', { name: '内部链接', exact: true }).click();
+  await page.getByRole('listbox').getByRole('option', { name: '内部链接', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '链接到笔记' });
   const input = dialog.getByRole('textbox', { name: '搜索笔记标题' });
   await expect(input).toBeFocused();

@@ -11,12 +11,21 @@ test('connector catalog preserves the display and local instance lifecycle', asy
     'arXiv',
   ]);
   await expect(cards.locator('.badge')).toHaveText([
-    'email · feed',
-    'media · feed',
-    'media · feed',
-    'page',
-    'paper · feed',
+    '邮件 · 订阅',
+    '媒体 · 订阅',
+    '媒体 · 订阅',
+    '网页',
+    '论文 · 订阅',
   ]);
+  await page.getByRole('button', { name: '界面语言: zh' }).click();
+  await expect(cards.locator('.badge')).toHaveText([
+    'Email · Feed',
+    'Media · Feed',
+    'Media · Feed',
+    'Web page',
+    'Paper · Feed',
+  ]);
+  await page.getByRole('button', { name: /Interface language: en/i }).click();
   await expect(cards.locator('.muted')).toHaveText([
     '通过邮件转 RSS 桥接读取订阅邮件，不直接登录邮箱。',
     '读取频道公开 Feed，不需要 API key。',

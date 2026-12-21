@@ -621,3 +621,7 @@ connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:* http://localhost
 | 只有 x64                                      | 未构建 x86/arm64；`installer_target` 默认 x86-unicode，可装 64 位应用 |
 | 安装包不保证逐字节可复现                      | 详见 §3.8                                                             |
 | 安装后应用内的同步握手未被安装包测试覆盖      | WebView2 无自动化通道，见 §3.9 与 `TESTING.md` §2                     |
+
+### World 抓取诊断（WP12-B）
+
+桌面抓取使用 reqwest system-proxy feature，用户已有的 Windows 系统代理可参与公开源请求。请求维持 TLS 验证、重定向和字节限制。独立无数据库诊断命令：从仓库根目录执行 `cargo run --release --manifest-path apps/desktop/src-tauri/Cargo.toml --example feed_probe -- https://feeds.bbci.co.uk/news/rss.xml`。只打印 HTTP 状态、类型、Base64 长度和用时。

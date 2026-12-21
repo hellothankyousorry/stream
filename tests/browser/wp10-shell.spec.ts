@@ -8,7 +8,8 @@ test('global navigation and palette preserve keyboard focus, search and note lin
   const rail = page.getByRole('navigation', { name: '主导航' });
   const search = rail.getByRole('button', { name: '搜索和命令' });
   await expect(search).toBeVisible();
-  await expect(page.getByRole('heading', { name: '首页' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '首页' })).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: '快速笔记正文' })).toBeFocused();
   await page.screenshot({ path: test.info().outputPath('home-light.png') });
 
   const note = page.getByRole('textbox', { name: '快速笔记正文' });

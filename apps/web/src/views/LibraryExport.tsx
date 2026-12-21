@@ -8,7 +8,11 @@ export function LibraryExport() {
   const { t } = useTranslation();
   const { store } = useStore();
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<{ text: string; warning: boolean } | null>(null);
+  const [notice, setNotice] = useState<{
+    key: string;
+    values?: Record<string, number>;
+    warning: boolean;
+  } | null>(null);
 
   const onExport = async () => {
     setBusy(true);
@@ -23,14 +27,12 @@ export function LibraryExport() {
       );
       if (destination === null) return;
       setNotice({
-        text: t(
-          counts.missingAttachments ? 'libraryExport.partial' : 'libraryExport.saved',
-          counts,
-        ),
+        key: counts.missingAttachments ? 'libraryExport.partial' : 'libraryExport.saved',
+        values: { ...counts },
         warning: counts.missingAttachments > 0,
       });
     } catch {
-      setNotice({ text: t('libraryExport.failed'), warning: true });
+      setNotice({ key: 'libraryExport.failed', warning: true });
     } finally {
       setBusy(false);
     }
@@ -60,7 +62,7 @@ export function LibraryExport() {
           data-testid="library-export-notice"
           role="status"
         >
-          {notice.text}
+          {t(notice.key, notice.values ?? {})}
         </p>
       )}
     </section>

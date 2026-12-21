@@ -12,6 +12,14 @@ mod vault;
 
 use tauri::Manager;
 
+/// Public feed diagnostic entry point. Does not create a window or access a user database.
+#[doc(hidden)]
+pub async fn probe_public_feed(url: &str) -> Result<(u16, Option<String>, usize), (String, String)> {
+    let response = feed::fetch_public_feed(url).await.map_err(|error| (error.code, error.message))?;
+    let (status, kind, encoded_length) = response.summary();
+    Ok((status, kind.map(str::to_owned), encoded_length))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // Written before anything that can fail, so "the process started" and "the

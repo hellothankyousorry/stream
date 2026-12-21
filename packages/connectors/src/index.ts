@@ -230,3 +230,4 @@ export async function runConnector(
   if (!connector) throw new ConnectorError(`unknown connector type "${type}"`, type);
   return connector.fetchItems(config, context);
 }
+export { rssHubBilibiliVideoUrl } from './rsshub.js';
