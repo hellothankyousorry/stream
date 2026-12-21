@@ -218,14 +218,27 @@ test('discovers a website feed, separates retained folders from stars and focuse
   await page.getByTestId('add-source-url').fill('https://feeds.example.com/blog');
   await page.getByTestId('add-source-submit').click();
   await expect(page.getByTestId('source-row').filter({ hasText: FEED_TITLE })).toBeVisible();
-  await page.getByText('B 站投稿 · RSSHub', { exact: true }).click();
-  await page
-    .getByRole('textbox', { name: 'B站频道' })
-    .fill('https://space.bilibili.com/517327498/video');
+  await expect(page.getByText('B 站投稿 · RSSHub', { exact: true })).toHaveCount(0);
+  await page.getByText('批量订阅 / RSSHub', { exact: true }).click();
   await page.getByRole('textbox', { name: 'RSSHub 服务地址' }).fill('https://feeds.example.com');
-  await page.getByRole('button', { name: '订阅 B 站投稿' }).click();
-  await expect(page.getByRole('alert').filter({ hasText: 'HTTP 503' })).toBeVisible();
-  await page.getByText('B 站投稿 · RSSHub', { exact: true }).click();
+  await page
+    .getByRole('textbox', { name: '批量订阅地址' })
+    .fill(
+      'rsshub://bilibili/user/video/517327498\nhttps://feeds.example.com/test.xml\nhttps://feeds.example.com/test.xml',
+    );
+  await page.getByRole('button', { name: '批量导入' }).click();
+  await expect(page.getByTestId('bulk-feed-result')).toHaveCount(2);
+  await expect(
+    page.getByTestId('bulk-feed-result').filter({ hasText: 'HTTP 503' }),
+  ).toHaveAttribute('data-success', 'false');
+  await expect(
+    page.getByTestId('bulk-feed-result').filter({ hasText: FEED_TITLE }),
+  ).toHaveAttribute('data-success', 'true');
+  await page.getByRole('button', { name: '保留失败地址' }).click();
+  await expect(page.getByRole('textbox', { name: '批量订阅地址' })).toHaveValue(
+    'rsshub://bilibili/user/video/517327498',
+  );
+  await page.getByText('批量订阅 / RSSHub', { exact: true }).click();
 
   await page.getByRole('button', { name: '留存', exact: true }).click();
   await page.getByRole('textbox', { name: '新建留存文件夹名称' }).fill('研究待读');

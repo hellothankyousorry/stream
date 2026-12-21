@@ -2,6 +2,12 @@
 
 Stream 是一个本地优先（local-first）的个人数字环境：笔记、阅读、知识空间与可选的 AI 层，运行在你自己的设备上。
 
+## 安装回流（Windows）
+
+前往 [GitHub Releases](https://github.com/hellothankyousorry/stream/releases)，下载当前 Windows x64 安装器 `Stream_<版本>_x64-setup.exe`，以普通用户运行。支持 Windows 10/11 x64，使用 WebView2 运行时（缺少时安装器会联网获取）。本地模式无需账户或同步服务；已有安装可按原路径升级，建议先在设置中备份资料。
+
+目前为早期预览版本，安装器未签名。发布页提供 SHA-256 校验文件、实际测试结果与已知限制。World 原生读取 RSS / Atom / JSON Feed；RSSHub 的各路由依赖用户选择的实例和上游站点可用性。
+
 当前主工作树已有 Foundation、端到端加密同步、Windows 桌面外壳、Notes 块编辑器、
 World 阅读、Library 多空间归属、C2 搜索、文件备份与恢复及 Settings「数据与同步」候选实现。
 WP8 工程健康治理本地验收完成，WP7 设计历史已纳入合并候选，未决提案仍待裁定。见 [WP8-I 综合验收](docs/WP8_I_ACCEPTANCE.md)。

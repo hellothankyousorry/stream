@@ -1,13 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ArticleEntry, Node, Source } from '@stream/core';
-import {
-  rssHubBilibiliVideoUrl,
-  youtubeChannelFeedUrl,
-  arxivCategoryFeedUrl,
-} from '@stream/connectors';
+import { resolveRssHubUrl, youtubeChannelFeedUrl, arxivCategoryFeedUrl } from '@stream/connectors';
 import { useTranslation } from 'react-i18next';
 import { resolvePlatform } from '../platform';
-import { useMutation, useQuery } from '../lib/hooks';
+import { useMutation, useQuery, useStore } from '../lib/hooks';
 import type { Route } from '../lib/router';
 import {
   PlusIcon,
@@ -55,6 +51,7 @@ export function WorldView({
   onNavigate?: (route: Route, arg?: string) => void;
 }) {
   const sources = useQuery((store) => store.listSources());
+  const { mutate } = useStore();
   const { i18n } = useTranslation();
   const tr = (zh: string, en: string) => (i18n.language === 'en' ? en : zh);
   const filters = {
@@ -89,9 +86,12 @@ export function WorldView({
   const [url, setUrl] = useState('');
   const [sourceMode, setSourceMode] = useState<'feed' | 'youtube' | 'podcast' | 'arxiv'>('feed');
   const [inputError, setInputError] = useState<string | null>(null);
-  const [channel, setChannel] = useState('');
-  const [rssHub, setRssHub] = useState('');
-  const [channelError, setChannelError] = useState<string | null>(null);
+  const [rssHub, setRssHub] = useState('https://rsshub.app');
+  const [batchInput, setBatchInput] = useState('');
+  const [batchWorking, setBatchWorking] = useState(false);
+  const [batchResults, setBatchResults] = useState<
+    Array<{ url: string; ok: boolean; message: string }>
+  >([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [libraryNotice, setLibraryNotice] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState<string | null>(null);
@@ -285,7 +285,7 @@ export function WorldView({
 
   const submit = async (input = url) => {
     const trimmed = input.trim();
-    if (!trimmed || addSource.pending) return;
+    if (!trimmed || addSource.pending || batchWorking) return;
     setNotice(null);
     const source = await addSource({ url: trimmed });
     if (source) {
@@ -301,7 +301,7 @@ export function WorldView({
           ? youtubeChannelFeedUrl(url)
           : sourceMode === 'arxiv'
             ? arxivCategoryFeedUrl(url)
-            : url;
+            : resolveRssHubUrl(url, rssHub);
       await submit(target);
     } catch {
       setInputError(
@@ -310,24 +310,43 @@ export function WorldView({
               '请输入有效的 YouTube 频道 ID（UC…）或 /channel/ 地址。',
               'Enter a valid YouTube channel ID (UC…) or /channel/ URL.',
             )
-          : tr(
-              '请输入有效的 arXiv 分类，例如 cs.AI 或 math。',
-              'Enter a valid arXiv category, such as cs.AI or math.',
-            ),
+          : sourceMode === 'arxiv'
+            ? tr(
+                '请输入有效的 arXiv 分类，例如 cs.AI 或 math。',
+                'Enter a valid arXiv category, such as cs.AI or math.',
+              )
+            : tr('RSSHub 服务地址或路由无效。', 'Invalid RSSHub service URL or route.'),
       );
     }
   };
-  const subscribeBilibili = async () => {
-    setChannelError(null);
+  const importFeeds = async () => {
+    if (!fetcher || batchWorking || addSource.pending || refreshing) return;
+    const urls = [...new Set(batchInput.split(/\s+/).filter(Boolean))];
+    if (!urls.length) return;
+    setBatchWorking(true);
+    setBatchResults([]);
     try {
-      await submit(rssHubBilibiliVideoUrl(channel, rssHub));
-    } catch {
-      setChannelError(
-        tr(
-          '请输入有效 B 站 UID/空间地址和 RSSHub 服务地址。',
-          'Enter a valid Bilibili UID/space URL and RSSHub service URL.',
-        ),
-      );
+      for (const input of urls) {
+        try {
+          const target = resolveRssHubUrl(input, rssHub);
+          const source = await mutate((store) => addSourceByFetch(store, fetcher, { url: target }));
+          setBatchResults((results) => [
+            ...results,
+            { url: input, ok: true, message: sourceName(source) },
+          ]);
+        } catch (error) {
+          setBatchResults((results) => [
+            ...results,
+            {
+              url: input,
+              ok: false,
+              message: error instanceof Error ? error.message : String(error),
+            },
+          ]);
+        }
+      }
+    } finally {
+      setBatchWorking(false);
     }
   };
   const chooseRetained = () => {
@@ -354,7 +373,7 @@ export function WorldView({
     renameSource.error ||
     sources.error;
   const error = markRead.error || toggleSaved.error || articles.error || spaces.error;
-  const canRefresh = Boolean(fetcher && !refreshing);
+  const canRefresh = Boolean(fetcher && !refreshing && !batchWorking);
   const canAct = Boolean(selected?.item.sourceId);
   const move = (direction: number) => {
     const next = navigationEntries[selectedIndex < 0 ? 0 : selectedIndex + direction];
@@ -501,7 +520,7 @@ export function WorldView({
           <button
             type="submit"
             className="btn btn--primary"
-            disabled={!fetcher || addSource.pending}
+            disabled={!fetcher || addSource.pending || batchWorking}
             aria-label={tr('添加订阅', 'Add subscription')}
             data-testid="add-source-submit"
           >
@@ -513,21 +532,22 @@ export function WorldView({
             {inputError}
           </p>
         )}
-        <details className="world-bilibili">
-          <summary>{tr('B 站投稿 · RSSHub', 'Bilibili videos · RSSHub')}</summary>
+        <details className="world-bulk">
+          <summary>{tr('批量订阅 / RSSHub', 'Bulk subscriptions / RSSHub')}</summary>
           <form
             onSubmit={(event) => {
               event.preventDefault();
-              void subscribeBilibili();
+              void importFeeds();
             }}
           >
             <label>
-              {tr('频道 UID 或空间链接', 'Channel UID or space URL')}
-              <input
-                aria-label={tr('B站频道', 'Bilibili channel')}
-                value={channel}
-                onChange={(event) => setChannel(event.target.value)}
-                placeholder="517327498"
+              {tr('每行一个订阅地址', 'One feed URL per line')}
+              <textarea
+                aria-label={tr('批量订阅地址', 'Bulk feed URLs')}
+                rows={5}
+                value={batchInput}
+                onChange={(event) => setBatchInput(event.target.value)}
+                disabled={batchWorking}
               />
             </label>
             <label>
@@ -537,19 +557,56 @@ export function WorldView({
                 value={rssHub}
                 onChange={(event) => setRssHub(event.target.value)}
                 placeholder="https://…"
+                disabled={batchWorking}
               />
             </label>
             <button
               type="submit"
               className="btn btn--primary"
-              disabled={!channel.trim() || !rssHub.trim() || !fetcher || addSource.pending}
+              disabled={
+                !batchInput.trim() ||
+                !fetcher ||
+                addSource.pending ||
+                batchWorking ||
+                Boolean(refreshing)
+              }
             >
-              {tr('订阅 B 站投稿', 'Subscribe to Bilibili videos')}
+              {batchWorking ? tr('正在导入…', 'Importing…') : tr('批量导入', 'Import feeds')}
             </button>
-            {channelError && (
-              <p className="error" role="alert">
-                {channelError}
+            {batchResults.length > 0 && (
+              <p role="status">
+                {tr(
+                  `已处理 ${batchResults.length} 个，成功 ${batchResults.filter((result) => result.ok).length} 个。`,
+                  `Processed ${batchResults.length}; ${batchResults.filter((result) => result.ok).length} succeeded.`,
+                )}
               </p>
+            )}
+            <ul className="world-bulk-results">
+              {batchResults.map((result) => (
+                <li key={result.url} data-testid="bulk-feed-result" data-success={result.ok}>
+                  <span>{result.url}</span>
+                  <p>
+                    {result.ok ? '✓ ' : '× '}
+                    {result.message}
+                  </p>
+                </li>
+              ))}
+            </ul>
+            {!batchWorking && batchResults.some((result) => !result.ok) && (
+              <button
+                type="button"
+                className="btn btn--ghost"
+                onClick={() =>
+                  setBatchInput(
+                    batchResults
+                      .filter((result) => !result.ok)
+                      .map((result) => result.url)
+                      .join('\n'),
+                  )
+                }
+              >
+                {tr('保留失败地址', 'Keep failed URLs')}
+              </button>
             )}
           </form>
         </details>

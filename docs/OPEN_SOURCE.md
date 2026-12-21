@@ -495,6 +495,8 @@ WP6-A「竞品对标、能力盘点与重建方案」对下一批能力做了完
 
 ## WP12-B Feed 发现与 HTTP
 
+后续 WP12-D 沿用 [RSSHub 公共实例目录](https://docs.rsshub.app/guide/instances) 与路由协议，允许明确配置实例及批量导入，不增加依赖或默认代理。详见 [WP12-D](WP12_D_BULK_SUBSCRIPTIONS.md)。
+
 - [parse5](https://github.com/inikulin/parse5) MIT，WHATWG HTML 解析器，现有 jsdom 间接依赖锁定 8.1.1。已用本地 Node 对大小写混合、无引号 rel/type、HTML 实体及 script 节点做解析原型。将其作为纯 feeds 发现模块的直接依赖，仅解析标准链接，不执行脚本、加载页面资源或请求网络；未来替换只改变 discover.ts （数据仍为标准 URL）。原型与维护、许可和集成说明见 [WP12_B_WORLD_RELIABILITY.md](WP12_B_WORLD_RELIABILITY.md)。
 - 继续使用 reqwest 0.13 的现有 TLS 栈，复核默认关闭的 system-proxy 与压缩特性。RSSHub（AGPL-3.0）仅作为用户显式指定的外部 Feed 生成服务，沿用现有 URI 与 Feed 解析，不嵌入代码、运行服务或默认共享订阅地址。
 

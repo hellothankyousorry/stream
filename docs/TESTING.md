@@ -441,6 +441,8 @@ WP11 Notes 定向验收使用 `tests/browser/wp11-notes.spec.ts`，覆盖标题/
 
 `tests/browser/upgrade-home-shell.spec.ts` 验证实际浏览器焦点、IME 合成事件、Markdown 保存读回、草稿在跨路由和保存错误后的保留，一次 IndexedDB 写失败后重试不重复建笔记，真实中英切换、同步失联状态和窄屏全局沉浸退出。沿用既有 Settings 和 WP10 搜索回归。定向验收及截图见 [首页与全局环境](UPGRADE_HOME_SHELL.md)。
 
+World 浏览器回归覆盖通用 RSSHub 路由转换、批量重复地址、部分失败与成功并存、失败地址可重试，以及旧 B 站专属入口已移除；外网实测另记实际 HTTP、解析及入库结果。
+
 新增快记重启场景覆盖未提交正文原样读回、SQLite 快照失败后重启重试、已提交笔记在草稿确认之前关闭的恢复路径，以及保存期间新输入的草稿保留。
 
 ### WP11-B 笔记整理
