@@ -10,6 +10,7 @@ import type {
 } from '@stream/core';
 import { useMutation } from '../lib/hooks';
 import { nodeTitle } from './model';
+import { useLibraryText } from './i18n';
 
 const propertyTypes = {
   text: '文本',
@@ -509,6 +510,7 @@ export function DatabaseSettings({
   nodes: ReadonlyMap<string, Node>;
   onFilter: (field: string, filter: ViewFilter | null) => Promise<unknown>;
 }) {
+  const { tr } = useLibraryText();
   const [templateName, setTemplateName] = useState('');
   const drop = useMutation((store, id: string) => store.deleteFieldDefinition(id));
   const createTemplate = useMutation((store, name: string) =>
@@ -526,10 +528,13 @@ export function DatabaseSettings({
   return (
     <details className="library-database-settings">
       <summary>
-        数据库设置 <small>{own.length} 个属性</small>
+        {tr('数据库设置', 'Database settings')}{' '}
+        <small>
+          {own.length} {tr('个属性', 'properties')}
+        </small>
       </summary>
       <section className="library-field-settings">
-        <h3>空间属性</h3>
+        <h3>{tr('空间属性', 'Space properties')}</h3>
         <ul className="library-condition-list">
           {own.map((field) => (
             <li key={field.id}>
@@ -556,7 +561,7 @@ export function DatabaseSettings({
         <PropertyFilter space={space} fields={fields} nodes={nodes} onFilter={onFilter} />
       )}
       <section className="library-field-settings">
-        <h3>子空间默认模板</h3>
+        <h3>{tr('子空间默认模板', 'Default subspace template')}</h3>
         <p className="muted">新子空间将继承模板的属性结构和视图。现有空间不受影响。</p>
         <select
           aria-label="默认模板"

@@ -94,6 +94,10 @@ test('switches views, filters live nodes and follows explicit relations across s
   await target.selectOption({ label: '欢迎来到回流 · 笔记' });
   await page.getByRole('button', { name: '建立关联' }).click();
   await expect(page.locator('.library-related')).toContainText('引用对象');
+  await page.getByRole('button', { name: '添加关联' }).click();
+  await page.getByLabel('关联对象').selectOption({ label: '未命名笔记 · 笔记' });
+  await page.getByRole('button', { name: '建立关联' }).click();
+  await expect(page.locator('.library-related button')).toHaveCount(2);
 
   await page.getByRole('button', { name: '卡片', exact: true }).click();
   await expect(page.locator('.library-gallery .library-node')).toHaveCount(1);
@@ -105,10 +109,45 @@ test('switches views, filters live nodes and follows explicit relations across s
   await expect(page.locator('.library-gallery .library-node')).toHaveCount(0);
   await page.getByLabel('搜索空间内容').clear();
   await page.getByRole('button', { name: '图谱', exact: true }).click();
-  await expect(page.locator('.library-graph__connections li')).toHaveCount(1);
-  await page.locator('.library-graph__connections button').click();
+  await expect(page.getByTestId('graph-edge')).toHaveCount(2);
+  await expect(page.getByTestId('graph-node')).toHaveCount(3);
+  await expect(page.locator('[data-testid="graph-node"][data-outside="true"]')).toHaveCount(2);
+  const viewBox = await page.getByTestId('graph-viewport').getAttribute('viewBox');
+  await page.getByRole('button', { name: '放大图谱' }).click();
+  await expect(page.getByTestId('graph-viewport')).not.toHaveAttribute('viewBox', viewBox ?? '');
+  await page.getByRole('button', { name: '复位' }).click();
+  await expect(page.getByTestId('graph-viewport')).toHaveAttribute('viewBox', viewBox ?? '');
+  await page.getByRole('button', { name: '沉浸模式', exact: true }).click();
+  await expect(page.locator('.library-page')).toHaveAttribute('data-immersive', 'true');
+  await expect(page.locator('.library-sidebar')).toBeHidden();
+  await expect
+    .poll(async () => {
+      const layout = await page.locator('.library-page').boundingBox();
+      const workspace = await page.locator('.library-workspace').boundingBox();
+      return layout && workspace ? workspace.width / layout.width : 0;
+    })
+    .toBeGreaterThan(0.95);
+  await page.screenshot({ path: test.info().outputPath('graph-focus-light.png') });
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.library-page')).toHaveAttribute('data-immersive', 'false');
+  const linked = page.getByRole('button', { name: /欢迎来到回流 · 笔记 · 空间外/ });
+  await linked.focus();
+  await linked.press('Enter');
+  await page.getByRole('button', { name: '查看属性' }).click();
   await expect(page.locator('.library-related')).toContainText('引用此项');
   await page.screenshot({ path: test.info().outputPath('graph.png') });
+  await page.getByRole('button', { name: '关闭属性' }).click();
+  await page.getByTestId('toggle-language').click();
+  await expect(page.getByRole('button', { name: 'Space graph' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Zoom in' })).toBeVisible();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(page.locator('.library-sidebar .tree__item.is-active')).toHaveCSS(
+    'background-color',
+    'rgb(32, 50, 46)',
+  );
+  await page.screenshot({ path: test.info().outputPath('graph-dark-english.png') });
+  await page.getByTestId('toggle-language').click();
+  await page.emulateMedia({ colorScheme: 'light' });
 
   await page.setViewportSize({ width: 500, height: 800 });
   await page.getByRole('button', { name: '查看属性' }).click();

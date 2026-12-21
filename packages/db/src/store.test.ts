@@ -132,6 +132,16 @@ describe.each(FACTORIES)('storage on $name', ({ open }) => {
     expect(entry.node.title).toBe('final');
   });
 
+  it('lists the complete note collection explicitly without changing recent callers', async () => {
+    await setup();
+    const first = await store.createNote({ title: 'Old note', text: 'Still available' });
+    for (let index = 0; index < 200; index++) await store.createNote({ title: `Note ${index}` });
+    expect(await store.listNotes()).toHaveLength(200);
+    const all = await store.listNotes({ all: true });
+    expect(all).toHaveLength(201);
+    expect(all.find(({ node }) => node.id === first.node.id)?.note.text).toBe('Still available');
+  });
+
   it('reads body history from existing ops and restores it as a new write', async () => {
     await setup();
     const { node } = await store.createNote({ title: 'draft', text: 'first draft' });
@@ -494,6 +504,15 @@ describe.each(FACTORIES)('storage on $name', ({ open }) => {
 
     expect(await store.listNodesInSpace(second.id)).toHaveLength(1);
     expect(await phone.listNodesInSpace(second.id)).toHaveLength(1);
+    await store.detachNodeFromSpace(node.id, second.id);
+    expect(await store.listNodesInSpace(second.id)).toHaveLength(0);
+    expect(await store.listNodesInSpace(first.id)).toHaveLength(1);
+    for (let round = 0; round < 2; round += 1) {
+      await store.syncWith(createHubTransport(hub));
+      await phone.syncWith(createHubTransport(hub));
+    }
+    expect(await phone.listNodesInSpace(second.id)).toHaveLength(0);
+    expect(await phone.listNodesInSpace(first.id)).toHaveLength(1);
     // Duplicate rows are tolerated on disk but never shown twice.
     expect(await store.listSources()).toHaveLength(1);
     expect(await phone.listSources()).toHaveLength(1);

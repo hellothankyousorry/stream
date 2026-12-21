@@ -111,6 +111,8 @@ export function BlockEditor({
   const [wikiMenu, setWikiMenu] = useState<WikiMenuState | null>(null);
   const candidatesRef = useRef(candidates);
   candidatesRef.current = candidates;
+  const untitledRef = useRef(t('common.untitled'));
+  untitledRef.current = t('common.untitled');
   const onOpenNoteRef = useRef(onOpenNote);
   onOpenNoteRef.current = onOpenNote;
   const lastEmitted = useRef(markdown);
@@ -135,7 +137,11 @@ export function BlockEditor({
         .concat(
           BlockSelection,
           BlockActions,
-          WikiLinks(() => candidatesRef.current, setWikiMenu),
+          WikiLinks(
+            () => candidatesRef.current,
+            setWikiMenu,
+            () => untitledRef.current,
+          ),
         ),
     // `onOpenCanvas`/`onMathClick` are stable callbacks; the schema itself must
     // not be rebuilt per render or the editor would lose its state.

@@ -40,6 +40,117 @@
   color: var(--ink-muted);
 }
 
+.note-organization {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  border-block-end: 1px solid var(--line);
+  padding-block-end: var(--space-2);
+  flex-shrink: 0;
+}
+
+.note-scope {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-base);
+  text-align: start;
+  color: var(--ink-soft);
+}
+
+.note-scope:hover,
+.note-scope[aria-current='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.note-scope > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-scope__count {
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.note-space-tree summary,
+.note-memberships summary {
+  cursor: pointer;
+  font-size: var(--text-sm);
+  color: var(--ink-muted);
+  padding: var(--space-2);
+}
+
+.note-space-tree > div {
+  max-height: 32vh;
+  overflow-y: auto;
+}
+
+.note-space-create {
+  align-self: flex-start;
+}
+.note-organization form {
+  display: grid;
+  gap: var(--space-1);
+}
+.note-organization input {
+  min-width: 0;
+  width: 100%;
+}
+
+.note-memberships {
+  width: 100%;
+  font-family: var(--font-sans);
+  color: var(--ink-soft);
+}
+
+.note-memberships summary {
+  padding-inline: 0;
+}
+.note-memberships summary span {
+  margin-inline-start: var(--space-2);
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+
+.note-memberships__panel {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  font-size: var(--text-sm);
+}
+
+.note-memberships__member,
+.note-memberships__actions {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.note-memberships__member {
+  justify-content: space-between;
+}
+.note-memberships select {
+  min-width: 0;
+  max-width: 100%;
+  padding: var(--space-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--ink);
+}
+
 .notes-list-controls select {
   border: 0;
   background: transparent;
@@ -53,6 +164,10 @@
   padding: var(--space-3);
   gap: var(--space-1);
   border-inline-start: 2px solid transparent;
+}
+
+.notes-page .notes {
+  flex-shrink: 0;
 }
 
 .notes-page .notes__item.is-active {
@@ -197,11 +312,24 @@
     display: none;
   }
   .page.notes-page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
+    height: 100%;
+    min-height: 0;
+    padding: 0;
+    gap: 0;
+    overflow: hidden;
   }
 
   .notes-page .notes-sidebar {
     display: none;
+    max-height: none;
+    min-height: 0;
+  }
+
+  .notes-page .note-surface {
+    min-height: 0;
   }
 
   .notes-page.notes-page--list-open {

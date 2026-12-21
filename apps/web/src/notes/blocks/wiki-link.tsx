@@ -12,14 +12,14 @@ interface WikiMenuState {
   choose: (candidate: NoteCandidateView) => void;
 }
 
-function insertLink(editor: Editor, range: Range, candidate: NoteCandidateView) {
+function insertLink(editor: Editor, range: Range, candidate: NoteCandidateView, fallback: string) {
   editor
     .chain()
     .focus()
     .deleteRange(range)
     .insertContent({
       type: 'text',
-      text: candidate.title || '未命名笔记',
+      text: candidate.title || fallback,
       marks: [{ type: 'link', attrs: { href: `stream://note/${candidate.id}` } }],
     })
     .run();
@@ -28,6 +28,7 @@ function insertLink(editor: Editor, range: Range, candidate: NoteCandidateView) 
 export function WikiLinks(
   getCandidates: () => ReadonlyArray<NoteCandidateView>,
   publish: (state: WikiMenuState | null) => void,
+  untitled: () => string,
 ) {
   return Extension.create({
     name: 'wikiLinks',
@@ -86,7 +87,7 @@ export function WikiLinks(
             };
           },
           items: ({ query }) => matchNoteTitles(query, getCandidates()),
-          command: ({ editor, range, props }) => insertLink(editor, range, props),
+          command: ({ editor, range, props }) => insertLink(editor, range, props, untitled()),
           render: () => ({
             onStart: show,
             onUpdate: show,

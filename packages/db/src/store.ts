@@ -592,7 +592,7 @@ export class SqlStore implements StreamStore, SyncStore {
 
   async attachNodeToSpace(nodeId: string, spaceId: string): Promise<Membership> {
     const existing = this.driver.get<Record<string, unknown>>(
-      'SELECT * FROM memberships WHERE node_id = ? AND space_id = ?',
+      'SELECT * FROM memberships WHERE node_id = ? AND space_id = ? ORDER BY deleted_at IS NULL DESC LIMIT 1',
       [nodeId, spaceId],
     );
     if (existing) {
@@ -623,12 +623,12 @@ export class SqlStore implements StreamStore, SyncStore {
   }
 
   async detachNodeFromSpace(nodeId: string, spaceId: string): Promise<void> {
-    const row = this.driver.get<{ id: string }>(
+    const rows = this.driver.all<{ id: string }>(
       'SELECT id FROM memberships WHERE node_id = ? AND space_id = ? AND deleted_at IS NULL',
       [nodeId, spaceId],
     );
-    if (!row) return;
-    this.commit([this.factory.delete('membership', row.id)]);
+    if (rows.length === 0) return;
+    this.commit(rows.map((row) => this.factory.delete('membership', row.id)));
   }
 
   async deleteNode(id: string): Promise<void> {
@@ -680,19 +680,23 @@ export class SqlStore implements StreamStore, SyncStore {
     return { node, note };
   }
 
-  async listNotes(): Promise<NoteEntry[]> {
+  async listNotes(options: { all?: boolean } = {}): Promise<NoteEntry[]> {
     const notes = this.readMany(
       'note',
-      'SELECT * FROM notes WHERE deleted_at IS NULL ORDER BY updated_at DESC LIMIT 200',
+      `SELECT * FROM notes WHERE deleted_at IS NULL ORDER BY updated_at DESC, node_id${options.all ? '' : ' LIMIT 200'}`,
       [],
       noteSchema,
     );
     if (notes.length === 0) return [];
-    const nodes = this.nodesByIds(notes.map((note) => note.nodeId));
     const out: NoteEntry[] = [];
-    for (const note of notes) {
-      const node = nodes.get(note.nodeId);
-      if (node) out.push({ node, note });
+    // Bound SQL parameters even when the complete collection is requested.
+    for (let start = 0; start < notes.length; start += 200) {
+      const batch = notes.slice(start, start + 200);
+      const nodes = this.nodesByIds(batch.map((note) => note.nodeId));
+      for (const note of batch) {
+        const node = nodes.get(note.nodeId);
+        if (node) out.push({ node, note });
+      }
     }
     return out;
   }

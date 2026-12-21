@@ -150,7 +150,8 @@ export interface StreamStore {
   deleteNode(id: string): Promise<void>;
 
   createNote(input: CreateNoteInput): Promise<NoteEntry>;
-  listNotes(): Promise<NoteEntry[]>;
+  /** Recent notes by default; the Notes workspace can request the entire collection. */
+  listNotes(options?: { all?: boolean }): Promise<NoteEntry[]>;
   updateNote(nodeId: string, patch: { title?: string; text?: string }): Promise<void>;
   /** Includes the current and older body writes, newest by HLC first. */
   listNoteHistory(nodeId: string): Promise<NoteBodyVersion[]>;

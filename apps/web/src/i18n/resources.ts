@@ -16,8 +16,10 @@
 import { sharedEn, sharedZh } from './shared-ui.js';
 import { syncEn, syncZh } from './sync-ui.js';
 import { designEn, designZh } from './design-ui.js';
+import { notesEn, notesZh } from './notes-ui.js';
 
 export const zh = {
+  notesOrg: notesZh,
   ...sharedZh,
   sync: syncZh,
   design: designZh,
@@ -258,6 +260,7 @@ export const zh = {
 export type Resources = typeof zh;
 
 export const en: Resources = {
+  notesOrg: notesEn,
   ...sharedEn,
   sync: syncEn,
   design: designEn,

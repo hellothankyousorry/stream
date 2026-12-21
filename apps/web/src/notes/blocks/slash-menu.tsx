@@ -192,6 +192,7 @@ export function SlashMenuExtension(getItems: () => SlashItem[]): Extension {
               });
             },
             onKeyDown: ({ event }) => {
+              if (event.isComposing) return false;
               if (event.key === 'Escape') {
                 publish(CLOSED);
                 commit = null;
