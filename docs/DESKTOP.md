@@ -625,3 +625,7 @@ connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:* http://localhost
 ### World 抓取诊断（WP12-B）
 
 桌面抓取使用 reqwest system-proxy feature，用户已有的 Windows 系统代理可参与公开源请求。请求维持 TLS 验证、重定向和字节限制。独立无数据库诊断命令：从仓库根目录执行 `cargo run --release --manifest-path apps/desktop/src-tauri/Cargo.toml --example feed_probe -- https://feeds.bbci.co.uk/news/rss.xml`。只打印 HTTP 状态、类型、Base64 长度和用时。
+
+### 0.1.3 本机覆盖升级（2026-12-21）
+
+使用 `npm run desktop:package:version -- --version 0.1.3` 构建原生 x64 NSIS 安装器，原路径覆盖安装结果、校验和原数据启动证据见 [本轮升级工作报告](UPGRADE_REPORT_2026-12-21.md)。安装前后数据库、附件、凭据文件及诊断日志四份文件 SHA-256 一致。真实 WebView2 显示新版首页与 World 新入口；实际用户库未添加测试订阅。原生抓取结果及 B 站 HTTP 403 限制见 [WP12-B](WP12_B_WORLD_RELIABILITY.md)。
