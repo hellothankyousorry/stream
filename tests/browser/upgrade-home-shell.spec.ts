@@ -140,3 +140,74 @@ test('a persistence failure retains the draft and retry saves one note', async (
   await page.reload();
   await expect(page.getByRole('button', { name: /Retryable Home note/ })).toHaveCount(1);
 });
+
+test('an unsent draft survives reopening and a failed submission can be recovered', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const note = page.getByRole('textbox', { name: '快速笔记正文' });
+  const body = 'Durable quick draft\n  **keep indentation**';
+  await note.fill(body);
+  await page.reload();
+  await expect(note).toHaveValue(body);
+  await page.evaluate(() => {
+    const put = Reflect.get<IDBObjectStore, 'put'>(IDBObjectStore.prototype, 'put');
+    IDBObjectStore.prototype.put = function (value: unknown, key?: IDBValidKey) {
+      if (this.name === 'snapshots') {
+        IDBObjectStore.prototype.put = put;
+        throw new DOMException('Injected snapshot write failure', 'QuotaExceededError');
+      }
+      return put.call(this, value, key);
+    };
+  });
+  await note.press('Enter');
+  await expect(page.getByRole('alert')).toHaveText('保存失败，草稿仍在。请重试。');
+  await page.reload();
+  await expect(note).toHaveValue(body);
+  await expect(page.getByRole('button', { name: /Durable quick draft/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '存为笔记' })).toBeEnabled();
+  await note.press('Enter');
+  await expect(note).toHaveValue('');
+  await page.reload();
+  await expect(note).toHaveValue('');
+  await expect(page.getByRole('button', { name: /Durable quick draft/ })).toHaveCount(1);
+});
+
+test('reopening acknowledges a completed submission and preserves subsequently typed text', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const note = page.getByRole('textbox', { name: '快速笔记正文' });
+  const text = 'One completed note';
+  await note.fill(text);
+  await note.press('Enter');
+  await expect(note).toHaveValue('');
+  await page.getByRole('button', { name: '打开笔记' }).click();
+  await expect(page).toHaveURL(/#\/notes\/.+/);
+  const id = new URL(page.url()).hash.split('/').at(-1)!;
+  // Simulate closing the process between durable DB save and draft acknowledgement.
+  await page.evaluate(
+    ({ id, text }) => {
+      localStorage.setItem('stream.homeDraft.v1', JSON.stringify({ text, pending: { id, text } }));
+    },
+    { id, text },
+  );
+  await page.goto('/');
+  await page.reload();
+  await expect(note).toHaveValue('');
+  await expect(page.getByRole('button', { name: /One completed note/ })).toHaveCount(1);
+
+  await page.evaluate(
+    ({ id, text }) => {
+      localStorage.setItem(
+        'stream.homeDraft.v1',
+        JSON.stringify({ text: 'New unsent draft', pending: { id, text } }),
+      );
+    },
+    { id, text },
+  );
+  await page.reload();
+  await expect(note).toHaveValue('New unsent draft');
+  await expect(page.getByRole('button', { name: '存为笔记' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: /One completed note/ })).toHaveCount(1);
+});

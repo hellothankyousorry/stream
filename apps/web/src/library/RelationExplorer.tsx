@@ -3,7 +3,14 @@ import type { Node, NoteEntry, Relation } from '@stream/core';
 import { LibraryIcon, NoteIcon, WorldIcon } from '../components/icons';
 import { useQuery } from '../lib/hooks';
 import type { Relationship } from './model';
-import { GRAPH_NODE_LIMIT, graphProjection, layoutGraph, linkPath } from './graph-model';
+import {
+  GRAPH_NODE_LIMIT,
+  graphProjection,
+  layoutGraph,
+  linkPath,
+  expandSecondHop,
+  EMPTY_SECOND_HOP,
+} from './graph-model';
 import { relationKind, useLibraryText } from './i18n';
 import type { LibraryTranslate } from './i18n';
 
@@ -26,6 +33,7 @@ const EMPTY_RELATIONS: Relation[] = [];
 
 export function RelationExplorer({
   nodes,
+  membershipIds,
   notes,
   focus,
   related,
@@ -34,6 +42,7 @@ export function RelationExplorer({
   onSelect,
 }: {
   nodes: Node[];
+  membershipIds: ReadonlySet<string>;
   notes: NoteEntry[];
   focus: Node | null;
   related: RelatedNode[];
@@ -42,6 +51,7 @@ export function RelationExplorer({
   onSelect: (id: string | null) => void;
 }) {
   const { tr, typeName, title } = useLibraryText();
+  const [depth, setDepth] = useState<1 | 2>(1);
   const scopeKey = JSON.stringify(nodes.slice(0, GRAPH_NODE_LIMIT).map((node) => node.id));
   const scope = useQuery(
     async (store) => {
@@ -54,16 +64,44 @@ export function RelationExplorer({
     [scopeKey, focus?.id],
   );
   const scopeRelations = scope.data?.key === scopeKey ? scope.data.relations : EMPTY_RELATIONS;
+  const firstHop = useMemo(
+    () => related.flatMap((entry) => (entry.node ? [entry.node] : [])),
+    [related],
+  );
+  const expansionKey = JSON.stringify([focus?.id, depth, ...firstHop.map((node) => node.id)]);
+  const expansion = useQuery(
+    async (store) => ({
+      key: expansionKey,
+      result:
+        focus && depth === 2
+          ? await expandSecondHop(store, focus, firstHop, notes)
+          : EMPTY_SECOND_HOP,
+    }),
+    [expansionKey, notes],
+  );
+  const secondHop =
+    depth === 2 && expansion.data?.key === expansionKey ? expansion.data.result : EMPTY_SECOND_HOP;
   const graph = useMemo(
     () =>
       graphProjection(
         nodes,
         notes,
-        focus ? focusRelations : scopeRelations,
+        focus ? [...focusRelations, ...secondHop.relations] : scopeRelations,
         focus,
-        related.flatMap((entry) => (entry.node ? [entry.node] : [])),
+        [...firstHop, ...secondHop.nodes],
+        { depth, membershipIds },
       ),
-    [nodes, notes, focus, related, focusRelations, scopeRelations],
+    [
+      nodes,
+      notes,
+      focus,
+      firstHop,
+      secondHop,
+      focusRelations,
+      scopeRelations,
+      depth,
+      membershipIds,
+    ],
   );
   // Only structural changes invalidate viewport positions; property updates and
   // translation changes must not make every node jump or reset a user's zoom.
@@ -94,10 +132,10 @@ export function RelationExplorer({
     setZoom(1);
     setPan({ x: 0, y: 0 });
     setHovered(null);
-  }, [focus?.id, scopeKey]);
+  }, [focus?.id, scopeKey, depth]);
 
   const degree = new Set(graph.edges.flatMap((edge) => [edge.source, edge.target]));
-  const activeId = hovered ?? focus?.id;
+  const activeId = hovered ?? (depth === 1 ? focus?.id : undefined);
   const neighbors = new Set(
     graph.edges.flatMap((edge) =>
       edge.source === activeId ? [edge.target] : edge.target === activeId ? [edge.source] : [],
@@ -105,8 +143,10 @@ export function RelationExplorer({
   );
   const pairKeys = new Set(graph.edges.map((edge) => `${edge.source}:${edge.target}`));
   const graphNodesById = new Map(graph.nodes.map(({ node }) => [node.id, node]));
-  const unavailable = focus ? related.filter((entry) => !entry.node).length : 0;
-  const loading = focus ? focusLoading : scope.loading;
+  const unavailable = focus
+    ? related.filter((entry) => !entry.node).length + secondHop.unavailable
+    : 0;
+  const loading = focus ? focusLoading || (depth === 2 && expansion.loading) : scope.loading;
   const zoomBy = (factor: number) =>
     setZoom((current) => Math.min(3, Math.max(0.7, current * factor)));
 
@@ -126,6 +166,16 @@ export function RelationExplorer({
             <span className="library-graph__focus-name">
               {tr('局部', 'Local')} · {title(focus)}
             </span>
+          )}
+          {focus && (
+            <select
+              aria-label={tr('关系深度', 'Relationship depth')}
+              value={depth}
+              onChange={(event) => setDepth(event.target.value === '2' ? 2 : 1)}
+            >
+              <option value="1">{tr('一阶关系', '1 hop')}</option>
+              <option value="2">{tr('二阶关系', '2 hops')}</option>
+            </select>
           )}
           <select
             aria-label={tr('聚焦节点', 'Focus node')}
@@ -263,7 +313,7 @@ export function RelationExplorer({
               const position = layout.points.get(node.id);
               if (!position) return null;
               const selected = focus?.id === node.id;
-              const highlighted = node.id === activeId || neighbors.has(node.id);
+              const highlighted = selected || node.id === activeId || neighbors.has(node.id);
               const label = title(node);
               const showLabel = graph.nodes.length <= 20 || highlighted || zoom >= 1.6;
               return (
@@ -370,9 +420,26 @@ export function RelationExplorer({
             ` · 隐藏 ${graph.omittedEdges} 条连线（上限）`,
             ` · ${graph.omittedEdges} links omitted (limit)`,
           )}
+        {focus &&
+          depth === 2 &&
+          secondHop.omittedCandidates > 0 &&
+          tr(
+            ` · ${secondHop.omittedCandidates} 个候选节点未展开（范围上限）`,
+            ` · ${secondHop.omittedCandidates} candidates not expanded (display limit)`,
+          )}
+        {focus &&
+          depth === 2 &&
+          !loading &&
+          firstHop.length >= GRAPH_NODE_LIMIT - 1 &&
+          tr(' · 一阶关系已占满范围', ' · First hop fills the display limit')}
         {unavailable > 0 &&
           tr(` · ${unavailable} 个关联节点不可用`, ` · ${unavailable} linked nodes unavailable`)}
       </p>
+      {focus && depth === 2 && expansion.error && (
+        <p className="library-error" role="alert">
+          {expansion.error}
+        </p>
+      )}
       {scope.error && !focus && (
         <p className="library-error" role="alert">
           {scope.error}

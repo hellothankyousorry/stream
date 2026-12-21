@@ -1065,3 +1065,144 @@
     transition: none;
   }
 }
+
+/* Separate navigation from operations without taking title width or intercepting clicks. */
+.library-page .library-space-row {
+  display: block;
+  padding-block: 2px;
+  padding-right: 5px;
+}
+.library-space-row__main {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.library-page .library-space-row .tree__hit {
+  min-height: 40px;
+  padding: 5px 0;
+  gap: 6px;
+}
+.library-space-row .tree__hit svg {
+  flex: 0 0 15px;
+}
+.library-page .library-space-row .tree__name {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+.library-page .library-space-row__disclosure {
+  width: 32px;
+  height: 36px;
+  flex: 0 0 32px;
+  color: var(--ink-muted);
+  font-weight: 700;
+  font-size: 1.1rem;
+}
+.library-space-row__disclosure[aria-expanded='true'] {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+.library-space-row__actions {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 32px;
+  gap: 4px;
+  align-items: center;
+  padding: 3px 0 6px;
+  border-top: 1px solid var(--line);
+}
+.library-space-row__actions[hidden] {
+  display: none;
+}
+.library-space-row__actions .icon-btn {
+  width: 32px;
+  height: 32px;
+}
+.library-space-row__actions .tree__move {
+  min-width: 0;
+  max-width: none;
+  width: 100%;
+  height: 32px;
+}
+
+/* Use the app's two reciprocal theme pairs for legible actions in both themes. */
+.library-page .btn:not(.btn--primary) {
+  color: var(--ink);
+  background: var(--bg-raised);
+  border-color: var(--line-strong);
+}
+.library-page .btn:not(.btn--primary):hover:not(:disabled) {
+  background: var(--bg-sunken);
+  border-color: var(--accent);
+}
+.library-page .btn:not(.btn--primary)[aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.library-page .btn--primary {
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.library-page .icon-btn:not(.editor__danger) {
+  color: var(--ink-soft);
+}
+.library-page .icon-btn.editor__danger {
+  color: var(--danger);
+}
+
+/* The graph owns the remaining height in focus mode. Leave the exit and
+ * navigation controls visible; ordinary filtering remains on the workspace. */
+.page--triple.library-page[data-immersive='true'][data-view='graph'] {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+.library-page[data-immersive='true'][data-view='graph'] .library-workspace {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding-block: 12px;
+  overflow-y: auto;
+}
+.library-page[data-immersive='true'][data-view='graph'] .library-heading {
+  flex: 0 0 auto;
+  padding-bottom: 8px;
+}
+.library-page[data-immersive='true'][data-view='graph'] .library-heading__line .library-actions,
+.library-page[data-immersive='true'][data-view='graph'] .library-heading p,
+.library-page[data-immersive='true'][data-view='graph'] .library-subspaces,
+.library-page[data-immersive='true'][data-view='graph'] .library-controls,
+.library-page[data-immersive='true'][data-view='graph'] .library-aux,
+.library-page[data-immersive='true'][data-view='graph'] .library-results__header {
+  display: none;
+}
+.library-page[data-immersive='true'][data-view='graph'] .library-results,
+.library-page[data-immersive='true'][data-view='graph'] .library-graph {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.library-page[data-immersive='true'][data-view='graph'] .library-graph__canvas {
+  flex: 1 1 220px;
+  min-height: 220px;
+  height: auto;
+}
+.library-page[data-immersive='true'][data-view='graph'] .library-graph__toolbar,
+.library-page[data-immersive='true'][data-view='graph'] .library-graph__legend,
+.library-page[data-immersive='true'][data-view='graph'] .library-graph__stats {
+  flex: 0 0 auto;
+}
+@media (max-width: 720px) {
+  .library-page[data-immersive='true'][data-view='graph'] .library-workspace {
+    flex: 1 1 auto;
+    padding: 10px 12px;
+  }
+  .library-space-row__disclosure {
+    min-width: 36px;
+    height: 40px;
+  }
+}

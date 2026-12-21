@@ -181,7 +181,7 @@ describe.each(FACTORIES)('note search on $name', ({ open }) => {
     store = SqlStore.open(driver, { deviceId: 'device-a', deviceName: 'test' });
 
     const version = driver.get<{ user_version?: number }>('PRAGMA user_version');
-    expect(Number(version?.user_version)).toBe(4);
+    expect(Number(version?.user_version)).toBe(MIGRATIONS.at(-1)?.version);
 
     const hits = await store.searchNotes('升级之前');
     expect(hits).toHaveLength(1);

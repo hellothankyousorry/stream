@@ -8,11 +8,24 @@
  * empty.
  */
 import { parseFeed, discoverFeedUrls, FeedParseError } from '@stream/feeds';
-import type { ParsedFeed } from '@stream/feeds';
+import type { ParsedFeed, ParsedItem } from '@stream/feeds';
 import type { Source } from '@stream/core';
 import type { SqlStore } from '@stream/db';
 import { FeedFetchError, type FeedFetcher, type FetchedFeed } from '../platform/types';
 import { checkFeedUrl } from '../platform/feed-fetch';
+
+function cacheEntry(item: ParsedItem, base: string) {
+  let mediaUrl: string | null = null;
+  if (item.mediaUrl) {
+    try {
+      const candidate = new URL(item.mediaUrl, base).href;
+      if (checkFeedUrl(candidate).ok) mediaUrl = candidate;
+    } catch {
+      // An invalid enclosure does not make an otherwise valid article unreadable.
+    }
+  }
+  return { ...item, mediaUrl, mediaType: mediaUrl ? (item.mediaType ?? null) : null };
+}
 
 function checkStatus(fetched: FetchedFeed): void {
   if (fetched.status >= 200 && fetched.status < 300) return;
@@ -116,16 +129,7 @@ export async function refreshSource(
   await store.ingestFeedItems(
     source.id,
     { title: source.title || feed.title, url: source.url },
-    feed.items.slice(0, 200).map((item) => ({
-      externalId: item.externalId,
-      title: item.title,
-      link: item.link,
-      author: item.author,
-      summary: item.summary,
-      contentHtml: item.contentHtml,
-      imageUrl: item.imageUrl,
-      publishedAt: item.publishedAt,
-    })),
+    feed.items.slice(0, 200).map((item) => cacheEntry(item, fetched.finalUrl ?? requestedUrl)),
   );
 
   await store.updateSource(source.id, {
@@ -183,16 +187,7 @@ export async function addSourceByFetch(
   await store.ingestFeedItems(
     source.id,
     { title: source.title || feed.title, url: source.url },
-    feed.items.slice(0, 200).map((item) => ({
-      externalId: item.externalId,
-      title: item.title,
-      link: item.link,
-      author: item.author,
-      summary: item.summary,
-      contentHtml: item.contentHtml,
-      imageUrl: item.imageUrl,
-      publishedAt: item.publishedAt,
-    })),
+    feed.items.slice(0, 200).map((item) => cacheEntry(item, finalUrl)),
   );
 
   // Re-read so the returned source reflects the metadata we just wrote.

@@ -70,18 +70,46 @@ function fallbackKey(item: Dict): string {
   return '';
 }
 
+function mediaEnclosure(
+  candidates: unknown[],
+  urlKey: string,
+  typeKey: string,
+): Pick<ParsedItem, 'mediaUrl' | 'mediaType'> {
+  for (const candidate of candidates.map(dict)) {
+    const url = candidate?.[urlKey];
+    const rawType = candidate?.[typeKey];
+    if (typeof url !== 'string' || !url.trim() || typeof rawType !== 'string') continue;
+    const mediaType = rawType.toLowerCase().split(';')[0]?.trim();
+    if (mediaType && /^(audio|video)\/[a-z0-9.+-]+$/.test(mediaType)) {
+      return { mediaUrl: url.trim(), mediaType };
+    }
+  }
+  return {};
+}
+
+function thumbnail(item: Dict): string | null {
+  const image = dict(asArray(item['media:thumbnail'])[0]);
+  return typeof image?.['@_url'] === 'string' ? image['@_url'] : null;
+}
+
 function rssImage(item: Dict): string | null {
-  const enclosure = dict(item.enclosure);
+  const enclosure = dict(asArray(item.enclosure)[0]);
   if (enclosure && typeof enclosure['@_url'] === 'string') {
     const rawType = enclosure['@_type'];
     const type = typeof rawType === 'string' ? rawType : '';
     if (type === '' || type.startsWith('image/')) return enclosure['@_url'];
   }
   const media = dict(item['media:content']);
-  if (media && typeof media['@_url'] === 'string') return media['@_url'];
-  const thumbnail = dict(item['media:thumbnail']);
-  if (thumbnail && typeof thumbnail['@_url'] === 'string') return thumbnail['@_url'];
-  return null;
+  if (
+    media &&
+    typeof media['@_url'] === 'string' &&
+    (media['@_medium'] === 'image' ||
+      media['@_type'] === undefined ||
+      (typeof media['@_type'] === 'string' && media['@_type'].startsWith('image/')))
+  ) {
+    return media['@_url'];
+  }
+  return thumbnail(item);
 }
 
 function parseRss(doc: Dict): ParsedFeed {
@@ -106,6 +134,11 @@ function parseRss(doc: Dict): ParsedFeed {
         summary: content ? toPlainText(content) : null,
         contentHtml: content,
         imageUrl: rssImage(item),
+        ...mediaEnclosure(
+          [...asArray(item.enclosure), ...asArray(item['media:content'])],
+          '@_url',
+          '@_type',
+        ),
         publishedAt: parseDate(textOf(item.pubDate) ?? textOf(item['dc:date'])),
       };
     });
@@ -128,7 +161,9 @@ function parseAtom(doc: Dict): ParsedFeed {
     .map(dict)
     .filter((entry): entry is Dict => entry !== null)
     .map((entry): ParsedItem => {
-      const content = textOf(entry.content) ?? textOf(entry.summary);
+      const group = dict(entry['media:group']);
+      const content =
+        textOf(entry.content) ?? textOf(entry.summary) ?? textOf(group?.['media:description']);
       const authorName = textOf(dig(entry, 'author', 'name'));
       return {
         externalId: textOf(entry.id) ?? shortHash(JSON.stringify({ t: textOf(entry.title) })),
@@ -141,7 +176,12 @@ function parseAtom(doc: Dict): ParsedFeed {
             ? toPlainText(content)
             : null,
         contentHtml: content,
-        imageUrl: null,
+        imageUrl: (group && thumbnail(group)) || thumbnail(entry),
+        ...mediaEnclosure(
+          asArray(entry.link).filter((link) => dict(link)?.['@_rel'] === 'enclosure'),
+          '@_href',
+          '@_type',
+        ),
         publishedAt: parseDate(textOf(entry.published) ?? textOf(entry.updated)),
       };
     });
@@ -182,6 +222,7 @@ function parseJsonFeed(body: string): ParsedFeed {
         summary: summary ?? (content ? toPlainText(content) : null),
         contentHtml: content,
         imageUrl: typeof item.image === 'string' ? item.image : null,
+        ...mediaEnclosure(asArray(item.attachments), 'url', 'mime_type'),
         publishedAt: parseDate(item.date_published),
       };
     });

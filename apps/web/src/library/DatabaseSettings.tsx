@@ -9,41 +9,77 @@ import type {
   ViewFilter,
 } from '@stream/core';
 import { useMutation } from '../lib/hooks';
-import { nodeTitle } from './model';
+
 import { useLibraryText } from './i18n';
+import type { LibraryTranslate } from './i18n';
 
 const propertyTypes = {
-  text: '文本',
-  number: '数字',
-  date: '日期',
-  checkbox: '复选',
-  select: '单选',
-  multiSelect: '多选',
-  url: '网址',
-  relation: '关联节点',
-} satisfies Record<FieldDefinition['dataType'], string>;
+  text: ['文本', 'Text'],
+  number: ['数字', 'Number'],
+  date: ['日期', 'Date'],
+  checkbox: ['复选', 'Checkbox'],
+  select: ['单选', 'Single select'],
+  multiSelect: ['多选', 'Multiple select'],
+  url: ['网址', 'URL'],
+  relation: ['关联节点', 'Linked node'],
+} satisfies Record<FieldDefinition['dataType'], [string, string]>;
 
+const operatorLabels = {
+  isSet: ['已填写', 'Is set'],
+  isEmpty: ['未填写', 'Is empty'],
+  eq: ['等于', 'Equals'],
+  neq: ['不等于', 'Does not equal'],
+  contains: ['包含', 'Contains'],
+  greaterThan: ['大于', 'Greater than'],
+  lessThan: ['小于', 'Less than'],
+} satisfies Record<ViewFilter['operator'], [string, string]>;
+
+function propertyTypeName(type: FieldDefinition['dataType'], tr: LibraryTranslate): string {
+  return tr(...propertyTypes[type]);
+}
+
+function operatorName(operator: ViewFilter['operator'], tr: LibraryTranslate): string {
+  return tr(...operatorLabels[operator]);
+}
+
+function localizedError(error: string, tr: LibraryTranslate): string {
+  const messages: Record<string, string> = {
+    空间不存在: 'This space no longer exists.',
+    属性或内容不存在: 'The property or item no longer exists.',
+    内容未归属于该属性所在的空间: 'The item does not belong to the property’s space.',
+    属性值与字段类型不匹配: 'The value does not match the property type.',
+    请提供有效且不重复的选项: 'Provide valid, unique options.',
+    模板不存在或格式不受支持: 'The template is missing or its format is unsupported.',
+  };
+  return tr(error, messages[error] ?? error);
+}
 function displayValue(
   field: FieldDefinition,
   value: unknown,
   nodes: ReadonlyMap<string, Node>,
+  tr: LibraryTranslate,
 ): string {
-  if (value === null || value === undefined) return '未填写';
-  if (field.dataType === 'checkbox') return value === true ? '是' : '否';
+  if (value === null || value === undefined) return tr('未填写', 'Not set');
+  if (field.dataType === 'checkbox') return value === true ? tr('是', 'Yes') : tr('否', 'No');
   if (field.dataType === 'select')
-    return field.options.find((option) => option.id === value)?.label ?? '不可用选项';
+    return (
+      field.options.find((option) => option.id === value)?.label ??
+      tr('不可用选项', 'Unavailable option')
+    );
   if (field.dataType === 'multiSelect')
     return Array.isArray(value)
       ? field.options
           .filter((option) => value.includes(option.id))
           .map((option) => option.label)
-          .join('、')
-      : '不可用选项';
+          .join(tr('、', ', '))
+      : tr('不可用选项', 'Unavailable option');
   if (field.dataType === 'relation') {
     const node = typeof value === 'string' ? nodes.get(value) : undefined;
-    return node ? nodeTitle(node) : '不可用节点';
+    return node ? node.title || tr('未命名', 'Untitled') : tr('不可用节点', 'Unavailable node');
   }
-  return typeof value === 'string' || typeof value === 'number' ? String(value) : '不可用值';
+  return typeof value === 'string' || typeof value === 'number'
+    ? String(value)
+    : tr('不可用值', 'Unavailable value');
 }
 
 export function PropertyChips({
@@ -55,13 +91,14 @@ export function PropertyChips({
   values: ReadonlyMap<string, unknown> | undefined;
   nodes: ReadonlyMap<string, Node>;
 }) {
+  const { tr } = useLibraryText();
   const visible = fields.filter((field) => values?.has(field.id));
   return (
     visible.length > 0 && (
       <span className="library-property-chips">
         {visible.map((field) => (
           <span key={field.id}>
-            {field.label} · {displayValue(field, values?.get(field.id), nodes)}
+            {field.label} · {displayValue(field, values?.get(field.id), nodes, tr)}
           </span>
         ))}
       </span>
@@ -82,6 +119,7 @@ function ValueInput({
   nodes: ReadonlyMap<string, Node>;
   onChange: (value: unknown) => void;
 }) {
+  const { tr, title } = useLibraryText();
   if (field.dataType === 'checkbox')
     return (
       <select
@@ -91,23 +129,23 @@ function ValueInput({
           onChange(event.target.value === '' ? null : event.target.value === 'true')
         }
       >
-        <option value="">未填写</option>
-        <option value="true">是</option>
-        <option value="false">否</option>
+        <option value="">{tr('未填写', 'Not set')}</option>
+        <option value="true">{tr('是', 'Yes')}</option>
+        <option value="false">{tr('否', 'No')}</option>
       </select>
     );
   if (field.dataType === 'select' || field.dataType === 'relation') {
     const options =
       field.dataType === 'select'
         ? field.options
-        : [...nodes.values()].map((node) => ({ id: node.id, label: nodeTitle(node) }));
+        : [...nodes.values()].map((node) => ({ id: node.id, label: title(node) }));
     return (
       <select
         aria-label={label}
         value={typeof value === 'string' ? value : ''}
         onChange={(event) => onChange(event.target.value || null)}
       >
-        <option value="">请选择</option>
+        <option value="">{tr('请选择', 'Choose…')}</option>
         {options.map((option) => (
           <option key={option.id} value={option.id}>
             {option.label}
@@ -176,6 +214,7 @@ function NodeField({
   value: unknown;
   nodes: ReadonlyMap<string, Node>;
 }) {
+  const { tr } = useLibraryText();
   const [draft, setDraft] = useState<unknown>(value);
   const [editing, setEditing] = useState(false);
   const save = useMutation(async (store, next: unknown) => {
@@ -190,7 +229,7 @@ function NodeField({
     <div className="library-node-field">
       <div className="library-node-field__name">
         {field.label}
-        <small>{propertyTypes[field.dataType]}</small>
+        <small>{propertyTypeName(field.dataType, tr)}</small>
       </div>
       {editing ? (
         <form
@@ -212,10 +251,10 @@ function NodeField({
               className="btn btn--primary"
               disabled={save.pending || !isFieldValueValid(field, draft)}
             >
-              保存
+              {tr('保存', 'Save')}
             </button>
             <button type="button" className="btn btn--ghost" onClick={() => setEditing(false)}>
-              取消
+              {tr('取消', 'Cancel')}
             </button>
           </div>
         </form>
@@ -224,19 +263,19 @@ function NodeField({
           <button
             type="button"
             className="btn btn--ghost"
-            aria-label={`编辑属性 ${field.label}`}
+            aria-label={tr(`编辑属性 ${field.label}`, `Edit property ${field.label}`)}
             onClick={() => {
               setDraft(value);
               setEditing(true);
             }}
           >
-            {displayValue(field, value, nodes)}
+            {displayValue(field, value, nodes, tr)}
           </button>
           {value !== null && value !== undefined && (
             <button
               type="button"
               className="icon-btn"
-              aria-label={`清空 ${field.label}`}
+              aria-label={tr(`清空 ${field.label}`, `Clear ${field.label}`)}
               disabled={clear.pending}
               onClick={() => void clear()}
             >
@@ -245,7 +284,9 @@ function NodeField({
           )}
         </div>
       )}
-      {(save.error || clear.error) && <p role="alert">{save.error || clear.error}</p>}
+      {(save.error || clear.error) && (
+        <p role="alert">{localizedError(save.error || clear.error || '', tr)}</p>
+      )}
     </div>
   );
 }
@@ -263,7 +304,8 @@ export function NodeProperties({
   values: ReadonlyMap<string, unknown> | undefined;
   nodes: ReadonlyMap<string, Node>;
 }) {
-  const groups = [{ id: null, name: '全局' }, ...spaces];
+  const { tr } = useLibraryText();
+  const groups = [{ id: null, name: tr('全局', 'Global') }, ...spaces];
   return (
     <>
       {groups.map((space) => {
@@ -271,7 +313,9 @@ export function NodeProperties({
         return (
           group.length > 0 && (
             <section key={space.id ?? 'global'} className="library-fields">
-              <h3 className="inspector__section">{space.name} · 自定义属性</h3>
+              <h3 className="inspector__section">
+                {space.name} · {tr('自定义属性', 'Custom properties')}
+              </h3>
               {group.map((field) => (
                 <NodeField
                   key={`${node.id}:${field.id}`}
@@ -290,6 +334,7 @@ export function NodeProperties({
 }
 
 function AddField({ spaceId }: { spaceId: string }) {
+  const { tr } = useLibraryText();
   const [label, setLabel] = useState('');
   const [type, setType] = useState<FieldDefinition['dataType']>('text');
   const [options, setOptions] = useState('');
@@ -326,9 +371,9 @@ function AddField({ spaceId }: { spaceId: string }) {
       }}
     >
       <label>
-        属性名称
+        {tr('属性名称', 'Property name')}
         <input
-          aria-label="属性名称"
+          aria-label={tr('属性名称', 'Property name')}
           value={label}
           maxLength={120}
           required
@@ -336,28 +381,29 @@ function AddField({ spaceId }: { spaceId: string }) {
         />
       </label>
       <label>
-        字段类型
+        {tr('字段类型', 'Property type')}
         <select
+          aria-label={tr('字段类型', 'Property type')}
           value={type}
           onChange={(event) => setType(event.target.value as FieldDefinition['dataType'])}
         >
-          {Object.entries(propertyTypes).map(([id, name]) => (
+          {Object.keys(propertyTypes).map((id) => (
             <option key={id} value={id}>
-              {name}
+              {propertyTypeName(id as FieldDefinition['dataType'], tr)}
             </option>
           ))}
         </select>
       </label>
       {hasOptions && (
         <label>
-          选项（逗号分隔）
+          {tr('选项（逗号分隔）', 'Options (comma separated)')}
           <input value={options} required onChange={(event) => setOptions(event.target.value)} />
         </label>
       )}
       <button type="submit" className="btn btn--primary" disabled={create.pending || !label.trim()}>
-        添加属性
+        {tr('添加属性', 'Add property')}
       </button>
-      {create.error && <p role="alert">{create.error}</p>}
+      {create.error && <p role="alert">{localizedError(create.error, tr)}</p>}
     </form>
   );
 }
@@ -373,6 +419,7 @@ function PropertyFilter({
   nodes: ReadonlyMap<string, Node>;
   onFilter: (field: string, filter: ViewFilter | null) => Promise<unknown>;
 }) {
+  const { tr } = useLibraryText();
   const [fieldId, setFieldId] = useState('');
   const [operator, setOperator] = useState<ViewFilter['operator']>('isSet');
   const [value, setValue] = useState<unknown>(null);
@@ -380,18 +427,15 @@ function PropertyFilter({
   const needsValue = operator !== 'isSet' && operator !== 'isEmpty';
   const filterValueField =
     field?.dataType === 'multiSelect' ? { ...field, dataType: 'select' as const } : field;
-  const operators: [ViewFilter['operator'], string][] = [
-    ['isSet', '已填写'],
-    ['isEmpty', '未填写'],
-  ];
-  if (field?.dataType !== 'multiSelect') operators.push(['eq', '等于'], ['neq', '不等于']);
+  const operators: ViewFilter['operator'][] = ['isSet', 'isEmpty'];
+  if (field?.dataType !== 'multiSelect') operators.push('eq', 'neq');
   if (field?.dataType === 'text' || field?.dataType === 'url' || field?.dataType === 'multiSelect')
-    operators.push(['contains', '包含']);
+    operators.push('contains');
   if (field?.dataType === 'number' || field?.dataType === 'date')
-    operators.push(['greaterThan', '大于'], ['lessThan', '小于']);
+    operators.push('greaterThan', 'lessThan');
   return (
     <section className="library-field-settings">
-      <h3>属性条件</h3>
+      <h3>{tr('属性条件', 'Property filters')}</h3>
       <ul className="library-condition-list">
         {space.view.filters
           .filter((filter) => fields.some((item) => item.id === filter.field))
@@ -401,17 +445,26 @@ function PropertyFilter({
               definition && (
                 <li key={filter.field}>
                   <span>
-                    {definition.label} ·{' '}
-                    {filter.operator === 'isSet'
-                      ? '已填写'
-                      : filter.operator === 'isEmpty'
-                        ? '未填写'
-                        : `${filter.operator} ${displayValue(definition, filter.value, nodes)}`}
+                    {definition.label} · {operatorName(filter.operator, tr)}
+                    {filter.operator !== 'isSet' &&
+                      filter.operator !== 'isEmpty' &&
+                      ' ' +
+                        displayValue(
+                          definition.dataType === 'multiSelect' && filter.operator === 'contains'
+                            ? { ...definition, dataType: 'select' }
+                            : definition,
+                          filter.value,
+                          nodes,
+                          tr,
+                        )}
                   </span>
                   <button
                     type="button"
                     className="icon-btn"
-                    aria-label={`移除条件 ${definition.label}`}
+                    aria-label={tr(
+                      `移除条件 ${definition.label}`,
+                      `Remove condition ${definition.label}`,
+                    )}
                     onClick={() => void onFilter(filter.field, null)}
                   >
                     ×
@@ -440,8 +493,9 @@ function PropertyFilter({
         }}
       >
         <label>
-          筛选属性
+          {tr('筛选属性', 'Filter property')}
           <select
+            aria-label={tr('筛选属性', 'Filter property')}
             value={fieldId}
             onChange={(event) => {
               setFieldId(event.target.value);
@@ -449,7 +503,7 @@ function PropertyFilter({
               setValue(null);
             }}
           >
-            <option value="">选择属性…</option>
+            <option value="">{tr('选择属性…', 'Choose a property…')}</option>
             {fields.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.label}
@@ -460,14 +514,15 @@ function PropertyFilter({
         {field && (
           <>
             <label>
-              条件
+              {tr('条件', 'Condition')}
               <select
+                aria-label={tr('条件', 'Condition')}
                 value={operator}
                 onChange={(event) => setOperator(event.target.value as ViewFilter['operator'])}
               >
-                {operators.map(([id, label]) => (
+                {operators.map((id) => (
                   <option key={id} value={id}>
-                    {label}
+                    {operatorName(id, tr)}
                   </option>
                 ))}
               </select>
@@ -475,7 +530,7 @@ function PropertyFilter({
             {needsValue && filterValueField && (
               <ValueInput
                 field={filterValueField}
-                label="筛选值"
+                label={tr('筛选值', 'Filter value')}
                 value={value}
                 nodes={nodes}
                 onChange={setValue}
@@ -488,7 +543,7 @@ function PropertyFilter({
                 needsValue && (!filterValueField || !isFieldValueValid(filterValueField, value))
               }
             >
-              保存条件
+              {tr('保存条件', 'Save condition')}
             </button>
           </>
         )}
@@ -539,14 +594,21 @@ export function DatabaseSettings({
           {own.map((field) => (
             <li key={field.id}>
               <span>
-                {field.label} · {propertyTypes[field.dataType]}
+                {field.label} · {propertyTypeName(field.dataType, tr)}
               </span>
               <button
                 type="button"
                 className="icon-btn"
-                aria-label={`移除属性 ${field.label}`}
+                aria-label={tr(`移除属性 ${field.label}`, `Remove property ${field.label}`)}
                 onClick={() => {
-                  if (window.confirm(`移除属性「${field.label}」？现有值将保留在删除记录中。`))
+                  if (
+                    window.confirm(
+                      tr(
+                        `移除属性「${field.label}」？现有值将保留在删除记录中。`,
+                        `Remove “${field.label}”? Its values remain in the deletion history.`,
+                      ),
+                    )
+                  )
                     void drop(field.id);
                 }}
               >
@@ -562,14 +624,19 @@ export function DatabaseSettings({
       )}
       <section className="library-field-settings">
         <h3>{tr('子空间默认模板', 'Default subspace template')}</h3>
-        <p className="muted">新子空间将继承模板的属性结构和视图。现有空间不受影响。</p>
+        <p className="muted">
+          {tr(
+            '新子空间将继承模板的属性结构和视图。现有空间不受影响。',
+            'New subspaces inherit the template properties and view. Existing spaces are unaffected.',
+          )}
+        </p>
         <select
-          aria-label="默认模板"
+          aria-label={tr('默认模板', 'Default template')}
           value={space.workspace.defaultTemplateId ?? ''}
           disabled={chooseTemplate.pending}
           onChange={(event) => void chooseTemplate(event.target.value || null)}
         >
-          <option value="">无模板</option>
+          <option value="">{tr('无模板', 'No template')}</option>
           {supportedTemplates.map((template) => (
             <option key={template.id} value={template.id}>
               {template.name}
@@ -585,9 +652,9 @@ export function DatabaseSettings({
           }}
         >
           <label>
-            保存当前结构为模板
+            {tr('保存当前结构为模板', 'Save current structure as a template')}
             <input
-              aria-label="模板名称"
+              aria-label={tr('模板名称', 'Template name')}
               required
               maxLength={120}
               value={templateName}
@@ -599,12 +666,14 @@ export function DatabaseSettings({
             className="btn"
             disabled={createTemplate.pending || !templateName.trim()}
           >
-            保存模板
+            {tr('保存模板', 'Save template')}
           </button>
         </form>
       </section>
       {(drop.error || createTemplate.error || chooseTemplate.error) && (
-        <p role="alert">{drop.error || createTemplate.error || chooseTemplate.error}</p>
+        <p role="alert">
+          {localizedError(drop.error || createTemplate.error || chooseTemplate.error || '', tr)}
+        </p>
       )}
     </details>
   );

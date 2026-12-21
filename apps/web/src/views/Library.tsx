@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Node, Space, ViewConfig, ViewFilter } from '@stream/core';
 import { useMutation, useQuery } from '../lib/hooks';
 import type { Route } from '../lib/router';
@@ -69,6 +69,7 @@ export function LibraryView({
   const [newSpaceName, setNewSpaceName] = useState('');
   const [editingSpaceId, setEditingSpaceId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
+  const [spaceActionsId, setSpaceActionsId] = useState<string | null>(null);
   const [attachSpaceId, setAttachSpaceId] = useState('');
   const [existingNodeId, setExistingNodeId] = useState('');
   const [relationTarget, setRelationTarget] = useState('');
@@ -310,6 +311,7 @@ export function LibraryView({
       data-sidebar-open={sidebarOpen && !immersive}
       data-inspector-open={Boolean(selected && inspectorOpen && !immersive)}
       data-immersive={immersive}
+      data-view={mode}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && immersive) {
           event.stopPropagation();
@@ -334,6 +336,11 @@ export function LibraryView({
                 selectedId={activeSpaceId}
                 editingId={editingSpaceId}
                 editingName={editingName}
+                actionsId={spaceActionsId}
+                onToggleActions={(id) =>
+                  setSpaceActionsId((previous) => (previous === id ? null : id))
+                }
+                onCancelRename={() => setEditingSpaceId(null)}
                 onSelect={selectSpace}
                 onStartRename={startRename}
                 onChangeEditingName={setEditingName}
@@ -674,6 +681,7 @@ export function LibraryView({
           {mode === 'graph' ? (
             <RelationExplorer
               nodes={entries}
+              membershipIds={new Set(scoped.keys())}
               focus={selected}
               notes={notes.data ?? []}
               related={related}
@@ -938,6 +946,9 @@ function SpaceTreeItem({
   selectedId,
   editingId,
   editingName,
+  actionsId,
+  onToggleActions,
+  onCancelRename,
   spaces,
   onSelect,
   onStartRename,
@@ -951,6 +962,9 @@ function SpaceTreeItem({
   selectedId: string | null;
   editingId: string | null;
   editingName: string;
+  actionsId: string | null;
+  onToggleActions: (id: string) => void;
+  onCancelRename: () => void;
   spaces: Space[];
   onSelect: (id: string) => void;
   onStartRename: (space: Space) => void;
@@ -961,6 +975,16 @@ function SpaceTreeItem({
 }) {
   const { tr } = useLibraryText();
   const isEditing = editingId === node.space.id;
+  const showActions = actionsId === node.space.id;
+  const actionRegionId = `space-actions-${node.space.id}`;
+  const actionTrigger = useRef<HTMLButtonElement>(null);
+  const restoreAfterRename = useRef(false);
+  useEffect(() => {
+    if (!isEditing && restoreAfterRename.current) {
+      restoreAfterRename.current = false;
+      actionTrigger.current?.focus();
+    }
+  }, [isEditing]);
   // Spaces that are NOT this space or a descendant (to avoid cycle).
   const moveTargets = spaces.filter((space) => {
     if (space.id === node.space.id) return false;
@@ -973,17 +997,10 @@ function SpaceTreeItem({
   return (
     <li>
       <div
-        className={`tree__item${selectedId === node.space.id ? ' is-active' : ''}`}
-        style={{ paddingLeft: 10 + depth * 14 }}
+        className={`tree__item library-space-row${selectedId === node.space.id ? ' is-active' : ''}`}
+        style={{ paddingLeft: 8 + Math.min(depth, 5) * 10 }}
       >
-        <button
-          type="button"
-          className="tree__hit"
-          aria-current={selectedId === node.space.id ? 'page' : undefined}
-          onClick={() => onSelect(node.space.id)}
-          data-testid="space-item"
-        >
-          <LibraryIcon size={15} />
+        <div className="library-space-row__main">
           {isEditing ? (
             <input
               className="tree__rename"
@@ -991,56 +1008,88 @@ function SpaceTreeItem({
               autoFocus
               onChange={(event) => onChangeEditingName(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key === 'Enter') onCommitRename();
-                if (event.key === 'Escape') onCommitRename();
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  restoreAfterRename.current = true;
+                  onCommitRename();
+                }
+                if (event.key === 'Escape') {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  restoreAfterRename.current = true;
+                  onCancelRename();
+                }
               }}
               onBlur={onCommitRename}
-              onClick={(event) => event.stopPropagation()}
               aria-label={tr('重命名空间', 'Rename space')}
             />
           ) : (
-            <span className="tree__name">{node.space.name}</span>
+            <button
+              type="button"
+              className="tree__hit"
+              aria-current={selectedId === node.space.id ? 'page' : undefined}
+              onClick={() => onSelect(node.space.id)}
+              data-testid="space-item"
+              title={node.space.name}
+            >
+              <LibraryIcon size={15} />
+              <span className="tree__name">{node.space.name}</span>
+            </button>
           )}
-        </button>
-        {!isEditing && (
-          <span className="tree__actions">
-            <button
-              type="button"
-              className="icon-btn icon-btn--xs"
-              title={tr('重命名', 'Rename')}
-              aria-label={tr(`重命名 ${node.space.name}`, `Rename ${node.space.name}`)}
-              onClick={() => onStartRename(node.space)}
-            >
-              <span aria-hidden>✎</span>
-            </button>
-            <select
-              className="tree__move"
-              value=""
-              aria-label={tr(`移动 ${node.space.name}`, `Move ${node.space.name}`)}
-              onChange={(event) => {
-                if (event.target.value === '') return;
-                onMove(node.space.id, event.target.value === '__root' ? null : event.target.value);
-              }}
-            >
-              <option value="">{tr('移动…', 'Move…')}</option>
-              <option value="__root">{tr('根', 'Root')}</option>
-              {moveTargets.map((space) => (
-                <option key={space.id} value={space.id}>
-                  {space.name}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              className="icon-btn icon-btn--xs editor__danger"
-              title={tr('删除空间', 'Delete space')}
-              aria-label={tr(`删除 ${node.space.name}`, `Delete ${node.space.name}`)}
-              onClick={() => onDelete(node.space.id)}
-            >
-              <TrashIcon size={13} />
-            </button>
-          </span>
-        )}
+          <button
+            type="button"
+            ref={actionTrigger}
+            className="icon-btn library-space-row__disclosure"
+            aria-label={tr(`空间操作 ${node.space.name}`, `Space actions for ${node.space.name}`)}
+            aria-controls={actionRegionId}
+            aria-expanded={showActions && !isEditing}
+            disabled={isEditing}
+            onClick={() => onToggleActions(node.space.id)}
+          >
+            <span aria-hidden="true">⋯</span>
+          </button>
+        </div>
+        <div
+          className="library-space-row__actions"
+          id={actionRegionId}
+          hidden={!showActions || isEditing}
+        >
+          <button
+            type="button"
+            className="icon-btn icon-btn--xs"
+            title={tr('重命名', 'Rename')}
+            aria-label={tr(`重命名 ${node.space.name}`, `Rename ${node.space.name}`)}
+            onClick={() => onStartRename(node.space)}
+          >
+            <span aria-hidden>✎</span>
+          </button>
+          <select
+            className="tree__move"
+            value=""
+            aria-label={tr(`移动 ${node.space.name}`, `Move ${node.space.name}`)}
+            onChange={(event) => {
+              if (event.target.value === '') return;
+              onMove(node.space.id, event.target.value === '__root' ? null : event.target.value);
+            }}
+          >
+            <option value="">{tr('移动…', 'Move…')}</option>
+            <option value="__root">{tr('根', 'Root')}</option>
+            {moveTargets.map((space) => (
+              <option key={space.id} value={space.id}>
+                {space.name}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="icon-btn icon-btn--xs editor__danger"
+            title={tr('删除空间', 'Delete space')}
+            aria-label={tr(`删除 ${node.space.name}`, `Delete ${node.space.name}`)}
+            onClick={() => onDelete(node.space.id)}
+          >
+            <TrashIcon size={13} />
+          </button>
+        </div>
       </div>
       {node.children.length > 0 && (
         <ul className="tree">
@@ -1052,6 +1101,9 @@ function SpaceTreeItem({
               selectedId={selectedId}
               editingId={editingId}
               editingName={editingName}
+              actionsId={actionsId}
+              onToggleActions={onToggleActions}
+              onCancelRename={onCancelRename}
               spaces={spaces}
               onSelect={onSelect}
               onStartRename={onStartRename}

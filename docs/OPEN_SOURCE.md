@@ -513,3 +513,11 @@ WP6-A「竞品对标、能力盘点与重建方案」对下一批能力做了完
 ### WP13-C 图谱依赖验收
 
 官方 npm 锁定 d3-force 3.0.1（ISC）及开发期 @types/d3-force 3.0.10（MIT），三个运行时依赖 d3-dispatch/quadtree/timer 3.0.2。d3-force 发布包的 minified JS 为 8245 字节（不含三个传递包）。依赖仅在 Web Library 图谱布局函数使用，不进入任何实体、SQLite、同步或白板格式；可通过替换该函数退出。官网 API 与 GitHub 项目具有长期维护生态，版本升级须重跑布局、方向语义和 Chromium 回归。2026-12-21 官方 npm production audit 0 项漏洞。锁文件保留既有所有记录，仅接受 npm 实际新生成的五条包记录和 Web workspace 声明，恢复 npm 意外剔除的 19 条可选依赖和一处 peer 元数据；原始生成文件及比对脚本见 build/wp13-c-lock。决策见 ADR-0030。
+
+## WP13-D 书房交互深化（2026-12-21）
+
+沿用 ADR-0030 的 d3-force / SVG。参照 [Obsidian Graph](https://obsidian.md/help/plugins/graph) 的局部关系探索及 [WAI-ARIA Disclosure Pattern](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/) 的原生展开控件，采用显式行下空间操作和有界二阶邻接查询。布局仍由现有库提供，无新增依赖或数据模型。
+
+## WP12-C 多类型来源生态复核
+
+[YouTube 官方频道 Atom](https://developers.google.com/youtube/data/guides/push_notifications)、[arXiv 官方分类 Feed](https://info.arxiv.org/help/rss.html)、[RSS 2.0 enclosure](https://www.rssboard.org/rss-specification#ltenclosuregtSubelementOfLtitemgt)、[JSON Feed attachments](https://www.jsonfeed.org/version/1.1/) 与现有 Atom、RSSHub 官方路由。复用当前 fast-xml-parser、@stream/connectors、reqwest、浏览器安全外链。无新增第三方依赖，公开源实测与边界见 [WP12_C_WORLD_SOURCES.md](WP12_C_WORLD_SOURCES.md)。

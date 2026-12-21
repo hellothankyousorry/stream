@@ -57,14 +57,14 @@ describe('connector registry', () => {
 describe('connector behaviour', () => {
   it('builds the youtube channel feed url', async () => {
     const { ctx, fetch } = context();
-    const result = await runConnector('youtube', { channelId: 'UC123' }, ctx);
+    const result = await runConnector('youtube', { channelId: 'UCYO_jab_esuFRV4b17AJtAw' }, ctx);
 
     expect(fetch).toHaveBeenCalledWith(
-      'https://www.youtube.com/feeds/videos.xml?channel_id=UC123',
+      'https://www.youtube.com/feeds/videos.xml?channel_id=UCYO_jab_esuFRV4b17AJtAw',
       { headers: {} },
     );
     expect(result.items[0]?.title).toBe('Episode one');
-    expect(result.siteUrl).toBe('https://www.youtube.com/channel/UC123');
+    expect(result.siteUrl).toBe('https://www.youtube.com/channel/UCYO_jab_esuFRV4b17AJtAw');
   });
 
   it('builds an arxiv query with a default category', async () => {

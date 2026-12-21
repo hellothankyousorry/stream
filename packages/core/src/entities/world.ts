@@ -83,6 +83,9 @@ export const feedItemSchema = entityMetaSchema.extend({
   contentHtml: z.string().nullable().default(null),
   /** MIME of the content when the feed declared it (text/html, text/markdown, …). */
   contentType: z.string().nullable().default(null),
+  /** A declared audio/video enclosure; retained in the device's local cache only. */
+  mediaUrl: z.string().nullable().default(null),
+  mediaType: z.string().nullable().default(null),
   imageUrl: z.string().nullable().default(null),
   publishedAt: timestampSchema.nullable().default(null),
   /** The source's own last-update time (Atom `<updated>`, JSON Feed `date_modified`). */

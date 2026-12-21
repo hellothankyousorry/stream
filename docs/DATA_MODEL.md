@@ -219,3 +219,7 @@ Connector ──▶ Source
 ## WP13-B 结构化属性与模板
 
 Space.view 已接入持久层，保存布局、排序和过滤；类型、来源及自定义字段的过滤作用于同一批 Membership 节点。搜索和含子空间开关仍为当前页面的临时条件。自定义值以确定性 (nodeId, fieldId) 身份写入现有 FieldValue 实体；字段定义归属 Space，值保留于节点，即使移出空间也可在重新归属后读取。字段删除和数值清空均使用 tombstone。空间默认模板保存在 workspace.defaultTemplateId，新建子空间时复制模板的字段结构并重映射 view 引用，模板不会复制内容或既有字段值。
+
+### WP12-C 媒体 enclosure（迁移 5）
+
+FeedItem 新增可空 mediaUrl / mediaType，来自 RSS enclosure、Atom enclosure 或 JSON Feed attachments，独立于 link 原文地址和 contentType 正文 MIME。迁移增加本地缓存列，旧记录为 null，刷新后补齐；不产生 op、不进入同步。Source 与 Article Reference 的稳定身份、原文及留存语义维持不变。

@@ -263,3 +263,93 @@ test('discovers a website feed, separates retained folders from stars and focuse
   await expect(page.getByRole('button', { name: 'Retained', exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('world-english.png') });
 });
+
+test('subscribes to official content types and consumes their entries in separate views', async ({
+  page,
+}, testInfo) => {
+  const youtubeId = 'UCYO_jab_esuFRV4b17AJtAw';
+  const youtubeUrl = 'https://www.youtube.com/feeds/videos.xml?channel_id=' + youtubeId;
+  const arxivUrl = 'https://rss.arxiv.org/atom/cs.AI';
+  const podcastUrl = 'https://feeds.example.com/podcast.xml';
+  await page.route(youtubeUrl, (route) =>
+    route.fulfill({
+      contentType: 'application/atom+xml',
+      body: '<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/"><title>Math Video</title><entry><id>yt:video:test</id><title>视频样例</title><link rel="alternate" href="https://www.youtube.com/watch?v=test"/><media:group><media:description>视频说明</media:description></media:group></entry></feed>',
+    }),
+  );
+  await page.route(arxivUrl, (route) =>
+    route.fulfill({
+      contentType: 'application/atom+xml',
+      body: '<feed xmlns="http://www.w3.org/2005/Atom"><title>arXiv AI</title><entry><id>paper:test</id><title>论文样例</title><link rel="alternate" href="https://arxiv.org/abs/1234.5678"/><summary>论文摘要</summary></entry></feed>',
+    }),
+  );
+  await page.route(podcastUrl, (route) =>
+    route.fulfill({
+      contentType: 'application/rss+xml',
+      body: '<rss version="2.0"><channel><title>Math Podcast</title><item><guid>episode</guid><title>播客样例</title><link>https://example.com/episode</link><description>播客简介</description><enclosure url="https://example.com/episode.mp3" type="audio/mpeg"/></item></channel></rss>',
+    }),
+  );
+  await openWorld(page);
+  const mode = page.getByRole('combobox', { name: '订阅类型' });
+  for (const [kind, value, title] of [
+    ['youtube', youtubeId, 'Math Video'],
+    ['arxiv', 'cs.AI', 'arXiv AI'],
+    ['podcast', podcastUrl, 'Math Podcast'],
+  ] as const) {
+    await mode.selectOption(kind);
+    await page.getByTestId('add-source-url').fill(value);
+    await page.getByTestId('add-source-submit').click();
+    await expect(page.getByTestId('source-row').filter({ hasText: title })).toBeVisible();
+  }
+  await page.getByTestId('world-category-video').click();
+  await expect(page.getByTestId('feed-item')).toHaveCount(1);
+  await page
+    .getByTestId('feed-item')
+    .getByRole('button', { name: /视频样例/ })
+    .click();
+  await expect(page.getByRole('link', { name: '观看视频' })).toHaveAttribute(
+    'href',
+    'https://www.youtube.com/watch?v=test',
+  );
+  await expect(page.locator('.reader__body')).toContainText('视频说明');
+  await page.screenshot({ path: testInfo.outputPath('world-video.png') });
+  await page.getByTestId('world-category-podcast').click();
+  await expect(page.getByTestId('feed-item')).toHaveCount(1);
+  await page
+    .getByTestId('feed-item')
+    .getByRole('button', { name: /播客样例/ })
+    .click();
+  await expect(page.getByTestId('world-media-link')).toHaveAttribute(
+    'href',
+    'https://example.com/episode.mp3',
+  );
+  await expect(page.getByRole('link', { name: '节目页面' })).toHaveAttribute(
+    'href',
+    'https://example.com/episode',
+  );
+  await page.screenshot({ path: testInfo.outputPath('world-podcast.png') });
+  await page.getByTestId('world-category-paper').click();
+  await expect(page.getByTestId('feed-item')).toHaveCount(1);
+  await page
+    .getByTestId('feed-item')
+    .getByRole('button', { name: /论文样例/ })
+    .click();
+  await expect(page.getByRole('link', { name: '阅读论文' })).toHaveAttribute(
+    'href',
+    'https://arxiv.org/abs/1234.5678',
+  );
+  await expect(page.locator('.reader__body')).toContainText('论文摘要');
+  await page.getByTestId('world-category-article').click();
+  await expect(page.getByTestId('feed-item')).toHaveCount(3);
+  await page.reload();
+  await page.getByTestId('world-category-podcast').click();
+  await expect(page.getByTestId('feed-item')).toHaveCount(1);
+  await page
+    .getByTestId('feed-item')
+    .getByRole('button', { name: /播客样例/ })
+    .click();
+  await expect(page.getByTestId('world-media-link')).toHaveAttribute(
+    'href',
+    'https://example.com/episode.mp3',
+  );
+});

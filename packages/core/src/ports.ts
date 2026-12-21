@@ -241,6 +241,8 @@ export interface StreamStore {
       summary?: string | null;
       contentHtml?: string | null;
       contentType?: string | null;
+      mediaUrl?: string | null;
+      mediaType?: string | null;
       imageUrl?: string | null;
       publishedAt?: number | null;
       sourceUpdatedAt?: number | null;

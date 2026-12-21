@@ -7,6 +7,8 @@ export const sharedZh = {
     send: '存为笔记',
     saving: '保存中…',
     failed: '保存失败，草稿仍在。请重试。',
+    draftUnavailable: '无法保存本机草稿，暂时只保留在当前窗口。',
+    draftRecoveryFailed: '无法核对上次提交的状态，草稿仍在。请重新打开应用后重试。',
     saved: '已保存到本机',
     openSaved: '打开笔记',
     recent: '最近记录',
@@ -94,6 +96,9 @@ export const sharedEn: SharedResources = {
     send: 'Save note',
     saving: 'Saving…',
     failed: 'Could not save. Your draft is still here. Try again.',
+    draftUnavailable: 'Could not store the local draft. It is kept in this window for now.',
+    draftRecoveryFailed:
+      'Could not check the previous submission. Your draft is here. Reopen the app and try again.',
     saved: 'Saved on this device',
     openSaved: 'Open note',
     recent: 'Recent notes',

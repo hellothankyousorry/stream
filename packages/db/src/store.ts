@@ -1002,6 +1002,8 @@ export class SqlStore implements StreamStore, SyncStore {
       summary?: string | null;
       contentHtml?: string | null;
       contentType?: string | null;
+      mediaUrl?: string | null;
+      mediaType?: string | null;
       imageUrl?: string | null;
       publishedAt?: number | null;
       sourceUpdatedAt?: number | null;
@@ -1024,6 +1026,8 @@ export class SqlStore implements StreamStore, SyncStore {
         summary: input.summary ?? null,
         contentHtml: input.contentHtml ?? null,
         contentType: input.contentType ?? null,
+        mediaUrl: input.mediaUrl ?? null,
+        mediaType: input.mediaType ?? null,
         imageUrl: input.imageUrl ?? null,
         publishedAt: input.publishedAt ?? null,
         sourceUpdatedAt: input.sourceUpdatedAt ?? null,

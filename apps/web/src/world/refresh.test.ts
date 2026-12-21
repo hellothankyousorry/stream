@@ -100,6 +100,30 @@ describe('refreshSource', () => {
 });
 
 describe('addSourceByFetch', () => {
+  it('stores relative public enclosures while dropping blocked targets', async () => {
+    const { store } = setup();
+    const fetcher = makeFetcher(() => ({
+      body: `<rss><channel><title>Podcast</title>
+      <item><guid>one</guid><title>One</title><link>https://example.com/one</link><enclosure url="/one.mp3" type="audio/mpeg"/></item>
+      <item><guid>two</guid><title>Two</title><enclosure url="http://127.0.0.1/audio.mp3" type="audio/mpeg"/></item>
+      </channel></rss>`,
+      status: 200,
+      finalUrl: 'https://example.com/feed.xml',
+      etag: null,
+      lastModified: null,
+    }));
+    await addSourceByFetch(store, fetcher, { url: 'https://example.com/feed.xml' });
+    const items = (await store.listFeedItems()).map(({ item }) => item);
+    expect(items.find((item) => item.externalId === 'one')).toMatchObject({
+      link: 'https://example.com/one',
+      mediaUrl: 'https://example.com/one.mp3',
+      mediaType: 'audio/mpeg',
+    });
+    expect(items.find((item) => item.externalId === 'two')).toMatchObject({
+      mediaUrl: null,
+      mediaType: null,
+    });
+  });
   it('discovers a relative feed and refreshes the canonical address without duplicating it', async () => {
     const { store } = setup();
     const seen: string[] = [];

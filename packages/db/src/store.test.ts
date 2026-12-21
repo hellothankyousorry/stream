@@ -61,6 +61,41 @@ describe.each(FACTORIES)('storage on $name', ({ open }) => {
     driver.close();
   });
 
+  it('migrates an old feed cache and preserves local media without creating sync ops', async () => {
+    driver = await open();
+    for (const migration of MIGRATIONS.filter((entry) => entry.version <= 4))
+      driver.exec(migration.sql);
+    driver.exec('PRAGMA user_version = 4');
+    driver.run(`INSERT INTO feed_items
+      (id, source_id, external_id, title, fetched_at, first_seen_at, created_at, updated_at)
+      VALUES ('018f0000-0000-7000-8000-000000000001', '018f0000-0000-7000-8000-000000000002', 'old-article', '旧文章', 1, 1, 1, 1)`);
+    store = SqlStore.open(driver, { deviceId: 'device-a', deviceName: 'test' });
+    const previous = (await store.listFeedItems())[0]?.item;
+    expect(previous).toMatchObject({ title: '旧文章', mediaUrl: null, mediaType: null });
+    const before = store.vectorClock();
+    await store.ingestFeedItems(
+      '018f0000-0000-7000-8000-000000000002',
+      { title: 'Podcast', url: 'https://example.com/rss' },
+      [
+        {
+          externalId: 'old-article',
+          title: 'Episode',
+          link: 'https://example.com/episode',
+          mediaUrl: 'https://example.com/episode.mp3',
+          mediaType: 'audio/mpeg',
+        },
+      ],
+    );
+    expect(await store.listFeedItems()).toHaveLength(1);
+    expect((await store.listFeedItems())[0]?.item).toMatchObject({
+      id: '018f0000-0000-7000-8000-000000000001',
+      link: 'https://example.com/episode',
+      mediaUrl: 'https://example.com/episode.mp3',
+      mediaType: 'audio/mpeg',
+    });
+    expect(store.vectorClock()).toEqual(before);
+  });
+
   it('creates and reads spaces in insertion order', async () => {
     await setup();
     const a = await store.createSpace({ name: 'Knowledge' });
@@ -705,6 +740,15 @@ describe('sql.js persistence', () => {
     const store = SqlStore.open(driver, { deviceId: 'device-a' });
     const space = await store.createSpace({ name: 'Persisted' });
     await store.createNote({ title: 'note', text: 'body', spaceId: space.id });
+    const source = await store.addSource({ url: 'https://example.com/audio.xml' });
+    await store.ingestFeedItems(source.id, { title: 'Podcast', url: source.url }, [
+      {
+        externalId: 'episode',
+        title: 'Episode',
+        mediaUrl: 'https://example.com/episode.mp3',
+        mediaType: 'audio/mpeg',
+      },
+    ]);
     const bytes = store.export();
     expect(bytes).toBeTruthy();
     store.close();
@@ -713,6 +757,10 @@ describe('sql.js persistence', () => {
     const restored = SqlStore.open(reopened, { deviceId: 'device-a' });
     expect((await restored.listSpaces())[0]?.name).toBe('Persisted');
     expect((await restored.listNotes())[0]?.note.text).toBe('body');
+    expect((await restored.listFeedItems())[0]?.item).toMatchObject({
+      mediaUrl: 'https://example.com/episode.mp3',
+      mediaType: 'audio/mpeg',
+    });
     restored.close();
   });
 

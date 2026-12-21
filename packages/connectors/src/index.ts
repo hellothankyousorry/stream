@@ -1,4 +1,6 @@
 import { parseFeed, type ParsedItem } from '@stream/feeds';
+import { youtubeChannelFeedUrl } from './feed-urls.js';
+export { youtubeChannelFeedUrl, arxivCategoryFeedUrl } from './feed-urls.js';
 
 export interface ConnectorDescriptor {
   type: string;
@@ -113,13 +115,13 @@ const youtube: Connector = {
   },
   async fetchItems(config, context) {
     const channelId = requireString(config, 'channelId', 'youtube');
-    const url = `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(channelId)}`;
+    const url = youtubeChannelFeedUrl(channelId);
     const body = await fetchText(context, url, 'youtube');
     const feed = parseFeed(body);
     return {
       items: feed.items.map((item) => ({ ...item, author: item.author ?? feed.title })),
       feedTitle: feed.title,
-      siteUrl: `https://www.youtube.com/channel/${channelId}`,
+      siteUrl: `https://www.youtube.com/channel/${new URL(url).searchParams.get('channel_id')}`,
     };
   },
 };

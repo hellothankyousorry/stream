@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Route } from '../lib/router';
-import { useMutation, useQuery } from '../lib/hooks';
+import { useMutation, useQuery, useStore } from '../lib/hooks';
 import { ArrowIcon, CheckIcon } from '../components/icons';
+import { readHomeDraft, writeHomeDraft, type HomeDraft } from './home-draft';
 import './home.css';
 
 export function HomeView({
@@ -13,28 +14,64 @@ export function HomeView({
   onNavigate: (route: Route, arg?: string) => void;
 }) {
   const { t, i18n } = useTranslation();
-  const [draft, setDraft] = useState('');
+  const { store } = useStore();
+  const [initial] = useState(readHomeDraft);
+  const [draft, setDraft] = useState(initial.draft.text);
+  const [draftAvailable, setDraftAvailable] = useState(initial.available);
+  const [recovering, setRecovering] = useState(Boolean(initial.draft.pending));
+  const [recoveryError, setRecoveryError] = useState(false);
   const [savedId, setSavedId] = useState<string | null>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const composing = useRef(false);
   const submitting = useRef(false);
-  const pendingNote = useRef<{ id: string; text: string } | null>(null);
+  const currentDraft = useRef(initial.draft);
   const notes = useQuery(async (store) => (await store.listNotes()).slice(0, 8));
+
+  function remember(next: HomeDraft) {
+    currentDraft.current = next;
+    setDraft(next.text);
+    setDraftAvailable(writeHomeDraft(next));
+  }
+
+  useEffect(() => {
+    if (!initial.draft.pending) return;
+    let cancelled = false;
+    const pending = initial.draft.pending;
+    // A loaded database is the durable image from the previous session. If a
+    // submission made it there, acknowledge it without overwriting any newer draft.
+    void store
+      .getNode(pending.id)
+      .then((node) => {
+        if (cancelled) return;
+        const text = currentDraft.current.text;
+        remember({
+          text: node?.type === 'note' && text === pending.text ? '' : text,
+          pending: null,
+        });
+        setRecovering(false);
+      })
+      .catch(() => {
+        if (!cancelled) setRecoveryError(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [initial, store]);
 
   const capture = useMutation(async (store, text: string) => {
     const title = text.split('\n')[0]?.trim().slice(0, 60) || t('common.untitled');
-    const pending = pendingNote.current;
+    const pending = currentDraft.current.pending;
     if (pending && (await store.getNode(pending.id))) {
       if (pending.text !== text) {
         await store.updateNote(pending.id, { title, text });
-        pendingNote.current = { id: pending.id, text };
+        remember({ ...currentDraft.current, pending: { id: pending.id, text } });
       }
       return pending.id;
     }
     const entry = await store.createNote({ title, text });
     // A persistence failure can happen after the note exists in the local SQLite
     // image. Retrying that draft must persist the same note rather than create a duplicate.
-    pendingNote.current = { id: entry.node.id, text };
+    remember({ ...currentDraft.current, pending: { id: entry.node.id, text } });
     return entry.node.id;
   });
 
@@ -43,7 +80,7 @@ export function HomeView({
   }, [active]);
 
   async function submit() {
-    if (!draft.trim() || submitting.current) return;
+    if (!draft.trim() || submitting.current || recovering) return;
     submitting.current = true;
     setSavedId(null);
     // Markdown spacing is part of the user's text, including indentation.
@@ -51,8 +88,8 @@ export function HomeView({
     try {
       const saved = await capture(text);
       if (saved) {
-        setDraft((current) => (current === text ? '' : current));
-        pendingNote.current = null;
+        const current = currentDraft.current.text;
+        remember({ text: current === text ? '' : current, pending: null });
         setSavedId(saved);
       }
     } finally {
@@ -70,7 +107,7 @@ export function HomeView({
         <textarea
           ref={composer}
           value={draft}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => remember({ ...currentDraft.current, text: event.target.value })}
           onCompositionStart={() => {
             composing.current = true;
           }}
@@ -102,7 +139,7 @@ export function HomeView({
               void submit();
               composer.current?.focus();
             }}
-            disabled={!draft.trim() || capture.pending}
+            disabled={!draft.trim() || capture.pending || recovering}
           >
             {capture.pending ? t('home.saving') : t('home.send')}
             <ArrowIcon size={16} aria-hidden />
@@ -111,6 +148,16 @@ export function HomeView({
         {capture.error && (
           <p className="error" role="alert">
             {t('home.failed')}
+          </p>
+        )}
+        {!draftAvailable && (
+          <p className="error" role="alert">
+            {t('home.draftUnavailable')}
+          </p>
+        )}
+        {recoveryError && (
+          <p className="error" role="alert">
+            {t('home.draftRecoveryFailed')}
           </p>
         )}
         {savedId && (

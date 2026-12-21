@@ -34,19 +34,42 @@ test.describe('Library three-pane UI', () => {
     await page.getByTestId('new-note').click();
     await expect(page.getByTestId('node-list')).toContainText('未命名笔记');
 
-    // Rename the space (hover reveals the rename affordance).
+    // Open the space actions with the keyboard, then rename it.
     await page.getByTestId('space-item').filter({ hasText: '工作' }).click();
-    const workRow = page.locator('.tree__item', { hasText: '工作' }).first();
-    await workRow.hover();
-    await workRow.getByRole('button', { name: /重命名/ }).click();
+    const workActions = page.getByRole('button', { name: '空间操作 工作', exact: true });
+    await workActions.focus();
+    await workActions.press('Enter');
+    await expect(workActions).toHaveAttribute('aria-expanded', 'true');
+    await page.getByRole('button', { name: '重命名 工作', exact: true }).click();
     await page.locator('.tree__rename').fill('工作台');
     await page.locator('.tree__rename').press('Enter');
     await expect(page.getByTestId('space-item').filter({ hasText: '工作台' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '空间操作 工作台' })).toBeFocused();
+    await page.getByRole('button', { name: '重命名 工作台' }).click();
+    await page.locator('.tree__rename').fill('取消这个修改');
+    await page.locator('.tree__rename').press('Escape');
+    await expect(page.getByTestId('space-item').filter({ hasText: '工作台' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '空间操作 工作台' })).toBeFocused();
 
     // Create a nested child under it.
     await page.getByTestId('new-space-input').fill('项目 A');
     await page.getByTestId('new-space-submit').click();
     await expect(page.getByTestId('space-item').filter({ hasText: '项目 A' })).toBeVisible();
+    await page.getByRole('button', { name: '空间操作 项目 A' }).click();
+    await page.getByLabel('移动 项目 A').selectOption({ label: '书房' });
+    await page.getByTestId('space-item').filter({ hasText: '项目 A' }).click();
+    await expect(page.getByRole('navigation', { name: '空间路径' })).not.toContainText('工作台');
+    await page.getByTestId('space-item').filter({ hasText: '工作台' }).click();
+    await page.getByTestId('node-row').filter({ hasText: '未命名笔记' }).click();
+    await page.getByLabel('选择要加入的空间').selectOption({ label: '项目 A' });
+    await page.getByRole('button', { name: '加入', exact: true }).click();
+    await expect(page.locator('.inspector .chip', { hasText: '项目 A' })).toBeVisible();
+    await page.getByRole('button', { name: '空间操作 工作台' }).click();
+    page.once('dialog', (dialog) => void dialog.accept());
+    await page.getByRole('button', { name: '删除 工作台' }).click();
+    await expect(page.getByTestId('space-item').filter({ hasText: '工作台' })).toHaveCount(0);
+    await page.getByTestId('space-item').filter({ hasText: '项目 A' }).click();
+    await expect(page.getByTestId('node-list')).toContainText('未命名笔记');
   });
 
   test('attaches the same note to a second space and opens it', async ({ page }) => {
@@ -128,11 +151,37 @@ test('switches views, filters live nodes and follows explicit relations across s
     })
     .toBeGreaterThan(0.95);
   await page.screenshot({ path: test.info().outputPath('graph-focus-light.png') });
+  await expect
+    .poll(async () => {
+      const workspace = await page.locator('.library-workspace').boundingBox();
+      const canvas = await page.locator('.library-graph__canvas').boundingBox();
+      return workspace && canvas ? canvas.height / workspace.height : 0;
+    })
+    .toBeGreaterThan(0.55);
+  await expect
+    .poll(async () => {
+      const workspace = await page.locator('.library-workspace').boundingBox();
+      const canvas = await page.locator('.library-graph__canvas').boundingBox();
+      return workspace && canvas
+        ? canvas.y + canvas.height - (workspace.y + workspace.height)
+        : 999;
+    })
+    .toBeLessThanOrEqual(2);
   await page.keyboard.press('Escape');
   await expect(page.locator('.library-page')).toHaveAttribute('data-immersive', 'false');
   const linked = page.getByRole('button', { name: /欢迎来到回流 · 笔记 · 空间外/ });
   await linked.focus();
   await linked.press('Enter');
+  await expect(page.getByTestId('graph-node')).toHaveCount(2);
+  await expect(page.getByTestId('graph-edge')).toHaveCount(1);
+  await page.getByLabel('关系深度').selectOption('2');
+  await expect(page.getByTestId('graph-node')).toHaveCount(3);
+  await expect(page.getByTestId('graph-edge')).toHaveCount(2);
+  await page.screenshot({ path: test.info().outputPath('two-hop.png') });
+  await page.getByLabel('关系深度').selectOption('1');
+  await expect(page.getByTestId('graph-edge')).toHaveCount(1);
+  await page.getByLabel('关系深度').selectOption('2');
+  await expect(page.getByTestId('graph-edge')).toHaveCount(2);
   await page.getByRole('button', { name: '查看属性' }).click();
   await expect(page.locator('.library-related')).toContainText('引用此项');
   await page.screenshot({ path: test.info().outputPath('graph.png') });
@@ -145,11 +194,48 @@ test('switches views, filters live nodes and follows explicit relations across s
     'background-color',
     'rgb(32, 50, 46)',
   );
+  await expect(page.getByLabel('Relationship depth')).toHaveValue('2');
+  for (const label of ['Whiteboard', 'New note']) {
+    const contrast = await page
+      .getByRole('button', { name: label, exact: true })
+      .evaluate((button) => {
+        const style = getComputedStyle(button);
+        function luminance(color: string): number {
+          const channels =
+            color
+              .match(/[\d.]+/g)
+              ?.slice(0, 3)
+              .map(Number) ?? [];
+          const linear = channels.map((channel) => {
+            const s = channel / 255;
+            return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+          });
+          return (linear[0] ?? 0) * 0.2126 + (linear[1] ?? 0) * 0.7152 + (linear[2] ?? 0) * 0.0722;
+        }
+        const a = luminance(style.color);
+        const b = luminance(style.backgroundColor);
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      });
+    expect(contrast).toBeGreaterThan(4.5);
+  }
   await page.screenshot({ path: test.info().outputPath('graph-dark-english.png') });
   await page.getByTestId('toggle-language').click();
   await page.emulateMedia({ colorScheme: 'light' });
 
   await page.setViewportSize({ width: 500, height: 800 });
+  await page.getByRole('button', { name: '沉浸模式', exact: true }).click();
+  await expect(page.locator('.library-sidebar')).toBeHidden();
+  await expect
+    .poll(async () => {
+      const workspace = await page.locator('.library-workspace').boundingBox();
+      const canvas = await page.locator('.library-graph__canvas').boundingBox();
+      return workspace && canvas
+        ? canvas.y + canvas.height - (workspace.y + workspace.height)
+        : 999;
+    })
+    .toBeLessThanOrEqual(2);
+  await page.screenshot({ path: test.info().outputPath('graph-mobile-immersive.png') });
+  await page.getByRole('button', { name: '退出沉浸' }).click();
   await page.getByRole('button', { name: '查看属性' }).click();
   await expect(page.getByTestId('open-node')).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('narrow.png') });
@@ -219,4 +305,91 @@ test('persists database properties, saved views and child templates across reloa
   await page.getByTestId('node-row').click();
   await expect(page.getByRole('button', { name: '编辑属性 评分' })).toHaveText('0');
   await page.screenshot({ path: test.info().outputPath('database-view.png') });
+  await page.getByText('数据库设置', { exact: false }).click();
+  await page.getByTestId('toggle-language').click();
+  await expect(page.getByRole('heading', { name: 'Space properties' })).toBeVisible();
+  await expect(page.getByLabel('Property name')).toBeVisible();
+  await expect(page.getByLabel('Property type').locator('option')).toHaveText([
+    'Text',
+    'Number',
+    'Date',
+    'Checkbox',
+    'Single select',
+    'Multiple select',
+    'URL',
+    'Linked node',
+  ]);
+  await expect(page.getByText('评分 · Is set')).toBeVisible();
+  await expect(page.getByLabel('Default template').locator('option:checked')).toHaveText(
+    '论文模板',
+  );
+  await page.getByLabel('Property name').fill('Reviewed');
+  await page.getByLabel('Property type').selectOption('checkbox');
+  await page.getByRole('button', { name: 'Add property' }).click();
+  await page.getByRole('button', { name: 'Edit property Reviewed' }).click();
+  await page.getByLabel('Reviewed', { exact: true }).selectOption('false');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.locator('.library-property-chips')).toContainText('Reviewed · No');
+  await page.getByLabel('Filter property').selectOption({ label: '评分' });
+  await expect(page.getByLabel('Condition', { exact: true }).locator('option')).toHaveText([
+    'Is set',
+    'Is empty',
+    'Equals',
+    'Does not equal',
+    'Greater than',
+    'Less than',
+  ]);
+  await page.getByLabel('Condition', { exact: true }).selectOption('greaterThan');
+  await expect(page.getByRole('spinbutton', { name: 'Filter value' })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('database-english.png') });
+  await page.getByTestId('toggle-language').click();
+  await expect(page.locator('.library-property-chips')).toContainText('Reviewed · 否');
+});
+
+test('keeps long nested space names visible and exposes operations on touch', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    viewport: { width: 500, height: 800 },
+    hasTouch: true,
+  });
+  try {
+    const page = await context.newPage();
+    await openLibrary(page);
+    const name = '数学研究资料与长期知识项目';
+    await page.getByTestId('new-space-input').fill(name);
+    await page.getByTestId('new-space-submit').tap();
+    const row = page.getByTestId('space-item').filter({ hasText: name });
+    await expect(row).toBeVisible();
+    const nameFits = await row
+      .locator('.tree__name')
+      .evaluate(
+        (element) =>
+          element.scrollWidth <= element.clientWidth &&
+          getComputedStyle(element).whiteSpace !== 'nowrap',
+      );
+    expect(nameFits).toBe(true);
+    await row.tap();
+    await expect(page.locator('.library-heading h2')).toHaveText(name);
+    const operations = page.getByRole('button', { name: `空间操作 ${name}` });
+    await operations.tap();
+    await expect(operations).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByRole('button', { name: `重命名 ${name}` })).toBeVisible();
+    await expect(page.getByLabel(`移动 ${name}`)).toBeVisible();
+    await expect(page.getByRole('button', { name: `删除 ${name}` })).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath('space-touch.png') });
+    await operations.tap();
+    await expect(operations).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByLabel(`移动 ${name}`)).toBeHidden();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(row).toBeVisible();
+    expect(
+      await row
+        .locator('.tree__name')
+        .evaluate((element) => element.scrollWidth <= element.clientWidth),
+    ).toBe(true);
+    await page.screenshot({ path: test.info().outputPath('space-desktop.png') });
+  } finally {
+    await context.close();
+  }
 });

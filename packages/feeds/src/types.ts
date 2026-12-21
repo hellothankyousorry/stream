@@ -18,6 +18,9 @@ export interface ParsedItem {
   summary: string | null;
   contentHtml: string | null;
   imageUrl: string | null;
+  /** Optional direct audio/video enclosure, separate from the article's original link. */
+  mediaUrl?: string | null;
+  mediaType?: string | null;
   publishedAt: number | null;
 }
 

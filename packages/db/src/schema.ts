@@ -225,6 +225,8 @@ export const TABLE_SPECS = {
       summary: m('summary', 'text'),
       contentHtml: m('content_html', 'text'),
       contentType: m('content_type', 'text'),
+      mediaUrl: m('media_url', 'text'),
+      mediaType: m('media_type', 'text'),
       imageUrl: m('image_url', 'text'),
       publishedAt: m('published_at', 'int'),
       sourceUpdatedAt: m('source_updated_at', 'int'),
@@ -656,9 +658,16 @@ CREATE TABLE IF NOT EXISTS note_search (
 );
 `;
 
+// Enclosures are source content, like the body cache, and never generate ops.
+const MIGRATION_5 = `
+ALTER TABLE feed_items ADD COLUMN media_url TEXT;
+ALTER TABLE feed_items ADD COLUMN media_type TEXT;
+`;
+
 export const MIGRATIONS: { version: number; name: string; sql: string }[] = [
   { version: 1, name: 'baseline', sql: MIGRATION_1 },
   { version: 2, name: 'association-uniqueness', sql: MIGRATION_2 },
   { version: 3, name: 'world-article-state', sql: MIGRATION_3 },
   { version: 4, name: 'note-search-index', sql: MIGRATION_4 },
+  { version: 5, name: 'world-media-enclosures', sql: MIGRATION_5 },
 ];

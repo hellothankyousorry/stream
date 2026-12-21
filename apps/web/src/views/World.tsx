@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ArticleEntry, Node, Source } from '@stream/core';
-import { rssHubBilibiliVideoUrl } from '@stream/connectors';
+import {
+  rssHubBilibiliVideoUrl,
+  youtubeChannelFeedUrl,
+  arxivCategoryFeedUrl,
+} from '@stream/connectors';
 import { useTranslation } from 'react-i18next';
 import { resolvePlatform } from '../platform';
 import { useMutation, useQuery } from '../lib/hooks';
@@ -17,6 +21,13 @@ import { addSourceByFetch, refreshSource } from '../world/refresh';
 import { sanitizeHtml, isBlankHtml } from '../world/sanitize';
 import type { FeedFetcher } from '../platform/types';
 import { RetentionPane } from '../world/RetentionPane';
+import {
+  WORLD_CATEGORIES,
+  entryCategory,
+  sourceCategory,
+  type WorldCategory,
+} from '../world/categories';
+import { checkFeedUrl } from '../platform/feed-fetch';
 import '../world/world.css';
 
 type Filter = 'all' | 'unread' | 'saved';
@@ -51,12 +62,19 @@ export function WorldView({
     unread: tr('未读', 'Unread'),
     saved: tr('已收藏', 'Starred'),
   };
+  const categoryLabels = {
+    article: tr('文章', 'Articles'),
+    video: tr('视频', 'Videos'),
+    podcast: tr('播客', 'Podcasts'),
+    paper: tr('论文', 'Papers'),
+  };
   // SQLite's unlimited fetch lets old references and saved items survive the
   // newest-200 cutoff. Render in pages so the reader does not mount every row.
   const articles = useQuery((store) => store.listFeedItems({ limit: -1 }));
   const spaces = useQuery((store) => store.listSpaces());
   const [filter, setFilter] = useState<Filter>('all');
   const [sourceId, setSourceId] = useState<string | null>(null);
+  const [category, setCategory] = useState<WorldCategory | 'all'>('all');
   const [search, setSearch] = useState('');
   const [oldest, setOldest] = useState(false);
   const [compact, setCompact] = useState(false);
@@ -69,6 +87,8 @@ export function WorldView({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [chosenSpaceId, setSpaceId] = useState<string | null>(null);
   const [url, setUrl] = useState('');
+  const [sourceMode, setSourceMode] = useState<'feed' | 'youtube' | 'podcast' | 'arxiv'>('feed');
+  const [inputError, setInputError] = useState<string | null>(null);
   const [channel, setChannel] = useState('');
   const [rssHub, setRssHub] = useState('');
   const [channelError, setChannelError] = useState<string | null>(null);
@@ -134,6 +154,28 @@ export function WorldView({
 
   const entries = articles.data ?? [];
   const sourceList = sources.data ?? [];
+  const sourceById = new Map(sourceList.map((source) => [source.id, source]));
+  const entryKinds = new Map(
+    entries.map((entry) => [
+      entry.item.id,
+      entryCategory(entry.item, sourceById.get(entry.item.sourceId ?? '')),
+    ]),
+  );
+  const sourceKinds = new Map<string, Set<WorldCategory>>();
+  for (const source of sourceList) {
+    const kind = sourceCategory(source);
+    sourceKinds.set(source.id, new Set(kind ? [kind] : []));
+  }
+  for (const entry of entries) {
+    const kind = entryKinds.get(entry.item.id);
+    if (kind && entry.item.sourceId) sourceKinds.get(entry.item.sourceId)?.add(kind);
+  }
+  const visibleSources = sourceList.filter(
+    (source) =>
+      category === 'all' ||
+      sourceKinds.get(source.id)?.has(category) ||
+      (category === 'article' && !sourceKinds.get(source.id)?.size),
+  );
   const spaceId = chosenSpaceId ?? spaces.data?.find((space) => !space.parentId)?.id ?? '';
   const sourceTitles = useMemo(
     () => new Map(sources.data?.map((source) => [source.id, sourceName(source)])),
@@ -151,7 +193,12 @@ export function WorldView({
   }
   const selected = entries.find((entry) => entry.item.id === selectedId) ?? null;
   const activeSource = sourceList.find((source) => source.id === sourceId);
-  const inSource = entries.filter((entry) => !sourceId || entry.item.sourceId === sourceId);
+  const inSource = entries.filter(
+    (entry) =>
+      (!sourceId || entry.item.sourceId === sourceId) &&
+      (category === 'all' || entryKinds.get(entry.item.id) === category),
+  );
+  const selectedCategory = selected ? (entryKinds.get(selected.item.id) ?? 'article') : 'article';
   const counts = {
     all: inSource.length,
     unread: inSource.filter((entry) => !entry.state?.read).length,
@@ -196,6 +243,7 @@ export function WorldView({
       setSelectedId(match.item.id);
       setPane('reader');
       setSourceId(null);
+      setCategory('all');
       setFilter('all');
     }
   }, [initialRef, articles.data]);
@@ -214,8 +262,13 @@ export function WorldView({
     setSection('feed');
     setImmersive(false);
     setSourceId(id);
+    if (id === null) setCategory('all');
     setPane('list');
     resetList();
+  };
+  const chooseCategory = (kind: WorldCategory) => {
+    chooseSource(null);
+    setCategory(kind);
   };
 
   const runRefresh = async (batch: Source[], id: string) => {
@@ -238,6 +291,30 @@ export function WorldView({
     if (source) {
       setUrl('');
       setNotice(tr(`已订阅「${sourceName(source)}」。`, `Subscribed to “${sourceName(source)}”.`));
+    }
+  };
+  const submitTyped = async () => {
+    setInputError(null);
+    try {
+      const target =
+        sourceMode === 'youtube'
+          ? youtubeChannelFeedUrl(url)
+          : sourceMode === 'arxiv'
+            ? arxivCategoryFeedUrl(url)
+            : url;
+      await submit(target);
+    } catch {
+      setInputError(
+        sourceMode === 'youtube'
+          ? tr(
+              '请输入有效的 YouTube 频道 ID（UC…）或 /channel/ 地址。',
+              'Enter a valid YouTube channel ID (UC…) or /channel/ URL.',
+            )
+          : tr(
+              '请输入有效的 arXiv 分类，例如 cs.AI 或 math。',
+              'Enter a valid arXiv category, such as cs.AI or math.',
+            ),
+      );
     }
   };
   const subscribeBilibili = async () => {
@@ -340,7 +417,7 @@ export function WorldView({
         <button
           type="button"
           className="world-source-button world-source-button--all"
-          aria-pressed={!sourceId && section === 'feed'}
+          aria-pressed={!sourceId && category === 'all' && section === 'feed'}
           onClick={() => chooseSource(null)}
         >
           <span>{tr('全部订阅', 'All subscriptions')}</span>
@@ -348,6 +425,27 @@ export function WorldView({
             {entries.filter((entry) => !entry.state?.read).length}
           </span>
         </button>
+        <div
+          className="world-category-nav"
+          role="group"
+          aria-label={tr('内容分类', 'Content types')}
+        >
+          {WORLD_CATEGORIES.map((kind) => (
+            <button
+              type="button"
+              className="world-source-button"
+              key={kind}
+              aria-pressed={category === kind && section === 'feed'}
+              data-testid={`world-category-${kind}`}
+              onClick={() => chooseCategory(kind)}
+            >
+              <span>{categoryLabels[kind]}</span>
+              <span className="world-count">
+                {entries.filter((entry) => entryKinds.get(entry.item.id) === kind).length}
+              </span>
+            </button>
+          ))}
+        </div>
         <button
           type="button"
           className="world-source-button world-source-button--all"
@@ -362,11 +460,27 @@ export function WorldView({
           <h2>{tr('订阅源', 'Sources')}</h2>
           <span className="world-count">{sourceList.length}</span>
         </div>
+        <label className="world-source-mode">
+          <span>{tr('添加来源', 'Add source')}</span>
+          <select
+            aria-label={tr('订阅类型', 'Subscription type')}
+            value={sourceMode}
+            onChange={(event) => {
+              setSourceMode(event.target.value as typeof sourceMode);
+              setInputError(null);
+            }}
+          >
+            <option value="feed">{tr('Feed / 网站', 'Feed / Website')}</option>
+            <option value="youtube">YouTube</option>
+            <option value="podcast">{tr('播客 RSS', 'Podcast RSS')}</option>
+            <option value="arxiv">arXiv</option>
+          </select>
+        </label>
         <form
           className="world-add"
           onSubmit={(event) => {
             event.preventDefault();
-            void submit();
+            void submitTyped();
           }}
         >
           <input
@@ -374,7 +488,15 @@ export function WorldView({
             aria-label={tr('订阅源地址', 'Feed or website URL')}
             value={url}
             onChange={(event) => setUrl(event.target.value)}
-            placeholder={tr('Feed 或网站地址', 'Feed or website URL')}
+            placeholder={
+              sourceMode === 'youtube'
+                ? tr('频道 ID 或 /channel/ 地址', 'Channel ID or /channel/ URL')
+                : sourceMode === 'arxiv'
+                  ? 'cs.AI'
+                  : sourceMode === 'podcast'
+                    ? tr('播客 RSS 地址', 'Podcast RSS URL')
+                    : tr('Feed 或网站地址', 'Feed or website URL')
+            }
           />
           <button
             type="submit"
@@ -386,6 +508,11 @@ export function WorldView({
             <PlusIcon size={16} />
           </button>
         </form>
+        {inputError && (
+          <p className="error world-feedback" role="alert">
+            {inputError}
+          </p>
+        )}
         <details className="world-bilibili">
           <summary>{tr('B 站投稿 · RSSHub', 'Bilibili videos · RSSHub')}</summary>
           <form
@@ -456,7 +583,9 @@ export function WorldView({
         )}
         <div className="world-source-scroll">
           {Object.entries(FORMATS).map(([kind, label]) => {
-            const group = sourceList.filter((source) => (source.format ?? source.kind) === kind);
+            const group = visibleSources.filter(
+              (source) => (source.format ?? source.kind) === kind,
+            );
             if (!group.length) return null;
             return (
               <section className="world-source-group" key={kind}>
@@ -566,7 +695,13 @@ export function WorldView({
           <>
             <header className="world-list-header">
               <div className="world-list-heading">
-                <h2>{activeSource ? sourceName(activeSource) : tr('时间轴', 'Timeline')}</h2>
+                <h2>
+                  {activeSource
+                    ? sourceName(activeSource)
+                    : category === 'all'
+                      ? tr('时间轴', 'Timeline')
+                      : categoryLabels[category]}
+                </h2>
                 <span className="world-count">
                   {tr(`${filtered.length} 篇`, `${filtered.length} articles`)}
                 </span>
@@ -779,6 +914,7 @@ export function WorldView({
             >
               <header className="reader__header">
                 <p className="reader__meta">
+                  <span className="world-type-label">{categoryLabels[selectedCategory]}</span>{' '}
                   {getSourceTitle(selected)}
                   {selected.item.author && ` · ${selected.item.author}`} ·{' '}
                   {dayLabel(articleDate(selected), i18n.language)}
@@ -828,9 +964,31 @@ export function WorldView({
                       target="_blank"
                       rel="noopener noreferrer"
                     >
-                      <LinkIcon size={15} /> {tr('打开原文', 'Open original')}
+                      <LinkIcon size={15} />{' '}
+                      {selectedCategory === 'video'
+                        ? tr('观看视频', 'Watch video')
+                        : selectedCategory === 'paper'
+                          ? tr('阅读论文', 'Read paper')
+                          : selectedCategory === 'podcast'
+                            ? tr('节目页面', 'Episode page')
+                            : tr('打开原文', 'Open original')}
                     </a>
                   )}
+                  {selected.item.mediaUrl &&
+                    selected.item.mediaType &&
+                    checkFeedUrl(selected.item.mediaUrl).ok && (
+                      <a
+                        className="btn btn--primary"
+                        href={selected.item.mediaUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        data-testid="world-media-link"
+                      >
+                        {selected.item.mediaType.startsWith('audio/')
+                          ? tr('播放音频 ↗', 'Open audio ↗')
+                          : tr('播放媒体 ↗', 'Open media ↗')}
+                      </a>
+                    )}
                 </div>
                 <div className="world-library-actions">
                   <span className="world-hint">{tr('留存到', 'Retain in')}</span>

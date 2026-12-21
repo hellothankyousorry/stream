@@ -114,7 +114,13 @@ describe('World: subscriptions and state sync, bodies stay local', () => {
       canonicalUrl: 'https://example.com/feed.xml',
     });
     await laptop.store.ingestFeedItems(source.id, { title: 'Example Feed', url: source.url }, [
-      { externalId: 'a1', title: 'Article One', link: 'https://example.com/1' },
+      {
+        externalId: 'a1',
+        title: 'Article One',
+        link: 'https://example.com/1',
+        mediaUrl: 'https://example.com/public-episode.mp3',
+        mediaType: 'audio/mpeg',
+      },
       { externalId: 'a2', title: 'Article Two', link: 'https://example.com/2' },
     ]);
 
@@ -135,6 +141,10 @@ describe('World: subscriptions and state sync, bodies stay local', () => {
     expect((await phone.store.listFeedItems()).length).toBe(0);
 
     // And ingesting bodies did not inflate the op log on the laptop.
+    expect(
+      (await laptop.store.listFeedItems()).find(({ item }) => item.externalId === 'a1')?.item
+        .mediaUrl,
+    ).toBe('https://example.com/public-episode.mp3');
     const stats = await laptop.store.stats();
     expect(stats.feedItems).toBe(2);
   });

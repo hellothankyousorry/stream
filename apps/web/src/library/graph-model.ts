@@ -9,7 +9,7 @@ import {
 } from 'd3-force';
 import type { SimulationNodeDatum, SimulationLinkDatum } from 'd3-force';
 import { extractNoteLinkIds } from '@stream/core';
-import type { Node, NoteEntry, Relation } from '@stream/core';
+import type { Node, NoteEntry, Relation, StreamStore } from '@stream/core';
 
 /** Deliberate display limits, applied before computing a layout or requesting scope relations. */
 export const GRAPH_NODE_LIMIT = 100;
@@ -41,8 +41,9 @@ export function graphProjection(
   relations: Relation[],
   focus: Node | null,
   neighbors: Node[],
+  options: { depth?: 1 | 2; membershipIds?: ReadonlySet<string> } = {},
 ): GraphProjection {
-  const scoped = new Set(scope.map((node) => node.id));
+  const scoped = options.membershipIds ?? new Set(scope.map((node) => node.id));
   const candidates = new Map(
     (focus ? [focus, ...neighbors] : scope).map((node) => [node.id, node]),
   );
@@ -56,7 +57,7 @@ export function graphProjection(
       source === target ||
       !visible.has(source) ||
       !visible.has(target) ||
-      (focus && source !== focus.id && target !== focus.id)
+      (focus && options.depth !== 2 && source !== focus.id && target !== focus.id)
     )
       return;
     const key = `${source}:${target}`;
@@ -79,6 +80,52 @@ export function graphProjection(
   };
 }
 
+export interface SecondHop {
+  nodes: Node[];
+  relations: Relation[];
+  omittedCandidates: number;
+  unavailable: number;
+}
+
+export const EMPTY_SECOND_HOP: SecondHop = {
+  nodes: [],
+  relations: [],
+  omittedCandidates: 0,
+  unavailable: 0,
+};
+
+/** Expand each first-hop node once. The frontier and node lookups both fit the
+ * remaining display budget, even when one neighbor has thousands of links. */
+export async function expandSecondHop(
+  store: Pick<StreamStore, 'listRelations' | 'getNode'>,
+  focus: Node,
+  firstHop: Node[],
+  notes: NoteEntry[],
+): Promise<SecondHop> {
+  const seen = new Set([focus.id, ...firstHop.map((node) => node.id)]);
+  const slots = GRAPH_NODE_LIMIT - seen.size;
+  if (slots <= 0 || firstHop.length === 0) return EMPTY_SECOND_HOP;
+  const frontier = new Set(firstHop.map((node) => node.id));
+  const relationBatches = await Promise.all([...frontier].map((id) => store.listRelations(id)));
+  const relations = relationBatches.flat();
+  const candidates = new Set<string>();
+  function collect(source: string, target: string) {
+    if (frontier.has(source) && !seen.has(target)) candidates.add(target);
+    if (frontier.has(target) && !seen.has(source)) candidates.add(source);
+  }
+  for (const relation of relations) collect(relation.fromNodeId, relation.toNodeId);
+  for (const { node, note } of notes) {
+    for (const target of extractNoteLinkIds(note.text)) collect(node.id, target);
+  }
+  const ids = [...candidates].sort().slice(0, slots);
+  const found = await Promise.all(ids.map((id) => store.getNode(id)));
+  return {
+    nodes: found.filter((node): node is Node => node !== null),
+    relations,
+    omittedCandidates: candidates.size - ids.length,
+    unavailable: found.filter((node) => node === null).length,
+  };
+}
 interface ForceNode extends SimulationNodeDatum {
   id: string;
   radius: number;
