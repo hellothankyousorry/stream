@@ -629,3 +629,5 @@ connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:* http://localhost
 ### 0.1.3 本机覆盖升级（2026-12-21）
 
 使用 `npm run desktop:package:version -- --version 0.1.3` 构建原生 x64 NSIS 安装器，原路径覆盖安装结果、校验和原数据启动证据见 [本轮升级工作报告](UPGRADE_REPORT_2026-12-21.md)。安装前后数据库、附件、凭据文件及诊断日志四份文件 SHA-256 一致。真实 WebView2 显示新版首页与 World 新入口；实际用户库未添加测试订阅。原生抓取结果及 B 站 HTTP 403 限制见 [WP12-B](WP12_B_WORLD_RELIABILITY.md)。
+
+同日使用相同流程构建并覆盖安装 0.1.4，安装前后四个资料文件散列再次一致；原桌面快捷方式正常启动新版 Notes 和 Library，测试证据及备份位置详见 [本轮工作报告](UPGRADE_REPORT_2026-12-21.md)。
